@@ -2,6 +2,7 @@ import type {
   IAdfBlock,
   IAdfDocument,
   IAdfListItem,
+  IAdfParagraph,
   IAdfMark,
   IAdfText,
 } from "../types";
@@ -62,13 +63,14 @@ export function markdownToAdf(text: string): IAdfDocument {
 
   const closeParagraph = (): void => {
     if (paragraph.length > 0) {
-      blocks.push({
-        type: "paragraph",
-        content: paragraph.flatMap((line, lineIndex) => [
-          ...(lineIndex > 0 ? [{ type: "hardBreak" as const }] : []),
-          ...inlineNodes(line),
-        ]),
+      const content: IAdfParagraph["content"] = [];
+      paragraph.forEach((line, lineIndex) => {
+        if (lineIndex > 0) {
+          content.push({ type: "hardBreak" });
+        }
+        content.push(...inlineNodes(line));
       });
+      blocks.push({ type: "paragraph", content });
       paragraph = [];
     }
   };

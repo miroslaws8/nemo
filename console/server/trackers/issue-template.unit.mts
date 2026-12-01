@@ -209,6 +209,19 @@ describe("issue templates", () => {
     ]);
   });
 
+  it("a stray ${ does not swallow a real placeholder", () => {
+    const values = valuesOf(false);
+    const text = "${ never closed ${env}";
+    assert.equal(renderTemplate(text, values), "${ never closed staging");
+    assert.deepEqual(unknownPlaceholders(text), []);
+  });
+
+  it("${} is left alone", () => {
+    const values = valuesOf(false);
+    assert.equal(renderTemplate("a ${} b", values), "a ${} b");
+    assert.deepEqual(unknownPlaceholders("a ${} b"), []);
+  });
+
   it("leaves text without placeholders as is", () => {
     const values = valuesOf(false);
     const text = "costs $5 and ${ never closed";
