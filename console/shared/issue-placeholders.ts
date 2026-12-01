@@ -1,3 +1,10 @@
+/**
+ * A ${…} in an issue template's text, its name in group 1 (no "$", "{", "}" or line break in it,
+ * so a stray "${" ends at the next one). The server fills them in and the Trackers page marks the
+ * unknown ones by this one pattern. Global: use it with matchAll or replace only.
+ */
+export const PLACEHOLDER_PATTERN = /\$\{([^${}\n]+)\}/g;
+
 /** The ${…} names an issue template may use (server/trackers/issue-template.ts fills them in). */
 export const PLACEHOLDERS = [
   "env",

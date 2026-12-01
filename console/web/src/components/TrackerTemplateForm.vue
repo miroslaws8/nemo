@@ -4,12 +4,17 @@ import {
   trackerChoicesSchema,
   trackerFieldsSchema,
 } from "@shared/api";
-import { PLACEHOLDERS } from "@shared/issue-placeholders";
+import { PLACEHOLDER_PATTERN, PLACEHOLDERS } from "@shared/issue-placeholders";
 import type { IIssueTemplate, ITrackerInfo, ITrackerKind } from "@shared/types";
 import { computed, onMounted, ref, useId } from "vue";
 import { toast } from "vue-sonner";
 import { getJson, messageOf, postJson } from "@/lib/api";
-import type { IPermission, ITrackerChoice, ITrackerField } from "@/types";
+import type {
+  IPermission,
+  IPreviewFailure,
+  ITrackerChoice,
+  ITrackerField,
+} from "@/types";
 import DisabledReason from "./DisabledReason.vue";
 import NoteBanner from "./NoteBanner.vue";
 import TrackerField from "./TrackerField.vue";
@@ -31,7 +36,12 @@ import { Switch } from "./ui/switch";
 // ${…} placeholders. The console checks it again when it is saved; what it finds here is marked
 // under each field first: a required field left empty, a placeholder that does not exist.
 
-const props = defineProps<{ tracker: ITrackerInfo; editing: IPermission }>();
+const props = defineProps<{
+  tracker: ITrackerInfo;
+  editing: IPermission;
+  // The failure the page previews every format on (its PreviewFailurePicker).
+  previewFailure: IPreviewFailure | null;
+}>();
 
 // What the tracker calls the place its issues go.
 const PROJECT_WORDS: Record<ITrackerKind, { label: string; pick: string }> = {
@@ -57,8 +67,6 @@ const DEFAULT_TEXTS = new Map<string, string>([
   ],
 ]);
 
-// The console's own pattern (server/trackers/issue-template.ts).
-const PLACEHOLDER_PATTERN = /\$\{([^${}\n]+)\}/g;
 const KNOWN_PLACEHOLDERS: ReadonlySet<string> = new Set(PLACEHOLDERS);
 
 const uid = useId();
@@ -529,6 +537,8 @@ async function save(): Promise<void> {
       :template="template"
       :saved="saved"
       :editing="editing"
+      :blocking="blocking"
+      :failure="previewFailure"
       class="border-t pt-6"
     />
   </div>

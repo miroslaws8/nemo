@@ -338,3 +338,9 @@ export type ITrackerChoice = z.infer<typeof trackerChoicesSchema>[number];
 
 /** A field of a project's issue type, as the Trackers page fills it. */
 export type ITrackerField = z.infer<typeof trackerFieldsSchema>[number];
+
+/** The failure the Trackers page previews every tracker's format on: a run's, by fingerprint. */
+export interface IPreviewFailure {
+  runId: string;
+  fingerprint: string;
+}

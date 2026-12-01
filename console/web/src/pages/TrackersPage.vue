@@ -6,12 +6,14 @@ import { computed, onMounted, ref } from "vue";
 import PageBar from "@/components/PageBar.vue";
 import PermissionNote from "@/components/PermissionNote.vue";
 import PlaceholderHelp from "@/components/PlaceholderHelp.vue";
+import PreviewFailurePicker from "@/components/PreviewFailurePicker.vue";
 import TrackerTemplateForm from "@/components/TrackerTemplateForm.vue";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, messageOf } from "@/lib/api";
 import { TONE_CLASSES } from "@/lib/status";
 import { mayEditTrackers } from "@/state/access";
+import type { IPreviewFailure } from "@/types";
 
 // The issue trackers a run's failures can be filed in, and the format of their issues: one
 // section per tracker. One this console has no settings for says which settings it takes; the
@@ -30,6 +32,8 @@ const SETTINGS: Record<ITrackerKind, string[]> = {
 };
 
 const trackers = ref<ITrackerInfo[] | null>(null);
+// The one failure every tracker's Preview renders on: the tab follows one run at a time.
+const previewFailure = ref<IPreviewFailure | null>(null);
 const error = ref<string | null>(null);
 const editing = computed(() => mayEditTrackers());
 const anyConfigured = computed(
@@ -70,6 +74,11 @@ onMounted(load);
           says where an issue goes and what each of its fields holds.
         </p>
         <PermissionNote v-if="anyConfigured" :permission="editing" />
+        <PreviewFailurePicker
+          v-if="anyConfigured"
+          v-model="previewFailure"
+          class="rounded-md px-4 py-4 ring-1 ring-border"
+        />
 
         <div
           v-if="trackers === null"
@@ -97,6 +106,7 @@ onMounted(load);
             v-if="tracker.configured"
             :tracker="tracker"
             :editing="editing"
+            :preview-failure="previewFailure"
           />
           <div v-else class="grid gap-2 text-sm text-muted-foreground">
             <p>

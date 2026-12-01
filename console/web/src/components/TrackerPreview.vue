@@ -1,40 +1,23 @@
 <script setup lang="ts">
 import { issueDraftSchema } from "@shared/api";
-import { issueProposals } from "@shared/failures";
-import { settleRun } from "@shared/reducer";
 import type {
   IDraftRequest,
   IIssueDraft,
-  IIssueProposal,
   IIssueTemplate,
   ITrackerKind,
 } from "@shared/types";
-import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
-import { useClock } from "@/composables/useClock";
+import { computed, ref, useId, watch } from "vue";
 import { messageOf, postJson } from "@/lib/api";
-import { formatWhen } from "@/lib/format";
-import { isFailedRun, isFinishedStatus } from "@/lib/status";
-import { mayActOn, mayDraftIssues } from "@/state/access";
-import { runs, runWithId } from "@/state/runs";
-import { followedRunId, followRun, liveReady, liveRun } from "@/state/stream";
-import type { IPermission } from "@/types";
+import { mayDraftIssues } from "@/state/access";
+import type { IPermission, IPreviewFailure } from "@/types";
 import DisabledReason from "./DisabledReason.vue";
 import NoteBanner from "./NoteBanner.vue";
 import { Button } from "./ui/button";
-import { Label } from "./ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
 
-// The format on a real failure: one of the last failed runs (one this person may act on: a prod
-// run takes an operator), one of its failures, rendered by the server as an issue draft. Nothing
-// is sent to the tracker. Someone who may change the format previews the one in the form, saved
-// or not; anyone else the saved one. The run's failures come from following it in the event
-// stream, as its page does.
+// One tracker's format on the failure the page's picker chose (PreviewFailurePicker), rendered by
+// the server as an issue draft. Nothing is sent to the tracker. Someone who may change the format
+// previews the one in the form, saved or not, once nothing known here keeps it from being saved;
+// anyone else the saved one.
 
 const props = defineProps<{
   kind: ITrackerKind;
@@ -42,127 +25,61 @@ const props = defineProps<{
   template: IIssueTemplate | null;
   saved: IIssueTemplate | null;
   editing: IPermission;
+  // What keeps the form from being saved (a required field empty, an unknown placeholder).
+  blocking: string | null;
+  failure: IPreviewFailure | null;
 }>();
 
-const RECENT_RUNS = 10;
-
-const ids = { run: useId(), failure: useId() };
-const now = useClock();
-const runId = ref("");
-const fingerprint = ref("");
-const proposals = ref<IIssueProposal[] | null>(null);
+const headingId = useId();
 const draft = ref<IIssueDraft | null>(null);
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const problem = ref<string | null>(null);
 
-const failedRuns = computed(() =>
-  runs.value.filter(
-    (run) =>
-      run.author === null && isFinishedStatus(run.status) && isFailedRun(run)
-  )
+watch(
+  () => props.failure,
+  () => {
+    draft.value = null;
+    problem.value = null;
+  }
 );
-const candidates = computed(() =>
-  failedRuns.value
-    .filter((run) => mayActOn(run.env).allowed)
-    .slice(0, RECENT_RUNS)
-);
-// Failed runs there are, none this person may draft from: why (the role their environment takes).
-const noneAllowed = computed(() => {
-  const first = failedRuns.value[0];
-  return candidates.value.length === 0 && first !== undefined
-    ? mayActOn(first.env).reason
+
+// Why Preview is greyed out: the role, the format, or no failure picked yet.
+const reason = computed<string | null>(() => {
+  if (props.editing.allowed) {
+    if (props.blocking !== null) {
+      return props.blocking;
+    }
+    if (props.template === null) {
+      return "Pick the project and the issue type first.";
+    }
+  } else {
+    const drafting = mayDraftIssues();
+    if (!drafting.allowed) {
+      return drafting.reason;
+    }
+    if (props.saved === null) {
+      return "No format is saved yet.";
+    }
+  }
+  return props.failure === null
+    ? "Pick a run and one of its failures under Preview on."
     : null;
 });
 
-// Another preview (the other tracker's) may follow another run since.
-const following = computed(
-  () => runId.value !== "" && followedRunId.value === runId.value
-);
-
-watch(
-  [liveReady, followedRunId],
-  ([ready, followed]) => {
-    if (!ready || runId.value === "" || followed !== runId.value) {
-      return;
-    }
-    const run = runWithId(runId.value);
-    if (run === undefined) {
-      return;
-    }
-    // As the server reads a run that is over: what was still going counts as stopped.
-    settleRun(liveRun);
-    const found = issueProposals(run, liveRun);
-    proposals.value = found;
-    const only = found[0];
-    if (found.length === 1 && only !== undefined) {
-      fingerprint.value = only.fingerprint;
-    }
-  },
-  { immediate: true }
-);
-
-onBeforeUnmount(() => {
-  if (following.value) {
-    followRun(null);
-  }
-});
-
-function pickRun(value: unknown): void {
-  // The same run again follows it again if another preview took the stream since.
-  if (typeof value !== "string" || (value === runId.value && following.value)) {
-    return;
-  }
-  runId.value = value;
-  fingerprint.value = "";
-  proposals.value = null;
-  draft.value = null;
-  failure.value = null;
-  followRun(value);
-}
-
-function pickFailure(value: unknown): void {
-  if (typeof value === "string") {
-    fingerprint.value = value;
-    draft.value = null;
-    failure.value = null;
-  }
-}
-
-// Why Preview is greyed out: the role, or a format it cannot render yet.
-const reason = computed<string | null>(() => {
-  if (props.editing.allowed) {
-    return props.template === null
-      ? "Pick the project and the issue type first."
-      : null;
-  }
-  const drafting = mayDraftIssues();
-  if (!drafting.allowed) {
-    return drafting.reason;
-  }
-  return props.saved === null ? "No format is saved yet." : null;
-});
-
-const ready = computed(
-  () =>
-    reason.value === null &&
-    following.value &&
-    fingerprint.value !== "" &&
-    !busy.value
-);
-
 async function preview(): Promise<void> {
-  if (!ready.value) {
+  const failure = props.failure;
+  if (reason.value !== null || failure === null || busy.value) {
     return;
   }
   const request: IDraftRequest = {
-    runId: runId.value,
-    fingerprint: fingerprint.value,
+    runId: failure.runId,
+    fingerprint: failure.fingerprint,
   };
   if (props.editing.allowed && props.template !== null) {
     request.template = props.template;
   }
   busy.value = true;
-  failure.value = null;
+  problem.value = null;
   try {
     draft.value = await postJson(
       `/api/trackers/${encodeURIComponent(props.kind)}/draft`,
@@ -171,7 +88,7 @@ async function preview(): Promise<void> {
     );
   } catch (error) {
     draft.value = null;
-    failure.value = messageOf(error);
+    problem.value = messageOf(error);
   } finally {
     busy.value = false;
   }
@@ -197,89 +114,43 @@ function shownValue(field: IIssueDraft["fields"][number]): string {
 </script>
 
 <template>
-  <section :aria-labelledby="`${ids.run}-heading`" class="grid gap-4">
+  <section :aria-labelledby="headingId" class="grid gap-4">
     <div class="grid gap-1">
-      <h3 :id="`${ids.run}-heading`" class="text-sm font-semibold">Preview</h3>
+      <h3 :id="headingId" class="text-sm font-semibold">Preview</h3>
       <p class="text-xs text-muted-foreground">
-        The format on a failure of a recent run, as the issue would be drafted.
-        Nothing is sent to the tracker.
+        This format on the failure picked under Preview on. Nothing is sent to
+        the tracker.
       </p>
     </div>
 
-    <p v-if="candidates.length === 0" class="text-sm text-muted-foreground">
-      {{ noneAllowed ?? "No recent failed run to preview on." }}
-    </p>
-    <div v-else class="grid gap-4">
-      <div class="grid min-w-0 gap-1.5">
-        <Label :for="ids.run">Run</Label>
-        <Select :model-value="runId" @update:model-value="pickRun">
-          <SelectTrigger :id="ids.run" class="w-full overflow-hidden">
-            <SelectValue placeholder="A failed run" class="min-w-0" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="run in candidates" :key="run.id" :value="run.id">
-              {{ run.id }} · {{ run.env }} ·
-              {{ formatWhen(run.createdAt, now) }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div class="grid min-w-0 gap-1.5">
-        <Label :for="ids.failure">Failure</Label>
-        <Select
-          :model-value="fingerprint"
-          :disabled="!following || proposals === null || proposals.length === 0"
-          @update:model-value="pickFailure"
-        >
-          <SelectTrigger :id="ids.failure" class="w-full overflow-hidden">
-            <SelectValue
-              :placeholder="
-                runId === ''
-                  ? 'Pick a run first'
-                  : proposals === null || !following
-                  ? 'Reading its failures…'
-                  : proposals.length === 0
-                  ? 'No failure to file in it'
-                  : 'A failure'
-              "
-              class="min-w-0"
-            />
-          </SelectTrigger>
-          <SelectContent class="max-w-[min(48rem,calc(100vw-2rem))]">
-            <SelectItem
-              v-for="proposal in proposals ?? []"
-              :key="proposal.fingerprint"
-              :value="proposal.fingerprint"
-            >
-              {{ proposal.title }} · {{ proposal.problem }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-
-    <div v-if="candidates.length > 0" class="flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <DisabledReason v-slot="{ describedBy }" :reason="reason">
         <Button
           size="sm"
           variant="outline"
-          :disabled="!ready"
+          :disabled="reason !== null || busy"
           :aria-describedby="describedBy"
           @click="preview()"
         >
           {{ busy ? "Rendering…" : "Preview" }}
         </Button>
       </DisabledReason>
+      <!-- The reason is the button's description already: shown here, not read twice. -->
       <p
-        v-if="!editing.allowed && reason === null"
-        class="text-xs text-muted-foreground"
+        class="min-w-0 flex-1 text-xs text-muted-foreground"
+        :aria-hidden="reason !== null ? 'true' : undefined"
       >
-        Renders the saved format.
+        {{
+          reason ??
+          (editing.allowed
+            ? "Renders the form as it is, saved or not."
+            : "Renders the saved format.")
+        }}
       </p>
     </div>
 
-    <NoteBanner v-if="failure !== null" tone="fail" alert>{{
-      failure
+    <NoteBanner v-if="problem !== null" tone="fail" alert>{{
+      problem
     }}</NoteBanner>
 
     <div v-if="draft !== null" class="grid gap-3" aria-live="polite">
