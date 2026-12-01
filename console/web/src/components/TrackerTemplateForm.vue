@@ -5,22 +5,16 @@ import {
   trackerFieldsSchema,
 } from "@shared/api";
 import { PLACEHOLDERS } from "@shared/issue-placeholders";
-import type {
-  IIssueTemplate,
-  ITrackerFieldType,
-  ITrackerInfo,
-  ITrackerKind,
-} from "@shared/types";
+import type { IIssueTemplate, ITrackerInfo, ITrackerKind } from "@shared/types";
 import { computed, onMounted, ref, useId } from "vue";
 import { toast } from "vue-sonner";
 import { getJson, messageOf, postJson } from "@/lib/api";
 import type { IPermission, ITrackerChoice, ITrackerField } from "@/types";
 import DisabledReason from "./DisabledReason.vue";
 import NoteBanner from "./NoteBanner.vue";
+import TrackerField from "./TrackerField.vue";
 import TrackerPreview from "./TrackerPreview.vue";
 import { Button } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
-import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import {
   Select,
@@ -31,7 +25,6 @@ import {
 } from "./ui/select";
 import { Skeleton } from "./ui/skeleton";
 import { Switch } from "./ui/switch";
-import { Textarea } from "./ui/textarea";
 
 // The format of one tracker's issues: its project (ClickUp: list), the issue type, and the text of
 // each field of that type, read from the tracker (required fields first). Text fields take
@@ -64,29 +57,6 @@ const DEFAULT_TEXTS = new Map<string, string>([
   ],
 ]);
 
-// The control each type of field is filled with, and what to know about its text.
-const FIELD_CONTROLS: Record<
-  ITrackerFieldType,
-  { control: "input" | "textarea" | "select" | "checks"; hint: string | null }
-> = {
-  text: { control: "input", hint: null },
-  "rich-text": {
-    control: "textarea",
-    hint: "Markdown: headings, bold, lists, links and code.",
-  },
-  labels: {
-    control: "input",
-    hint: "Labels, comma-separated. The console adds its own (qa-…) to find the issue again.",
-  },
-  option: { control: "select", hint: null },
-  options: { control: "checks", hint: null },
-  number: { control: "input", hint: "A number." },
-  user: { control: "input", hint: "The person's account id." },
-  raw: { control: "input", hint: "JSON, as the tracker takes it." },
-};
-
-// A Select's item may not hold "": this one stands for no option (a tracker's ids have no spaces).
-const LEAVE_EMPTY = "(leave empty)";
 // The console's own pattern (server/trackers/issue-template.ts).
 const PLACEHOLDER_PATTERN = /\$\{([^${}\n]+)\}/g;
 const KNOWN_PLACEHOLDERS: ReadonlySet<string> = new Set(PLACEHOLDERS);
@@ -250,45 +220,6 @@ function setValue(fieldId: string, text: string): void {
   values.value = { ...values.value, [fieldId]: text };
 }
 
-function listOf(text: string): string[] {
-  return text
-    .split(",")
-    .map((item) => item.trim())
-    .filter((item) => item !== "");
-}
-
-function pickOption(field: ITrackerField, value: unknown): void {
-  if (typeof value === "string") {
-    setValue(field.id, value === LEAVE_EMPTY ? "" : value);
-  }
-}
-
-function optionValue(field: ITrackerField): string {
-  const text = valueOf(field.id).trim();
-  return text === "" ? LEAVE_EMPTY : text;
-}
-
-// The picked options in the field's own order.
-function toggleOption(
-  field: ITrackerField,
-  optionId: string,
-  on: boolean
-): void {
-  const picked = new Set(listOf(valueOf(field.id)));
-  if (on) {
-    picked.add(optionId);
-  } else {
-    picked.delete(optionId);
-  }
-  setValue(
-    field.id,
-    field.options
-      .filter((option) => picked.has(option.id))
-      .map((option) => option.id)
-      .join(", ")
-  );
-}
-
 function unknownPlaceholders(text: string): string[] {
   const unknown = new Set<string>();
   for (const match of text.matchAll(PLACEHOLDER_PATTERN)) {
@@ -445,10 +376,6 @@ async function save(): Promise<void> {
     saving.value = false;
   }
 }
-
-function controlId(field: ITrackerField): string {
-  return `${uid}-field-${field.id}`;
-}
 </script>
 
 <template>
@@ -532,115 +459,15 @@ function controlId(field: ITrackerField): string {
       >
         This issue type has no fields to fill.
       </p>
-      <div
+      <TrackerField
         v-for="field in orderedFields"
         :key="field.id"
-        class="grid min-w-0 gap-1.5"
-      >
-        <div class="flex min-w-0 items-baseline gap-2">
-          <Label
-            :id="`${controlId(field)}-label`"
-            :for="
-              FIELD_CONTROLS[field.type].control === 'checks'
-                ? undefined
-                : controlId(field)
-            "
-            >{{ field.name }}</Label
-          >
-          <span v-if="field.required" class="text-xs text-faint">required</span>
-          <code class="ml-auto truncate font-mono text-xs text-faint">{{
-            field.id
-          }}</code>
-        </div>
-        <p
-          v-if="FIELD_CONTROLS[field.type].hint !== null"
-          class="-mt-1 text-xs text-muted-foreground"
-        >
-          {{ FIELD_CONTROLS[field.type].hint }}
-        </p>
-
-        <Textarea
-          v-if="FIELD_CONTROLS[field.type].control === 'textarea'"
-          :id="controlId(field)"
-          :model-value="valueOf(field.id)"
-          :disabled="!editing.allowed"
-          :aria-required="field.required"
-          :aria-invalid="problemsOf(field).length > 0"
-          class="min-h-40 font-mono text-xs leading-5"
-          spellcheck="false"
-          @update:model-value="(text) => setValue(field.id, String(text))"
-        />
-        <Select
-          v-else-if="FIELD_CONTROLS[field.type].control === 'select'"
-          :model-value="optionValue(field)"
-          :disabled="!editing.allowed"
-          @update:model-value="(value) => pickOption(field, value)"
-        >
-          <SelectTrigger
-            :id="controlId(field)"
-            class="w-full sm:w-72"
-            :aria-invalid="problemsOf(field).length > 0"
-          >
-            <SelectValue class="min-w-0 truncate" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem :value="LEAVE_EMPTY">
-              <span class="text-muted-foreground">Leave empty</span>
-            </SelectItem>
-            <SelectItem
-              v-for="option in field.options"
-              :key="option.id"
-              :value="option.id"
-            >
-              {{ option.name }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <div
-          v-else-if="FIELD_CONTROLS[field.type].control === 'checks'"
-          role="group"
-          :aria-labelledby="`${controlId(field)}-label`"
-          class="flex flex-wrap gap-x-5 gap-y-2"
-        >
-          <p v-if="field.options.length === 0" class="text-sm text-faint">
-            It has no options to pick.
-          </p>
-          <label
-            v-for="option in field.options"
-            :key="option.id"
-            class="flex items-center gap-2 text-sm"
-          >
-            <Checkbox
-              :model-value="listOf(valueOf(field.id)).includes(option.id)"
-              :disabled="!editing.allowed"
-              @update:model-value="
-                (on) => toggleOption(field, option.id, on === true)
-              "
-            />
-            {{ option.name }}
-          </label>
-        </div>
-        <Input
-          v-else
-          :id="controlId(field)"
-          :model-value="valueOf(field.id)"
-          :disabled="!editing.allowed"
-          :aria-required="field.required"
-          :aria-invalid="problemsOf(field).length > 0"
-          :class="field.type === 'raw' ? 'font-mono text-xs' : ''"
-          spellcheck="false"
-          autocomplete="off"
-          @update:model-value="(text) => setValue(field.id, String(text))"
-        />
-
-        <p
-          v-for="(message, at) in problemsOf(field)"
-          :key="at"
-          class="text-xs text-fail"
-        >
-          {{ message }}
-        </p>
-      </div>
+        :field="field"
+        :model-value="valueOf(field.id)"
+        :disabled="!editing.allowed"
+        :problems="problemsOf(field)"
+        @update:model-value="(text) => setValue(field.id, text)"
+      />
 
       <div class="flex items-start gap-3">
         <Switch

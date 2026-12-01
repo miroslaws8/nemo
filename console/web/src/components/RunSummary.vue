@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { failureGroups } from "@shared/failures";
-import type { IRunState } from "@shared/types";
+import type { IIssueProposal, IRunRecord, IRunState } from "@shared/types";
 import { computed } from "vue";
 import { elapsed, formatDuration, plural } from "@/lib/format";
 import {
@@ -18,9 +18,16 @@ import SummaryTimeline from "./SummaryTimeline.vue";
 
 // One test run taken apart: its figures, what failed and why, what was slowest and what each
 // worker ran when; any test in it opens in the Tests tab. Built from the run's live state, so it
-// follows a run that is still going.
+// follows a run that is still going. Once it is over, a cause of its failures may become an issue.
 
-const props = defineProps<{ state: IRunState; now: number; going: boolean }>();
+const props = defineProps<{
+  run: IRunRecord;
+  state: IRunState;
+  now: number;
+  going: boolean;
+  // The issues the run proposes (none while it goes).
+  proposals: IIssueProposal[];
+}>();
 
 const emit = defineEmits<{ open: [testId: string] }>();
 
@@ -131,9 +138,11 @@ const cells = computed(() => {
 
     <template v-if="hasTests">
       <SummaryFailures
+        :run="run"
         :groups="groups"
         :setup-miss="setupMiss"
         :going="going"
+        :proposals="proposals"
         @open="emit('open', $event)"
       />
       <SummarySlowest

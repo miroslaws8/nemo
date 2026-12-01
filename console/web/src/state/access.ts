@@ -86,6 +86,14 @@ export function mayDraftIssues(): IPermission {
   return permits("runner", "Drafting issues");
 }
 
+/** Drafting and filing an issue from a failure of a run on an environment. */
+export function mayFileIssuesOn(environment: string): IPermission {
+  return permits(
+    roleFor("act", guarded(environment)),
+    `Filing issues from ${environment} runs`
+  );
+}
+
 /** Stopping, rerunning and cleaning up after a CI pipeline. */
 export function mayActOnPipeline(pipeline: ICiPipeline): IPermission {
   return permits(

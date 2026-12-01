@@ -1,20 +1,44 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { formatDuration, plural } from "@/lib/format";
-import type { IFailureGroup, IYamlLocation } from "@shared/types";
+import type {
+  IFailureGroup,
+  IIssueProposal,
+  IRunRecord,
+  IYamlLocation,
+} from "@shared/types";
 import type { ISetupMiss } from "@/types";
+import IssueButton from "./IssueButton.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 
 // What failed, grouped by cause (the commonest first), each test a row that opens it in the
-// Tests tab; and the tests that never ran because their setup failed.
+// Tests tab; and the tests that never ran because their setup failed. Once the run is over, a
+// cause may be filed as an issue (the run's proposal for it).
 
 const props = defineProps<{
+  run: IRunRecord;
   groups: IFailureGroup[];
   setupMiss: ISetupMiss;
   going: boolean;
+  // The issues the run proposes (none while it goes).
+  proposals: IIssueProposal[];
 }>();
 
 const emit = defineEmits<{ open: [testId: string] }>();
+
+// Each cause with the issue proposed for it (null: none).
+const rows = computed(() => {
+  const proposalOf = new Map<string, IIssueProposal>();
+  for (const proposal of props.proposals) {
+    if (proposal.group !== null) {
+      proposalOf.set(proposal.group.key, proposal);
+    }
+  }
+  return props.groups.map((group) => ({
+    group,
+    proposal: proposalOf.get(group.key) ?? null,
+  }));
+});
 
 const failedCount = computed(() =>
   props.groups.reduce((sum, group) => sum + group.tests.length, 0)
@@ -47,7 +71,7 @@ function placeOf(yaml: IYamlLocation): string {
     </p>
 
     <div
-      v-for="group in groups"
+      v-for="{ group, proposal } in rows"
       :key="group.key"
       class="border-b border-border/60"
     >
@@ -74,6 +98,7 @@ function placeOf(yaml: IYamlLocation): string {
           class="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
           >{{ plural(group.tests.length, "test", "tests") }}</span
         >
+        <IssueButton v-if="proposal !== null" :run="run" :proposal="proposal" />
       </div>
       <ul>
         <li v-for="test in group.tests" :key="test.testId">

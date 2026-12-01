@@ -2,6 +2,7 @@
 import { CameraIcon, LoaderCircleIcon, PaperclipIcon } from "@lucide/vue";
 import { aiChecksByStep } from "@shared/ai-check";
 import type {
+  IIssueProposal,
   IRunRecord,
   IRunState,
   IStepAiCheck,
@@ -25,13 +26,15 @@ import {
 } from "@/lib/status";
 import { consoleConfig } from "@/state/config";
 import CopyButton from "./CopyButton.vue";
+import IssueButton from "./IssueButton.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StatusIcon from "./StatusIcon.vue";
 import StepAiCheck from "./StepAiCheck.vue";
 
 // An agent check as it goes: what the agent does now (and how far it is into its limits), each
 // step it took, the screenshots the skill saved (the newest large, the others to pick), and once
-// it is over its verdict, its report and what it spent.
+// it is over its verdict, its report and what it spent. Once over, a failed look (or the check
+// itself, when it failed without one) may be filed as an issue.
 
 const props = defineProps<{
   run: IRunRecord;
@@ -39,6 +42,8 @@ const props = defineProps<{
   now: number;
   finished: boolean;
   filesAllowed: boolean;
+  // The issues the check proposes (none while it goes).
+  proposals: IIssueProposal[];
 }>();
 
 const test = computed(() => agentTest(props.state));
@@ -104,6 +109,27 @@ function stepTitle(stepId: string | null): string {
 const shotOfStep = computed(
   () => new Map(shots.value.map((shot) => [shot.stepId, shot.path]))
 );
+
+// The proposal of each failed look, by its step; and the check's own (it failed, no look did).
+const lookProposals = computed(
+  () =>
+    new Map(
+      props.proposals.flatMap((proposal): [string, IIssueProposal][] =>
+        proposal.kind === "agent-look" && proposal.stepId !== null
+          ? [[proposal.stepId, proposal]]
+          : []
+      )
+    )
+);
+const checkProposal = computed(
+  () =>
+    props.proposals.find((proposal) => proposal.kind === "agent-check") ?? null
+);
+
+function lookProposalsOf(step: IStepState): IIssueProposal[] {
+  const proposal = lookProposals.value.get(step.stepId);
+  return proposal === undefined ? [] : [proposal];
+}
 
 function aiChecksOf(step: IStepState): IStepAiCheck[] {
   const check = aiChecks.value.get(step.stepId);
@@ -182,6 +208,11 @@ const files = computed(() =>
               Spent {{ spendDetail(usage) }}.
             </p>
           </div>
+          <IssueButton
+            v-if="checkProposal !== null"
+            :run="run"
+            :proposal="checkProposal"
+          />
         </div>
       </template>
     </section>
@@ -228,7 +259,14 @@ const files = computed(() =>
                 :run-id="run.id"
                 :check="check"
                 :files-allowed="filesAllowed"
-              />
+              >
+                <IssueButton
+                  v-for="proposal in lookProposalsOf(step)"
+                  :key="proposal.fingerprint"
+                  :run="run"
+                  :proposal="proposal"
+                />
+              </StepAiCheck>
             </div>
             <button
               v-if="shotOfStep.has(step.stepId)"

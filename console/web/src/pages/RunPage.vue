@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { IRetryScope, ITestState } from "@shared/types";
+import { issueProposals } from "@shared/failures";
+import type { IIssueProposal, IRetryScope, ITestState } from "@shared/types";
 import { useTitle } from "@vueuse/core";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import HelpLink from "@/components/HelpLink.vue";
@@ -41,13 +42,15 @@ import {
 import { mayActOn, mayReadFilesOf } from "@/state/access";
 import { isGuarded } from "@/state/config";
 import { activeCiOn } from "@/state/ci";
+import { followIssues } from "@/state/issues";
 import { activeRunOn, runsLoaded, runWithId } from "@/state/runs";
 import { followRun, liveReady, liveRun } from "@/state/stream";
 import { settleRun } from "@shared/reducer";
 import type { IRetryDraft, IRunKindChoice } from "@/types";
 
 // A run, live while it goes: counts, what each worker does now, every test with its steps and
-// errors, the log, and the buttons to stop, retry and clean up.
+// errors, the log, and the buttons to stop, retry and clean up. Once it is over, its failures may
+// be filed as issues.
 
 const props = defineProps<{ id: string }>();
 
@@ -80,6 +83,23 @@ const going = computed(
 const finished = computed(
   () => run.value !== undefined && isFinishedStatus(run.value.status)
 );
+// The issues worth filing, once the run is over and its events are in (settled, as the server
+// reads them); and what was filed for them already.
+const proposals = computed<IIssueProposal[]>(() =>
+  run.value === undefined || !finished.value || !liveReady.value
+    ? []
+    : issueProposals(run.value, liveRun)
+);
+watch(
+  [() => props.id, finished],
+  ([id, over]) => {
+    void followIssues(over ? id : null);
+  },
+  { immediate: true }
+);
+onBeforeUnmount(() => {
+  void followIssues(null);
+});
 const failed = computed(() =>
   run.value === undefined ? [] : failedTests(run.value, liveRun)
 );
@@ -436,8 +456,10 @@ async function confirmRetry(options: {
             v-if="liveReady"
             :key="run.id"
             :state="liveRun"
+            :run="run"
             :now="nowMs"
             :going="going"
+            :proposals="proposals"
             @open="openTest"
           />
         </TabsContent>
@@ -456,6 +478,7 @@ async function confirmRetry(options: {
             :now="nowMs"
             :finished="finished"
             :files-allowed="filesAllowed"
+            :proposals="proposals"
           />
           <TestList
             v-else-if="liveReady"

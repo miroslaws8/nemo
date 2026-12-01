@@ -391,6 +391,53 @@ pnpm skills:pull                      # the store's skills into ~/.hermes/skills
 Without `QA_CONSOLE_SKILLS_*` a console keeps skills as before: a Mac in its working copy, a server
 in its data folder.
 
+### Issue trackers
+
+A failure of a run can become an issue in Jira or ClickUp. The console drafts it from the run;
+a person reads the draft and files it. Nothing reaches a tracker without that click, and CI never
+files anything.
+
+**Setup.** One bot account files every issue (the `${created_by}` placeholder writes who pressed
+**Create** into it). Jira takes three settings: `QA_CONSOLE_JIRA_URL` (the site, e.g.
+`https://your-site.atlassian.net`), `QA_CONSOLE_JIRA_EMAIL` (the bot account's email) and
+`QA_CONSOLE_JIRA_TOKEN` (a Jira Cloud API token of that account). ClickUp takes one:
+`QA_CONSOLE_CLICKUP_TOKEN` (the bot user's personal API token). A tracker is on when all its
+settings are there; some but not all stop the console at start with what is missing. The tokens
+stay on the console: never in the web app, a run, a log line or the audit log.
+
+**The Trackers page** (the sidebar) holds each tracker's format: the project (ClickUp: the list),
+the issue type, and what each of that type's fields holds, read from the tracker (required fields
+first). A text field takes `${…}` placeholders — the run (`${env}`, `${branch}`, `${run.url}`…),
+the failure (`${test.title}`, `${failure.message}`…), an agent check (`${agent.verdict}`…) and
+`${title}` / `${problem}`, which suit both kinds; the page lists them all. A description is
+Markdown (headings, bold, lists, links, code): Jira gets it as its own rich text, ClickUp as
+Markdown. **Preview** renders the format on a failure of a recent run and sends nothing. Anyone
+may look; changing the format takes an operator. Each console keeps its own format (and its record
+of filed issues) in its data folder, `state/trackers/` and `state/tracker-issues.ndjson`: the
+team's console and a Mac do not share them.
+
+**Filing from a run.** Once a run is over, each cause in **What failed** (Summary tab) and each
+failed look of an agent check (or the check itself, when it failed without one) has
+**Issue in Jira** (a menu when both trackers are set up). It opens the draft: every field filled
+from the run and editable, a required one left empty marked (Create waits for it), and the
+failure's screenshot with a switch to leave it out. **Create** files it once, however often it is
+pressed. The screenshot is the only file that ever goes with an issue: never a trace, a report or
+anything else of the run. If the tracker refuses the image, the issue is still filed and the
+draft says the screenshot was not attached. Once filed, the button gives way to the issue's key
+(`EDU-1423 ↗`), for everyone and after a reload.
+
+**Duplicates.** Each failure has a label, `qa-` and 12 hex characters, made from what failed (not
+from the run or the environment): the same bug on staging and prod is one issue. The issue carries
+it (Jira labels, ClickUp tags). Opening a draft asks the tracker for an open issue with that label
+in the format's project; with one, the draft offers **Add a comment to EDU-7** (where it was seen again:
+the environment, the commit, the run's link; and the screenshot) and **Create a new one anyway** beside it. In Jira the
+**Labels** field must be on the issue type's create screen: the console always sets the label, and
+Jira refuses a field its screen does not show.
+
+**Roles.** Drafting and filing take the role that acting on the run's environment takes: a
+runner on staging, an operator on prod. Where yours is not enough, the button is greyed out and
+says why.
+
 ### Console settings
 
 The console reads `QA_CONSOLE_*` once at start, from the environment or else nemo's `.env`.
@@ -426,6 +473,8 @@ Set up wrong, it does not start: it lists what to fix.
 | `QA_CONSOLE_SKILLS_REGION` | `us-east-1` | The region requests are signed for (DigitalOcean Spaces takes any) |
 | `QA_CONSOLE_SKILLS_PREFIX` | — | A folder in the bucket, ending in `/`, e.g. `test/` to try it out apart |
 | `QA_CONSOLE_SKILLS_PATH_STYLE` | `false` | `true` for MinIO (the bucket in the path, not the host name) |
+| `QA_CONSOLE_JIRA_URL`, `QA_CONSOLE_JIRA_EMAIL`, `QA_CONSOLE_JIRA_TOKEN` | — | [Issue trackers](#issue-trackers): the Jira site (https, except for 127.0.0.1 / localhost), the bot account's email and its Jira Cloud API token; all three or none |
+| `QA_CONSOLE_CLICKUP_TOKEN` | — | Issue trackers: the ClickUp bot user's personal API token |
 
 ```bash
 # server mode on this Mac against the staging IdP: the users file is a copy of
