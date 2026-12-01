@@ -15,6 +15,7 @@
     "@vueuse/core": "^15.0.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "marked": "15.0.12",
     "reka-ui": "^2.11.0",
     "vue": "^3.5.45",
     "vue-router": "^4.6.5",

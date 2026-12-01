@@ -22,6 +22,7 @@ import {
   toneOfEnvironment,
 } from "@/state/runs";
 import DisabledReason from "./DisabledReason.vue";
+import HelpLink from "./HelpLink.vue";
 import ProgressBar from "./ProgressBar.vue";
 import StatusIcon from "./StatusIcon.vue";
 
@@ -72,6 +73,11 @@ const single = computed(() => props.environments.length === 1);
           class="text-xs font-normal text-faint"
           >guarded</span
         >
+        <HelpLink
+          v-if="cell.environment.guarded"
+          anchor="environments-and-safety"
+          topic="guarded environments"
+        />
         <DisabledReason
           v-if="single"
           v-slot="{ describedBy }"

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import CiListPage from "@/pages/CiListPage.vue";
 import CiPage from "@/pages/CiPage.vue";
+import HelpPage from "@/pages/HelpPage.vue";
 import RunPage from "@/pages/RunPage.vue";
 import RunsPage from "@/pages/RunsPage.vue";
 import SignInPage from "@/pages/SignInPage.vue";
@@ -37,6 +38,7 @@ export const router = createRouter({
       component: SkillsPage,
       props: (route) => ({ branch: textOf(route.query.ref) }),
     },
+    { path: "/help", name: "help", component: HelpPage },
     { path: "/skills/new", name: "new-skill", component: SkillNewPage },
     {
       path: "/skills/new/upload",

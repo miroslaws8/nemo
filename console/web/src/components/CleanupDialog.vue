@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatClock, plural } from "@/lib/format";
 import { isGuarded } from "@/state/config";
 import type { ICleanupPhase } from "@/types";
+import HelpLink from "./HelpLink.vue";
 import NoteBanner from "./NoteBanner.vue";
 
 // Finds the records a run (local or CI) left behind — named "<data prefix><run id> …", owned by
@@ -197,6 +198,12 @@ watch(open, (isOpen) => {
       </div>
 
       <DialogFooter>
+        <HelpLink
+          anchor="retry-stop-and-clean-up"
+          topic="clean up"
+          class="mr-auto self-center"
+          @click="open = false"
+        />
         <DialogClose as-child>
           <Button variant="ghost" size="sm">Close</Button>
         </DialogClose>

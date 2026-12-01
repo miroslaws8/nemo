@@ -2,6 +2,7 @@
 import type { IRetryScope, ITestState } from "@shared/types";
 import { useTitle } from "@vueuse/core";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import HelpLink from "@/components/HelpLink.vue";
 import PageBar from "@/components/PageBar.vue";
 import CiSilence from "@/components/CiSilence.vue";
 import RetryDialog from "@/components/RetryDialog.vue";
@@ -409,18 +410,27 @@ async function confirmRetry(options: {
       <RunProperties :run="run" :now="nowMs" class="border-b pb-5 lg:hidden" />
 
       <Tabs v-if="run.status !== 'queued'" v-model="tab">
-        <TabsList>
-          <TabsTrigger v-if="showsSummary" value="summary">Summary</TabsTrigger>
-          <TabsTrigger value="tests">
-            {{ TAB_LABELS[kind] }}
-            <span
-              v-if="kind === 'tests'"
-              class="tabular-nums text-muted-foreground"
-              >{{ liveRun.counts.total }}</span
+        <div class="flex items-center gap-1.5">
+          <TabsList>
+            <TabsTrigger v-if="showsSummary" value="summary"
+              >Summary</TabsTrigger
             >
-          </TabsTrigger>
-          <TabsTrigger value="log">Log</TabsTrigger>
-        </TabsList>
+            <TabsTrigger value="tests">
+              {{ TAB_LABELS[kind] }}
+              <span
+                v-if="kind === 'tests'"
+                class="tabular-nums text-muted-foreground"
+                >{{ liveRun.counts.total }}</span
+              >
+            </TabsTrigger>
+            <TabsTrigger value="log">Log</TabsTrigger>
+          </TabsList>
+          <HelpLink
+            v-if="showsSummary"
+            anchor="find-out-what-failed"
+            topic="finding out what failed"
+          />
+        </div>
         <TabsContent v-if="showsSummary" value="summary" class="mt-4">
           <RunSummary
             v-if="liveReady"

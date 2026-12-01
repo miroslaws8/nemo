@@ -41,6 +41,7 @@ import type {
   ITagCount,
 } from "@/types";
 import DisabledReason from "./DisabledReason.vue";
+import HelpLink from "./HelpLink.vue";
 import NewRunAgent from "./NewRunAgent.vue";
 import NewRunAuthor from "./NewRunAuthor.vue";
 import NewRunProperties from "./NewRunProperties.vue";
@@ -542,12 +543,18 @@ async function submit(): Promise<void> {
               </ToggleGroupItem>
             </DisabledReason>
           </ToggleGroup>
+          <HelpLink
+            anchor="start-a-run"
+            topic="start a run"
+            class="ml-auto"
+            @click="newRunOpen = false"
+          />
           <DialogClose as-child>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              class="ml-auto text-muted-foreground"
+              class="text-muted-foreground"
               aria-label="Close"
             >
               <XIcon aria-hidden="true" />

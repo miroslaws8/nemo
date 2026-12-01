@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { ListIcon, PlusIcon, ScrollTextIcon, WorkflowIcon } from "@lucide/vue";
+import {
+  CircleHelpIcon,
+  ListIcon,
+  PlusIcon,
+  ScrollTextIcon,
+  WorkflowIcon,
+} from "@lucide/vue";
 import { onKeyStroke } from "@vueuse/core";
 import { computed } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { ciListPath } from "@/lib/paths";
 import type { ISidebarNavItem } from "@/types";
@@ -18,7 +24,7 @@ import SidebarEnvironment from "./SidebarEnvironment.vue";
 import ThemeSwitcher from "./ThemeSwitcher.vue";
 import UserMenu from "./UserMenu.vue";
 
-// The console's left column: "New run" (C), the places to go, each environment's state, and who
+// The console's left column: "New run" (C), Help (?), the places to go, each environment's state, and who
 // is signed in. Below `md` the same column shows in a sheet (App.vue), which a click on any of its
 // links closes (one to the page already open changes no route).
 
@@ -30,6 +36,7 @@ const TEXT_FIELDS =
   "input, textarea, select, [contenteditable], [role=combobox]";
 
 const route = useRoute();
+const router = useRouter();
 const starting = computed(() => mayStartRuns());
 
 const navItems = computed<ISidebarNavItem[]>(() => {
@@ -94,6 +101,22 @@ onKeyStroke("c", (event) => {
   }
   event.preventDefault();
   startNewRun();
+});
+
+// ? opens the Help page, under the same rules.
+onKeyStroke("?", (event) => {
+  if (
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    document.querySelector(OVERLAYS) !== null ||
+    isTextField(document.activeElement)
+  ) {
+    return;
+  }
+  event.preventDefault();
+  navOpen.value = false;
+  void router.push({ name: "help" });
 });
 </script>
 
@@ -187,7 +210,19 @@ onKeyStroke("c", (event) => {
       <ConnectionNotice class="hidden px-2 md:flex" />
       <div class="flex min-w-0 items-center gap-1">
         <UserMenu />
-        <ThemeSwitcher class="ml-auto shrink-0" />
+        <RouterLink
+          to="/help"
+          class="ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          :class="route.path === '/help' ? 'bg-accent text-foreground' : ''"
+          :aria-current="route.path === '/help' ? 'page' : undefined"
+          aria-label="Help"
+          title="Help (?)"
+          aria-keyshortcuts="?"
+          @click="navOpen = false"
+        >
+          <CircleHelpIcon class="size-4" aria-hidden="true" />
+        </RouterLink>
+        <ThemeSwitcher class="shrink-0" />
       </div>
     </div>
   </div>

@@ -354,3 +354,16 @@ export interface ISlowRow {
   // Percent of the slowest row's ms.
   share: number;
 }
+
+/** A heading of the help text, for its table of contents (lib/help.ts). */
+export interface IHelpHeading {
+  id: string;
+  text: string;
+  level: 2 | 3;
+}
+
+/** The help text as the page shows it: HTML, and the headings that lead into it. */
+export interface IHelpDocument {
+  html: string;
+  toc: IHelpHeading[];
+}

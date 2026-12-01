@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import { hideBroken } from "@/lib/images";
 import { isServedRunFile, runFileUrl } from "@/lib/paths";
 import { AI_CHECK_LOOKS } from "@/lib/status";
+import HelpLink from "./HelpLink.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 
 // What an ai_check decided, under its step's row: the verdict, how sure, and why. It opens on each
@@ -83,6 +84,11 @@ function firstLine(text: string): string {
         aria-hidden="true"
       />
     </button>
+    <HelpLink
+      anchor="ai-answers-on-steps"
+      topic="AI answers on steps"
+      class="ml-1 align-middle"
+    />
     <p v-if="reason !== null" class="break-words text-muted-foreground">
       {{ reason }}
     </p>
