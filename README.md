@@ -67,7 +67,8 @@ e2e.config.yaml ──────┘
 
 ## Quick start
 
-New here? Follow [Getting started](docs/getting-started.md) step by step.
+New here? Run `pnpm onboard` after `pnpm install`: it asks a few questions and sets everything up.
+Or follow [Getting started](docs/getting-started.md) step by step.
 
 Requirements: Node.js 24 and pnpm 10 (`npm install -g pnpm@latest-10`).
 

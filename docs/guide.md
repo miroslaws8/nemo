@@ -87,6 +87,8 @@ hands it on to the script): `pnpm sweep --env staging`.
 
 ```bash
 pnpm install                                                     # once
+pnpm onboard                                                     # a new machine: questions that set everything up
+pnpm onboard env                                                 # add an environment (e2e.config.yaml + its account in .env)
 pnpm exec playwright test                                        # default profile (smoke) on staging
 E2E_PROFILE=post-deploy pnpm exec playwright test                # everything, as after a deploy
 E2E_ENV=prod E2E_PROFILE=smoke pnpm exec playwright test         # another environment

@@ -51,6 +51,7 @@ not the account's: a skill builds paths from `$HOME` and hands `vision_analyze` 
 
 ```bash
 pnpm install
+pnpm onboard                                       # new machine: a wizard (engine/onboard/); `pnpm onboard env` adds an environment
 pnpm exec playwright test                          # default profile (smoke) on staging
 E2E_PROFILE=post-deploy pnpm exec playwright test  # all tiers
 pnpm validate                                      # offline: config, tests, templates, schemas, skills

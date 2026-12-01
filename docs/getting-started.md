@@ -43,6 +43,12 @@ pnpm exec playwright install chromium
 
 **You should see:** both commands end without a red `ERR`.
 
+> **The short way:** after `pnpm install`, run `pnpm onboard`. It asks you questions and does
+> steps 2–7 for you: it checks Node and pnpm, installs the browser, adds your app's environments
+> (and their test accounts to `.env`), asks for the AI keys, sets up the console and Hermes, and
+> ends with `pnpm validate` and the demo. You can stop it any time with `Ctrl+C`; a step you did
+> not finish changes nothing. The steps below are what it does, if you'd rather do them by hand.
+
 ## 3. Check that everything is in place
 
 ```bash
@@ -153,9 +159,11 @@ opens the site like a tester and reports PASS or FAIL with screenshots.
 
 The demo shows how it works. To test your own app:
 
-1. In `e2e.config.yaml`, under `environments`, put your app's addresses (`base_url`, `api_url`)
-   for `staging` and `prod`.
-2. Put the test account of each in `.env` (step 6).
+1. Add your app's environments: `pnpm onboard env` asks for each one (its address, whether it
+   signs in, its test account, whether it is the live product) and writes it into
+   `e2e.config.yaml` and `.env`. Or by hand: under `environments` in `e2e.config.yaml`, put your
+   app's addresses (`base_url`, `api_url`) for `staging` and `prod`.
+2. Put the test account of each in `.env` (step 6), if `pnpm onboard env` did not.
 3. Write a test: `pnpm new smoke home "Home page"` creates a file in `tests/` to fill in. The
    format is in [the guide → A test file](guide.md#a-test-file) and [Steps](guide.md#steps).
 4. Run it on staging: `pnpm exec playwright test`.
