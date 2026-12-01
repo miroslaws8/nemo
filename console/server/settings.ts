@@ -173,3 +173,5 @@ export const CI_CLAIM_GRANTED_MS = 120_000;
 // error answer the tracker gave without a message of its own is shown.
 export const TRACKER_TIMEOUT_MS = 15_000;
 export const TRACKER_ERROR_CHARS = 300;
+// The longest summary Jira takes (it refuses a longer one): the console cuts it to fit, with "…".
+export const JIRA_SUMMARY_CHARS = 255;

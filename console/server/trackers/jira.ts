@@ -9,6 +9,7 @@ import type {
   ITrackerSettings,
   ITrackerTarget,
 } from "../types";
+import { JIRA_SUMMARY_CHARS } from "../settings";
 import { markdownToAdf } from "./markdown-adf";
 import { trackerHttp } from "./tracker-http";
 
@@ -109,6 +110,32 @@ function listOf(text: string): string[] {
     .split(",")
     .map((item) => item.trim())
     .filter((item) => item !== "");
+}
+
+const ELLIPSIS = "…";
+// A high surrogate left at the end of a cut: half of a character.
+const HALF_CHARACTER = /[\uD800-\uDBFF]$/;
+
+/** A summary as Jira takes it: one line, at most JIRA_SUMMARY_CHARS, ending in … when cut. */
+function fitSummary(text: string): string {
+  const line = text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+  if (line.length <= JIRA_SUMMARY_CHARS) {
+    return line;
+  }
+  const kept = line
+    .slice(0, JIRA_SUMMARY_CHARS - ELLIPSIS.length)
+    .replace(HALF_CHARACTER, "");
+  return `${kept}${ELLIPSIS}`;
+}
+
+// The fields whose text Jira limits, and how it is made to fit; any other goes as written.
+const FIELD_FITS = new Map<string, (text: string) => string>([
+  [SUMMARY_FIELD, fitSummary],
+]);
+
+/** A field's text as Jira takes it (ITracker.fitValue). */
+export function fitJiraValue(fieldId: string, text: string): string {
+  return FIELD_FITS.get(fieldId)?.(text) ?? text;
 }
 
 // How a field's rendered text becomes the value Jira takes.
@@ -263,6 +290,7 @@ export const jiraTracker = (
     kind: "jira",
     label: LABEL,
     fingerprintField: LABELS_FIELD,
+    fitValue: fitJiraValue,
 
     async projects(): Promise<ITrackerChoice[]> {
       const answer = answerOf(
@@ -349,7 +377,10 @@ export const jiraTracker = (
         )
         .map((field): [string, unknown] => [
           field.id,
-          FIELD_VALUES[field.type](textOf(values, field.id), field),
+          FIELD_VALUES[field.type](
+            fitJiraValue(field.id, textOf(values, field.id)),
+            field
+          ),
         ]);
       // The fingerprint always goes in labels, whether the issue type shows the field or not.
       const ownLabels = fields.some((field) => field.id === LABELS_FIELD)
@@ -368,7 +399,10 @@ export const jiraTracker = (
         }),
         "the new issue"
       );
-      return issueOf(answer.key, textOf(values, SUMMARY_FIELD).trim());
+      return issueOf(
+        answer.key,
+        fitJiraValue(SUMMARY_FIELD, textOf(values, SUMMARY_FIELD)).trim()
+      );
     },
 
     async comment(issueKey: string, markdown: string): Promise<void> {

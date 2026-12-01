@@ -289,7 +289,11 @@ export class IssueService {
         id: option.id,
         name: option.name,
       })),
-      value: renderTemplate(textOf(context.template.fields, field.id), values),
+      // As the tracker will take it (a Jira summary on one line, cut to fit): what is sent.
+      value: context.tracker.fitValue(
+        field.id,
+        renderTemplate(textOf(context.template.fields, field.id), values)
+      ),
     }));
     const valueById = new Map(drafted.map((field) => [field.id, field.value]));
     const screenshot = this.screenshotOf(context);

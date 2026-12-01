@@ -27,6 +27,7 @@ import type {
 } from "../types.ts";
 import { IssueLedger } from "./issue-ledger.ts";
 import { IssueService } from "./issue-service.ts";
+import { fitJiraValue } from "./jira.ts";
 import { TemplateStore } from "./template-store.ts";
 
 const RUN_ID = "r1";
@@ -217,6 +218,8 @@ function fakeTracker(): IFakeTracker {
     kind: "jira",
     label: "Jira",
     fingerprintField: "labels",
+    // Jira's own rule: the draft shows a field as Jira will take it.
+    fitValue: fitJiraValue,
     creates: [],
     comments: [],
     attachments: [],
@@ -365,6 +368,29 @@ describe("IssueService", () => {
     assert.equal(draft.attachScreenshot, true);
     assert.equal(draft.duplicate, null);
     assert.equal(draft.filed, null);
+  });
+
+  it("drafts the summary as Jira takes it: one line, cut to 255 characters", async () => {
+    const problem = `Expected the quiz to load ${"x".repeat(300)}`;
+    const { service, fingerprint } = setUp(
+      [{ testId: "a", failure: problem }],
+      {
+        template: {
+          ...TEMPLATE,
+          fields: { ...TEMPLATE.fields, summary: "${title}\n${problem}" },
+        },
+      }
+    );
+    const draft = await service.draft("jira", RUN_ID, fingerprint, null);
+    const summary = draft.fields.find((field) => field.id === "summary");
+    assert.equal(summary?.value.length, 255);
+    assert.ok(summary?.value.startsWith("Test a Expected the quiz to load x"));
+    assert.ok(summary?.value.endsWith("x…"));
+    // The other fields go as written.
+    const description = draft.fields.find(
+      (field) => field.id === "description"
+    );
+    assert.ok(description?.value.startsWith(`${problem}\n\n`));
   });
 
   it("takes the test's shot when it has no screenshot attachment", async () => {

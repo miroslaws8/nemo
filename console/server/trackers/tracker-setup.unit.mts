@@ -125,6 +125,7 @@ function fakeTracker(): IFakeTracker {
     kind: "jira",
     label: "Jira",
     fingerprintField: "labels",
+    fitValue: (_fieldId, text) => text,
     calls: [],
     fieldList: FIELDS,
     failProjects: false,

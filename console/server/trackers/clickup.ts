@@ -254,6 +254,8 @@ export const clickupTracker = (
     label: LABEL,
     // Tags exist on every task: the fingerprint needs no field.
     fingerprintField: null,
+    // ClickUp limits no field the console fills: every text goes as written.
+    fitValue: (_fieldId: string, text: string): string => text,
 
     async projects(): Promise<ITrackerChoice[]> {
       const { teams } = answerOf(

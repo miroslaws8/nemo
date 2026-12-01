@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ITracker, ITrackerField } from "../types.ts";
-import { jiraTracker } from "./jira.ts";
+import { fitJiraValue, jiraTracker } from "./jira.ts";
 import { createTrackers, trackerHttp } from "./trackers.ts";
 
 const SITE = "https://acme.atlassian.net";
@@ -430,6 +430,45 @@ describe("jira tracker", () => {
         labels: [LABEL],
       },
     });
+  });
+
+  it("sends a long summary on one line, cut to 255 characters with …", async () => {
+    const { jira, requests } = jiraWith([
+      json({ id: "20004", key: "QA-10", self: "x" }, 201),
+    ]);
+    const long = `Create quiz fails\r\n  on staging\n${"y".repeat(400)}`;
+    const issue = await jira.create(TARGET, FIELDS, { summary: long }, LABEL);
+    const sent = `Create quiz fails on staging ${"y".repeat(225)}…`;
+    assert.equal(sent.length, 255);
+    assert.deepEqual(bodyOf(requests[0]), {
+      fields: {
+        project: { key: "QA" },
+        issuetype: { id: "10001" },
+        summary: sent,
+        labels: [LABEL],
+      },
+    });
+    assert.equal(issue.summary, sent);
+  });
+
+  it("fits only the summary, and a fitted summary stays as it is", () => {
+    assert.equal(fitJiraValue("summary", "one\ntwo\r\nthree"), "one two three");
+    assert.equal(fitJiraValue("summary", "z".repeat(255)), "z".repeat(255));
+    const cut = fitJiraValue("summary", "z".repeat(256));
+    assert.equal(cut, `${"z".repeat(254)}…`);
+    assert.equal(fitJiraValue("summary", cut), cut);
+    assert.equal(fitJiraValue("description", "a\nb"), "a\nb");
+    const long = "w".repeat(300);
+    assert.equal(fitJiraValue("customfield_10050", long), long);
+  });
+
+  it("never cuts a character in half", () => {
+    // 🐞 is two UTF-16 units: the cut at 254 falls between them.
+    const cut = fitJiraValue(
+      "summary",
+      `${"a".repeat(253)}🐞${"b".repeat(10)}`
+    );
+    assert.equal(cut, `${"a".repeat(253)}…`);
   });
 
   it("sends the fingerprint in labels when the type has no labels field", async () => {

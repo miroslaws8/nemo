@@ -329,7 +329,8 @@ export interface IConsoleSettings {
   agents: IAgentSettings;
   // The S3 bucket skills live in (QA_CONSOLE_SKILLS_*); null: where the mode keeps them.
   skillRegistry: ISkillRegistrySettings | null;
-  // The issue trackers set up (QA_CONSOLE_JIRA_*, QA_CONSOLE_CLICKUP_TOKEN); null: not offered.
+  // The issue trackers set up (QA_CONSOLE_JIRA_*, QA_CONSOLE_CLICKUP_TOKEN); a tracker whose
+  // field is null is not offered.
   trackers: ITrackerSettings;
 }
 
@@ -397,6 +398,9 @@ export interface ITracker {
   // ClickUp: [].
   issueTypes(project: string): Promise<ITrackerChoice[]>;
   fields(target: ITrackerTarget): Promise<ITrackerField[]>;
+  // A field's text as the tracker will take it (Jira: a summary on one line, cut to 255
+  // characters); the draft shows it, create sends it. Fitting a fitted text changes nothing.
+  fitValue(fieldId: string, text: string): string;
   // The newest open issue carrying the fingerprint label, in the target's project.
   findOpen(
     target: ITrackerTarget,
