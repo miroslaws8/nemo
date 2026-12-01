@@ -54,6 +54,14 @@ Save them in `~/nemo-output/smoke-screens/<env>/{{screenshots_folder}}/` as the 
 When something on a page is wrong or missing, also save a marked screenshot of it (`<name>-marked.png`), as the shared contract's Marking what is wrong section says, and name it in the report.
 {{/screenshots}}
 
+{{#checks}}
+## Checks
+After saving a screenshot, answer each of its checks with `vision_analyze` on the path your `browser_exec` printed. Ask the question as written, followed by: {{verdict_format}}
+{{checks}}
+
+A `no` is something wrong: mark it and save the marked screenshot (Marking what is wrong). List each check with its verdict in the report.
+
+{{/checks}}
 ## Report
 `RESULT: PASS` or `RESULT: FAIL` on the first line, then:
 {{report}}

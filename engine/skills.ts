@@ -15,8 +15,10 @@ import type {
 import {
   SIDE_EFFECTS_NEEDED,
   skillFieldsSchema,
+  skillFileSchema,
   skillNameProblem,
   skillTemplateFileSchema,
+  VERDICT_FORMAT,
 } from "./skill-schema";
 import { readYamlSource } from "./yaml-document";
 
@@ -91,6 +93,12 @@ function templateValues(skill: ISkillFile): Record<string, ITemplateValue> {
     steps: numberedList(skill.steps),
     screenshots_folder: skill.screenshots?.folder ?? "",
     screenshots: bulletList(skill.screenshots?.files ?? []),
+    checks: bulletList(
+      skill.checks.map(
+        (check) => `On \`${check.screenshot}\`: ${check.question}`
+      )
+    ),
+    verdict_format: VERDICT_FORMAT,
     report: bulletList(skill.report),
     pass_if: bulletList(skill.pass_if),
     fail_if: bulletList(skill.fail_if),
@@ -219,6 +227,7 @@ function helpFor(field: string): string {
 const KNOWN_KEYS: Record<string, string[]> = {
   "": Object.keys(skillFieldsSchema.shape),
   screenshots: ["folder", "files"],
+  checks: ["screenshot", "question"],
   sections: ["title", "text"],
 };
 
@@ -471,7 +480,7 @@ export function parseSkillSource(
     };
   }
   const document = read.document;
-  const parsed = skillFieldsSchema.safeParse(document.data);
+  const parsed = skillFileSchema.safeParse(document.data);
   if (!parsed.success) {
     problems.push(
       ...parsed.error.issues.flatMap((issue) =>

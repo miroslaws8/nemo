@@ -17,6 +17,11 @@ export const SKILL_SAFETIES = [
   "creates_data",
 ] as const;
 
+// What the template tells the agent to start a check's answer with, and what the console reads
+// back: the two agree through this text.
+export const VERDICT_FORMAT =
+  "Start your answer with one line: `VERDICT: yes` (clearly yes), `VERDICT: no` or `VERDICT: unsure`, then ` · ` your confidence from 0 to 1, then ` · ` one sentence why.";
+
 export const SIDE_EFFECTS_NEEDED =
   "say what it records or creates (every safety but read_only needs it)";
 
@@ -103,6 +108,24 @@ export const skillFieldsSchema = z.strictObject({
     .describe(
       "The screenshots the agent saves (none: a script of the skill saves them)."
     ),
+  checks: z
+    .array(
+      z.strictObject({
+        screenshot: z
+          .string()
+          .regex(/^[\w.-]+\.png$/, "a screenshot's file name, e.g. 01-home.png")
+          .describe("The screenshot it asks about (one of screenshots.files)."),
+        question: z
+          .string()
+          .trim()
+          .min(5)
+          .describe("The yes/no question, e.g. 'Is the headline whole?'."),
+      })
+    )
+    .default([])
+    .describe(
+      "Yes/no questions an AI answers about one of the screenshots; the console shows each verdict on its step."
+    ),
   report: markdownList("What the report gives after its RESULT line.").min(1),
   pass_if: markdownList(
     "When it passes (any of these). None: whenever no FAIL case holds."
@@ -113,10 +136,31 @@ export const skillFieldsSchema = z.strictObject({
   ).default([]),
 });
 
-export const skillFileSchema = skillFieldsSchema.refine(
-  (skill) => skill.safety === "read_only" || skill.side_effects !== undefined,
-  { message: SIDE_EFFECTS_NEEDED, path: ["side_effects"] }
-);
+export const skillFileSchema = skillFieldsSchema
+  .refine(
+    (skill) => skill.safety === "read_only" || skill.side_effects !== undefined,
+    { message: SIDE_EFFECTS_NEEDED, path: ["side_effects"] }
+  )
+  .superRefine((skill, context) => {
+    if (skill.checks.length > 0 && skill.screenshots === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: "`checks` ask about screenshots: add `screenshots` too",
+        path: ["checks"],
+      });
+      return;
+    }
+    const files = skill.screenshots?.files ?? [];
+    skill.checks.forEach((check, index) => {
+      if (!files.some((entry) => entry.includes(check.screenshot))) {
+        context.addIssue({
+          code: "custom",
+          message: `${check.screenshot} is not one of the screenshots: name it in \`screenshots.files\``,
+          path: ["checks", index, "screenshot"],
+        });
+      }
+    });
+  });
 
 // A place a skill template leaves for the author's words: [[what it checks]]. YAML may fold a long
 // text inside one, so it may span lines.

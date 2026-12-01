@@ -126,6 +126,31 @@
           ],
           "additionalProperties": false
         },
+        "checks": {
+          "default": [],
+          "description": "Yes/no questions an AI answers about one of the screenshots; the console shows each verdict on its step.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "screenshot": {
+                "type": "string",
+                "pattern": "^[\\w.-]+\\.png$",
+                "description": "The screenshot it asks about (one of screenshots.files)."
+              },
+              "question": {
+                "type": "string",
+                "minLength": 5,
+                "description": "The yes/no question, e.g. 'Is the headline whole?'."
+              }
+            },
+            "required": [
+              "screenshot",
+              "question"
+            ],
+            "additionalProperties": false
+          }
+        },
         "report": {
           "minItems": 1,
           "type": "array",
