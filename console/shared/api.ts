@@ -810,3 +810,23 @@ export const sweepErrorSchema = z.object({
   error: z.string(),
   needsLogin: z.boolean(),
 });
+
+/** What a tracker's issues are made from: its project, issue type and the text of each field. */
+export const issueTemplateSchema = z.object({
+  project: z.string().min(1),
+  issueType: z.string().min(1).nullable(),
+  fields: z.record(z.string(), z.string()),
+  attachScreenshot: z.boolean(),
+});
+
+/** An issue the console created (or commented on) for a failure of a run. */
+export const filedIssueSchema = z.object({
+  runId: z.string(),
+  fingerprint: z.string(),
+  tracker: z.enum(TRACKER_KINDS),
+  key: z.string(),
+  url: z.string(),
+  action: z.enum(["created", "commented"]),
+  by: z.string().nullable(),
+  at: z.string(),
+});

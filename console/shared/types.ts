@@ -62,6 +62,8 @@ import type {
   SIGN_IN_PROBLEMS,
   TRACKER_KINDS,
   TRACKER_FIELD_TYPES,
+  filedIssueSchema,
+  issueTemplateSchema,
   branchListSchema,
   catalogSchema,
   ciRunSchema,
@@ -99,6 +101,8 @@ export type IConsoleMode = (typeof CONSOLE_MODES)[number];
 export type ITrackerKind = (typeof TRACKER_KINDS)[number];
 export type ITrackerFieldType = (typeof TRACKER_FIELD_TYPES)[number];
 export type IRole = (typeof ROLES)[number];
+export type IIssueTemplate = z.infer<typeof issueTemplateSchema>;
+export type IFiledIssue = z.infer<typeof filedIssueSchema>;
 export type IMe = z.infer<typeof meSchema>;
 export type ISignInProblem = (typeof SIGN_IN_PROBLEMS)[number];
 export type ITestSource = (typeof TEST_SOURCES)[number];
