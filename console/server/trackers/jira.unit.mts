@@ -274,6 +274,74 @@ describe("jira tracker", () => {
     );
   });
 
+  it("a required field with a default is not required", async () => {
+    const { jira } = jiraWith([
+      json({
+        fields: [
+          {
+            required: true,
+            hasDefaultValue: true,
+            schema: { type: "user", system: "reporter" },
+            name: "Reporter",
+            key: "reporter",
+            fieldId: "reporter",
+          },
+          {
+            required: false,
+            hasDefaultValue: true,
+            schema: { type: "priority", system: "priority" },
+            name: "Priority",
+            key: "priority",
+            fieldId: "priority",
+            allowedValues: [{ id: "3", name: "Medium" }],
+          },
+          {
+            required: true,
+            hasDefaultValue: false,
+            schema: { type: "string", system: "summary" },
+            name: "Summary",
+            key: "summary",
+            fieldId: "summary",
+          },
+        ],
+      }),
+    ]);
+    const fields = await jira.fields(TARGET);
+    assert.deepEqual(
+      fields.map(({ id, required }) => ({ id, required })),
+      [
+        { id: "reporter", required: false },
+        { id: "priority", required: false },
+        { id: "summary", required: true },
+      ]
+    );
+  });
+
+  it("environment is rich text", async () => {
+    const { jira } = jiraWith([
+      json({
+        fields: [
+          {
+            required: false,
+            schema: { type: "string", system: "environment" },
+            name: "Environment",
+            key: "environment",
+            fieldId: "environment",
+          },
+        ],
+      }),
+    ]);
+    assert.deepEqual(await jira.fields(TARGET), [
+      {
+        id: "environment",
+        name: "Environment",
+        required: false,
+        type: "rich-text",
+        options: [],
+      },
+    ]);
+  });
+
   it("creates an issue with ADF description, labels plus the fingerprint, priority by id", async () => {
     const { jira, requests } = jiraWith([
       json(

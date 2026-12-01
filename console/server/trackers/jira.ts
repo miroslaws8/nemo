@@ -21,6 +21,8 @@ const TARGET_FIELDS = new Set(["project", "issuetype"]);
 // The field the fingerprint label goes in (and findOpen searches).
 const LABELS_FIELD = "labels";
 const SUMMARY_FIELD = "summary";
+// The system string fields that take ADF in REST v3 (by field id or schema.system).
+const RICH_TEXT_FIELDS = new Set(["description", "environment"]);
 
 const choiceSchema = z.object({ id: z.string(), name: z.string() });
 const projectsSchema = z.object({
@@ -44,6 +46,8 @@ const fieldSchemaSchema = z.object({
 });
 const createFieldSchema = z.object({
   required: z.boolean(),
+  // Jira fills such a field itself (the reporter: the caller), so the template need not.
+  hasDefaultValue: z.boolean().optional().default(false),
   name: z.string(),
   key: z.string().optional(),
   fieldId: z.string().optional(),
@@ -86,7 +90,8 @@ const FIELD_TYPES = new Map<
   [
     "string",
     (schema, fieldId) =>
-      fieldId === "description" ||
+      RICH_TEXT_FIELDS.has(fieldId) ||
+      RICH_TEXT_FIELDS.has(schema.system ?? "") ||
       (schema.custom?.endsWith("textarea") ?? false)
         ? "rich-text"
         : "text",
@@ -192,7 +197,13 @@ function fieldOf(
           .map(choiceOf)
           .filter((choice) => choice !== null)
       : [];
-  return { id, name: meta.name, required: meta.required, type, options };
+  return {
+    id,
+    name: meta.name,
+    required: meta.required && !meta.hasDefaultValue,
+    type,
+    options,
+  };
 }
 
 function textOf(values: Record<string, string>, fieldId: string): string {
