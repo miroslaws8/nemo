@@ -64,7 +64,10 @@ export function markdownToAdf(text: string): IAdfDocument {
     if (paragraph.length > 0) {
       blocks.push({
         type: "paragraph",
-        content: inlineNodes(paragraph.join(" ")),
+        content: paragraph.flatMap((line, lineIndex) => [
+          ...(lineIndex > 0 ? [{ type: "hardBreak" as const }] : []),
+          ...inlineNodes(line),
+        ]),
       });
       paragraph = [];
     }
@@ -87,9 +90,10 @@ export function markdownToAdf(text: string): IAdfDocument {
         code.push(lines[index] ?? "");
         index++;
       }
+      const codeText = code.join("\n");
       blocks.push({
         type: "codeBlock",
-        content: code.length === 0 ? [] : [textNode(code.join("\n"))],
+        content: codeText === "" ? [] : [textNode(codeText)],
       });
       continue;
     }

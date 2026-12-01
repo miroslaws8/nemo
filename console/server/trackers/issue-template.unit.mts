@@ -203,6 +203,12 @@ describe("issue templates", () => {
     ]);
   });
 
+  it("unknownPlaceholders finds a hyphen typo", () => {
+    assert.deepEqual(unknownPlaceholders("${test-title} ${env}"), [
+      "test-title",
+    ]);
+  });
+
   it("leaves text without placeholders as is", () => {
     const values = valuesOf(false);
     const text = "costs $5 and ${ never closed";

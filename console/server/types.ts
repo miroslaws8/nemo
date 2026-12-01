@@ -438,9 +438,13 @@ export interface IAdfText {
   marks?: IAdfMark[];
 }
 
+export interface IAdfHardBreak {
+  type: "hardBreak";
+}
+
 export interface IAdfParagraph {
   type: "paragraph";
-  content: IAdfText[];
+  content: (IAdfText | IAdfHardBreak)[];
 }
 
 export interface IAdfHeading {

@@ -4,7 +4,7 @@ import {
 } from "../../shared/issue-placeholders";
 import type { IIssueProposal, IRunRecord, IRunState } from "../../shared/types";
 
-const PLACEHOLDER_PATTERN = /\$\{([\w.]+)\}/g;
+const PLACEHOLDER_PATTERN = /\$\{([^}]*)\}/g;
 const COMMIT_LENGTH = 7;
 
 export interface IPlaceholderInput {

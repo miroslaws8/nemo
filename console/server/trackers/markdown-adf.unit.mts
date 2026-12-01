@@ -91,6 +91,26 @@ describe("markdownToAdf", () => {
     );
   });
 
+  it("a fence holding only an empty line is a code block without content", () => {
+    assert.deepEqual(markdownToAdf("```\n\n```").content, [
+      { type: "codeBlock", content: [] },
+    ]);
+  });
+
+  it("keeps a paragraph's line breaks", () => {
+    assert.deepEqual(markdownToAdf("first\nsecond **b**").content, [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "first" },
+          { type: "hardBreak" },
+          { type: "text", text: "second " },
+          { type: "text", text: "b", marks: [{ type: "strong" }] },
+        ],
+      },
+    ]);
+  });
+
   it("an empty text is an empty paragraph", () => {
     assert.deepEqual(markdownToAdf("").content, [
       { type: "paragraph", content: [] },
