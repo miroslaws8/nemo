@@ -15,7 +15,7 @@ import type { IE2eConfig } from "./types";
 /** The versions of a stored skill an environment runs (skill_channel). */
 export const SKILL_CHANNELS = ["latest", "prod"] as const;
 
-const nameSchema = z
+export const nameSchema = z
   .string()
   .regex(/^[a-z][a-z0-9-]*$/, "use lowercase letters, digits and dashes");
 

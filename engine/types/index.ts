@@ -764,3 +764,45 @@ export type ITestBody = (
   fixtures: IE2eTestFixtures & { page: Page },
   testInfo: TestInfo
 ) => Promise<void>;
+
+/** What `pnpm onboard` asks for an environment of e2e.config.yaml (engine/onboard/). */
+export interface INewEnvironment {
+  base_url: string;
+  api_url?: string;
+  credentials?: string;
+  login?: { path: string; submit: string; done: string };
+  guarded?: true;
+  ai?: false;
+}
+
+/** The outcome of running a command for the setup wizard. */
+export interface ICommandResult {
+  ok: boolean;
+  /** The last lines of what it printed, for a failure message. */
+  tail: string;
+}
+
+/** An API-key variable of ai.models that .env does not set (engine/onboard/ai-keys.ts). */
+export interface IMissingAiKey {
+  variable: string;
+  /** The ai.models roles that use it. */
+  roles: string[];
+}
+
+export const ONBOARD_SECTION_IDS = [
+  "tools",
+  "browser",
+  "env-file",
+  "environments",
+  "ai-keys",
+  "console",
+  "hermes",
+  "finish",
+] as const;
+export type IOnboardSectionId = (typeof ONBOARD_SECTION_IDS)[number];
+
+/** One part of `pnpm onboard`; "stop" ends the wizard (e.g. a missing tool). */
+export interface IOnboardSection {
+  title: string;
+  run: () => Promise<"continue" | "stop">;
+}

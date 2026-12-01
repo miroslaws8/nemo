@@ -22,12 +22,14 @@
     "skills:pull": "pnpm --silent --dir console/server skills:pull",
     "validate": "tsx engine/scripts/validate.ts",
     "new": "tsx engine/scripts/new-test.ts",
+    "onboard": "tsx engine/scripts/onboard.ts",
     "sweep": "tsx engine/scripts/sweep.ts",
     "typecheck": "tsc --noEmit -p .",
     "format": "prettier --write \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts",
     "format:check": "prettier --check \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts"
   },
   "devDependencies": {
+    "@clack/prompts": "1.8.1",
     "@playwright/test": "1.65.0",
     "@types/node": "^24.19.2",
     "prettier": "2.8.8",
