@@ -16,6 +16,7 @@ import type {
   TEMPLATE_PARAM_TYPES,
 } from "../schema";
 import type { skillFileSchema } from "../skill-schema";
+import type { aiCheckNoteSchema } from "../ai/check-note";
 import type { judgeAnswerSchema } from "../ai/json-answer";
 import type { AI_PROTOCOLS } from "../ai/settings-schema";
 
@@ -431,6 +432,9 @@ export interface IJudgeAttempt {
 }
 
 export type IJudgementOutcome = IVerdict | "not_judged";
+
+/** What an ai_check notes on its test (engine/ai/check-note.ts). */
+export type IAiCheckNote = z.infer<typeof aiCheckNoteSchema>;
 
 /** The judge's decision on an ai_check, with every attempt that led to it. */
 export interface IJudgement {

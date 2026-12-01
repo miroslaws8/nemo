@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type {
+  IAiCheckNote,
   ILiveTest,
   INoticeKind,
   IStepKind,
@@ -85,6 +86,7 @@ import type {
 } from "./api";
 
 export type {
+  IAiCheckNote,
   ILiveEvent,
   INoticeKind,
   IYamlLocation,
@@ -195,6 +197,14 @@ export interface IStepState {
   ms: number | null;
   error: string | null;
   note: string | null;
+}
+
+/** What an ai_check step decided (console/shared/ai-check.ts). */
+export interface IStepAiCheck {
+  note: IAiCheckNote;
+  // The screenshot the judge saw last, and the one with what failed circled (run-relative paths).
+  shot: string | null;
+  markedShot: string | null;
 }
 
 export interface ITestShot {

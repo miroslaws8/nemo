@@ -1,7 +1,13 @@
 import { z } from "zod";
+import { AI_CHECK_NOTE } from "../ai/check-note";
 import { captureEvidence, markRegions, settlePage } from "../ai/evidence";
 import { judge } from "../ai/judge";
-import type { IEvidence, IJudgement, IRunContext } from "../types";
+import type {
+  IAiCheckNote,
+  IEvidence,
+  IJudgement,
+  IRunContext,
+} from "../types";
 import { defineStep } from "./define-step";
 
 // A question about the page for an AI judge (engine/ai/judge.ts, docs/guide.md → AI): it looks at
@@ -42,25 +48,25 @@ function record(
   attachment: string,
   judgement: IJudgement
 ): void {
-  annotate(
-    context,
-    "ai_check",
-    JSON.stringify({
-      question,
-      outcome: judgement.outcome,
-      verdict: judgement.final?.verdict ?? null,
-      confidence: judgement.final?.confidence ?? null,
-      reason: judgement.final?.reason ?? null,
-      attempts: judgement.attempts.map((attempt) => ({
-        model: attempt.model,
-        lookedAt: attempt.lookedAt,
-        verdict: attempt.answer?.verdict ?? null,
-        confidence: attempt.answer?.confidence ?? null,
-        error: attempt.error,
-      })),
-      attachment,
-    })
-  );
+  noteCheck(context, {
+    question,
+    outcome: judgement.outcome,
+    verdict: judgement.final?.verdict ?? null,
+    confidence: judgement.final?.confidence ?? null,
+    reason: judgement.final?.reason ?? null,
+    attempts: judgement.attempts.map((attempt) => ({
+      model: attempt.model,
+      lookedAt: attempt.lookedAt,
+      verdict: attempt.answer?.verdict ?? null,
+      confidence: attempt.answer?.confidence ?? null,
+      error: attempt.error,
+    })),
+    attachment,
+  });
+}
+
+function noteCheck(context: IRunContext, note: IAiCheckNote): void {
+  annotate(context, AI_CHECK_NOTE, JSON.stringify(note));
 }
 
 export const aiCheckStep = defineStep({
@@ -84,11 +90,15 @@ export const aiCheckStep = defineStep({
           await captureEvidence(context.page)
         ).png
       );
-      annotate(
-        context,
-        "ai_check",
-        JSON.stringify({ question, outcome: "off", attachment })
-      );
+      noteCheck(context, {
+        question,
+        outcome: "off",
+        verdict: null,
+        confidence: null,
+        reason: null,
+        attempts: [],
+        attachment,
+      });
       return;
     }
 

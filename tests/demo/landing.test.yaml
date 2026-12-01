@@ -12,6 +12,7 @@ tests:
       - expect_visible: { role: heading, name: "their know-how stays", exact: false }
       - expect_visible: { role: link, name: Book a demo, nth: 0 }
       - expect_fits_width: true
+      - ai_check: Does the first screen show the whole headline and the Book a demo button, with nothing cut off or overlapping?
 
   # On a phone the navigation hides behind a menu button: the click is what this checks.
   - name: the menu opens and leads to the pricing
@@ -21,7 +22,7 @@ tests:
       - expect_url: { matches: "/pricing/?([?#]|$)" }
       - expect_visible: { css: h1 }
       - expect_fits_width: true
-      # The AI judge (docs/guide.md → AI): no key set, it is marked for review and passes.
+      # The AI judge (docs/guide.md → AI): without a model key it is marked for review and passes.
       - ai_check: Is the pricing page laid out for a phone, with no text cut off or overlapping and every price readable?
 
   - name: a question of the FAQ opens its answer
@@ -30,3 +31,4 @@ tests:
       - expect_hidden: { text: "On-premise, in your cloud tenant", exact: false }
       - click: { button: Where does our data live? }
       - expect_visible: { text: "On-premise, in your cloud tenant", exact: false }
+      - ai_check: Is the opened answer readable on the phone, shown right below its question and not covered by anything?

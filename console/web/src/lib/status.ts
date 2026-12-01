@@ -1,5 +1,6 @@
 import { ACTIVE_RUN_STATUSES } from "@shared/api";
 import type {
+  IAiCheckNote,
   ICiStatus,
   ICiStepStatus,
   IRunCounts,
@@ -158,6 +159,20 @@ export const STEP_STATUS_LOOKS: Record<IStepState["status"], IStatusLook> = {
   passed: TEST_STATUS_LOOKS.passed,
   failed: TEST_STATUS_LOOKS.failed,
   interrupted: TEST_STATUS_LOOKS.interrupted,
+};
+
+// What an ai_check's decision looks like on its step's row (StepList.vue).
+export const AI_CHECK_LOOKS: Record<IAiCheckNote["outcome"], IStatusLook> = {
+  pass: { label: "AI: yes", tone: "pass", glyph: "check", live: false },
+  fail: { label: "AI: no", tone: "fail", glyph: "cross", live: false },
+  unsure: { label: "AI unsure", tone: "flaky", glyph: "bang", live: false },
+  not_judged: {
+    label: "AI did not judge",
+    tone: "idle",
+    glyph: "minus",
+    live: false,
+  },
+  off: { label: "AI off", tone: "idle", glyph: "minus", live: false },
 };
 
 export const TONE_CLASSES: Record<ITone, IToneClasses> = {

@@ -601,7 +601,10 @@ key stops at start (listing tests does not), so a forgotten secret is not mistak
 checks; a missing escalation key only skips the escalation. `ai: false` on an environment or a profile turns AI off
 there (prod here); with AI off, `ai_check` only attaches the screenshot and the question. A local
 QA console (`pnpm console`) runs with this machine's `.env`, so its runs are judged like the CLI's;
-a server console's runs get no AI keys yet, and their `ai_check` steps are not judged.
+a server console's runs get no AI keys yet, and their `ai_check` steps are not judged. In the
+console a test's `ai_check` step shows what the AI decided once the test ends (yes, no, unsure, did
+not judge, or off, with how sure and why); the row opens on each look the judge took and the
+screenshot it saw, circled where it found something wrong.
 
 ## Writing a test with AI
 

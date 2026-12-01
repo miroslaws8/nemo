@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import type { IStepState } from "@shared/types";
-import { ref } from "vue";
+import type { IStepAiCheck, IStepState } from "@shared/types";
+import { computed, ref } from "vue";
 import { elapsed, formatDuration } from "@/lib/format";
 import { STEP_STATUS_LOOKS } from "@/lib/status";
 import StatusIcon from "./StatusIcon.vue";
+import StepAiCheck from "./StepAiCheck.vue";
 import YamlSnippet from "./YamlSnippet.vue";
 
 // A test's steps as a tree (YAML steps, and setup and template steps inside them). A step's
-// file:line opens the YAML around it.
+// file:line opens the YAML around it; an ai_check's row says what the AI decided.
 
 const props = defineProps<{
   runId: string;
   steps: IStepState[];
   now: number;
+  aiChecks: ReadonlyMap<string, IStepAiCheck>;
+  filesAllowed: boolean;
 }>();
+
+const rows = computed(() =>
+  props.steps.map((step) => ({
+    step,
+    aiCheck: props.aiChecks.get(step.stepId) ?? null,
+  }))
+);
 
 const openStepId = ref<string | null>(null);
 
@@ -43,7 +53,7 @@ function firstLine(text: string): string {
 <template>
   <ol class="text-sm">
     <li
-      v-for="step in steps"
+      v-for="{ step, aiCheck } in rows"
       :key="step.stepId"
       class="py-0.5"
       :style="{ paddingLeft: `${step.depth * 1.25}rem` }"
@@ -73,6 +83,12 @@ function firstLine(text: string): string {
           >
             {{ firstLine(step.error) }}
           </p>
+          <StepAiCheck
+            v-if="aiCheck !== null"
+            :run-id="runId"
+            :check="aiCheck"
+            :files-allowed="filesAllowed"
+          />
         </div>
         <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{{
           duration(step)
