@@ -855,6 +855,8 @@ export const issueDraftSchema = z.object({
   ),
   // Relative to the run folder (shown through the run's files); null: none to attach.
   screenshot: z.object({ path: z.string() }).nullable(),
+  // The template's setting: whether the screenshot goes with the issue unless the person drops it.
+  attachScreenshot: z.boolean(),
   // The open issue the tracker already has for this failure, if any.
   duplicate: z
     .object({ key: z.string(), url: z.string(), summary: z.string() })

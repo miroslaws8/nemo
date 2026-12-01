@@ -31,13 +31,48 @@ import type { TemplateStore } from "./template-store";
 // from the run), then, on their click, the issue created (or a comment on the open one) with the
 // failure's screenshot. Only an image inside the run's folder is ever attached.
 
-// The only files ever attached, by extension, with the type they go with.
-const IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
-  [".png", "image/png"],
-  [".jpg", "image/jpeg"],
-  [".jpeg", "image/jpeg"],
-  [".webp", "image/webp"],
+// The names a screenshot may have; what it is comes from its bytes (IMAGE_SIGNATURES).
+const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
 ]);
+
+// A run folder is written by branch code: a file is an image only when its first bytes say so.
+interface IImageSignature {
+  type: string;
+  matches: (bytes: Uint8Array) => boolean;
+}
+
+function startsWith(
+  bytes: Uint8Array,
+  expected: readonly number[],
+  offset = 0
+): boolean {
+  return expected.every((byte, index) => bytes[offset + index] === byte);
+}
+
+const RIFF = [0x52, 0x49, 0x46, 0x46];
+const WEBP = [0x57, 0x45, 0x42, 0x50];
+const IMAGE_SIGNATURES: readonly IImageSignature[] = [
+  {
+    type: "image/png",
+    matches: (bytes) =>
+      startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  },
+  {
+    type: "image/jpeg",
+    matches: (bytes) => startsWith(bytes, [0xff, 0xd8, 0xff]),
+  },
+  {
+    type: "image/webp",
+    matches: (bytes) => startsWith(bytes, RIFF) && startsWith(bytes, WEBP, 8),
+  },
+];
+
+// A file larger than this is no screenshot of a page: it is never read into memory.
+const MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024;
 
 // Where a failure's screenshot may be (run-folder-relative paths), the likeliest first.
 type IScreenshotCandidates = (
@@ -73,8 +108,8 @@ const SCREENSHOTS: Record<IIssueProposal["kind"], IScreenshotCandidates> = {
 interface IScreenshot {
   // Relative to the run folder, with forward slashes.
   path: string;
-  // The file itself (links followed): what is read and sent.
-  file: string;
+  // The bytes checked, which are the bytes sent, and the type they say.
+  bytes: Uint8Array;
   type: string;
 }
 
@@ -104,14 +139,44 @@ function isWithin(folder: string, file: string): boolean {
   );
 }
 
-function imageTypeOf(file: string): string | null {
-  return IMAGE_TYPES.get(path.extname(file).toLowerCase()) ?? null;
+function hasImageName(file: string): boolean {
+  return IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase());
 }
 
-/** The image at a run-relative path: an existing file inside the run folder, links followed. */
+function imageTypeOf(bytes: Uint8Array): string | null {
+  return (
+    IMAGE_SIGNATURES.find((signature) => signature.matches(bytes))?.type ?? null
+  );
+}
+
+/** A regular file's bytes, read through one descriptor (what is checked is what is sent). */
+function readRegularFile(file: string): Uint8Array | null {
+  let descriptor: number;
+  try {
+    descriptor = fs.openSync(file, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const stats = fs.fstatSync(descriptor);
+    if (!stats.isFile() || stats.size > MAX_SCREENSHOT_BYTES) {
+      return null;
+    }
+    return fs.readFileSync(descriptor);
+  } catch {
+    return null;
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+/**
+ * The image at a run-relative path: an existing file inside the run folder (links followed),
+ * named like an image and starting with an image's bytes.
+ */
 function imageInFolder(folder: string, relative: string): IScreenshot | null {
   const resolved = path.resolve(folder, relative);
-  if (!isWithin(folder, resolved) || imageTypeOf(resolved) === null) {
+  if (!isWithin(folder, resolved) || !hasImageName(resolved)) {
     return null;
   }
   let file: string;
@@ -119,19 +184,20 @@ function imageInFolder(folder: string, relative: string): IScreenshot | null {
   try {
     file = fs.realpathSync(resolved);
     realFolder = fs.realpathSync(folder);
-    if (!fs.statSync(file).isFile()) {
-      return null;
-    }
   } catch {
     return null;
   }
-  const type = imageTypeOf(file);
-  if (!isWithin(realFolder, file) || type === null) {
+  if (!isWithin(realFolder, file) || !hasImageName(file)) {
+    return null;
+  }
+  const bytes = readRegularFile(file);
+  const type = bytes === null ? null : imageTypeOf(bytes);
+  if (bytes === null || type === null) {
     return null;
   }
   return {
     path: path.relative(folder, resolved).split(path.sep).join("/"),
-    file,
+    bytes,
     type,
   };
 }
@@ -145,9 +211,27 @@ function missingFields(
   fields: ITrackerField[],
   valueOf: (field: ITrackerField) => string
 ): string[] {
+  // A labels field is never empty: the tracker always adds the fingerprint label to it.
   return fields
-    .filter((field) => field.required && valueOf(field).trim() === "")
+    .filter(
+      (field) =>
+        field.required &&
+        field.type !== "labels" &&
+        valueOf(field).trim() === ""
+    )
     .map((field) => field.name);
+}
+
+/** The values of the issue type's fields only: no other id ever reaches a tracker. */
+function valuesOfFields(
+  fields: ITrackerField[],
+  values: Record<string, string>
+): Record<string, string> {
+  return Object.fromEntries(
+    fields
+      .filter((field) => Object.hasOwn(values, field.id))
+      .map((field) => [field.id, textOf(values, field.id)])
+  );
 }
 
 /** What a comment on the open issue says: where and when the failure came back, and what it is. */
@@ -209,6 +293,7 @@ export class IssueService {
       label: fingerprint,
       fields: drafted,
       screenshot: screenshot === null ? null : { path: screenshot.path },
+      attachScreenshot: context.template.attachScreenshot,
       duplicate:
         duplicate === null
           ? null
@@ -297,7 +382,7 @@ export class IssueService {
     const issue = await tracker.create(
       target,
       fields,
-      values,
+      valuesOfFields(fields, values),
       proposal.fingerprint
     );
     return { key: issue.key, url: issue.url, action: "created" };
@@ -333,7 +418,7 @@ export class IssueService {
     try {
       await context.tracker.attach(issueKey, {
         name: path.basename(screenshot.path),
-        bytes: fs.readFileSync(screenshot.file),
+        bytes: screenshot.bytes,
         type: screenshot.type,
       });
       return false;

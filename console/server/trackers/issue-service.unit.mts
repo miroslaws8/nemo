@@ -31,7 +31,14 @@ import { TemplateStore } from "./template-store.ts";
 
 const RUN_ID = "r1";
 const SHAREABLE_URL = "https://qa.example.com";
-const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+// A real 1×1 PNG, and the first bytes of a JPEG.
+const PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64"
+);
+const JPEG_BYTES = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
+]);
 
 let root = "";
 let stateDir = "";
@@ -52,10 +59,13 @@ function runFolderOf(id: string): string {
   return path.join(runsDir, id);
 }
 
-function writeRunFile(relative: string): void {
+function writeRunFile(
+  relative: string,
+  bytes: Uint8Array | string = PNG_BYTES
+): void {
   const file = path.join(runFolderOf(RUN_ID), relative);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, PNG_BYTES);
+  fs.writeFileSync(file, bytes);
 }
 
 interface ITestPlan {
@@ -195,6 +205,8 @@ interface IFakeTracker extends ITracker {
   attachments: { issueKey: string; file: ITrackerFile }[];
   searches: number;
   open: ITrackerIssue | null;
+  // The issue type's fields, as fields() answers them.
+  fieldList: ITrackerField[];
   // Holds create until released: two calls in flight at once.
   gate: Promise<void> | null;
 }
@@ -209,6 +221,7 @@ function fakeTracker(): IFakeTracker {
     attachments: [],
     searches: 0,
     open: null,
+    fieldList: FIELDS,
     gate: null,
     async projects() {
       return [];
@@ -217,7 +230,7 @@ function fakeTracker(): IFakeTracker {
       return [];
     },
     async fields() {
-      return FIELDS;
+      return tracker.fieldList;
     },
     async findOpen() {
       tracker.searches += 1;
@@ -348,6 +361,7 @@ describe("IssueService", () => {
     assert.deepEqual(draft.screenshot, {
       path: "artifacts/a/test-failed-1.png",
     });
+    assert.equal(draft.attachScreenshot, true);
     assert.equal(draft.duplicate, null);
     assert.equal(draft.filed, null);
   });
@@ -606,10 +620,80 @@ describe("IssueService", () => {
     const draft = await service.draft("jira", RUN_ID, fingerprint, null, {
       ...TEMPLATE,
       fields: { summary: "Preview: ${title}" },
+      attachScreenshot: false,
     });
     assert.equal(draft.fields[0]?.value, "Preview: Test a");
     assert.equal(draft.fields[1]?.value, "");
+    // The toggle starts from the template's setting.
+    assert.equal(draft.attachScreenshot, false);
     assert.equal(templates.get("jira"), null);
+  });
+
+  it("refuses a .png that is not an image", async () => {
+    writeRunFile(
+      "artifacts/a/test-failed-1.png",
+      "#!/bin/sh\necho not a picture\n"
+    );
+    const { service, tracker, fingerprint } = setUp([
+      { ...FAILED_TEST, shots: [] },
+    ]);
+    const draft = await service.draft("jira", RUN_ID, fingerprint, null);
+    assert.equal(draft.screenshot, null);
+    const answer = await service.file("jira", request(fingerprint), null);
+    assert.equal(answer.attachmentFailed, false);
+    assert.equal(tracker.attachments.length, 0);
+  });
+
+  it("sends the type the bytes say, not the name", async () => {
+    writeRunFile("artifacts/a/test-failed-1.png", JPEG_BYTES);
+    const { service, tracker, fingerprint } = setUp([FAILED_TEST]);
+    await service.file("jira", request(fingerprint), null);
+    assert.deepEqual(
+      tracker.attachments.map((sent) => [
+        sent.file.name,
+        sent.file.type,
+        Buffer.from(sent.file.bytes).equals(JPEG_BYTES),
+      ]),
+      [["test-failed-1.png", "image/jpeg", true]]
+    );
+  });
+
+  it("drops values for fields the issue type does not have", async () => {
+    const { service, tracker, fingerprint } = setUp([FAILED_TEST]);
+    await service.file(
+      "jira",
+      request(fingerprint, {
+        values: {
+          summary: "Test a on staging",
+          components: "Web",
+          assignee: "someone-else",
+          customfield_666: "x",
+        },
+      }),
+      null
+    );
+    assert.deepEqual(tracker.creates[0]?.values, {
+      summary: "Test a on staging",
+      components: "Web",
+    });
+  });
+
+  it("a required labels field is never missing", async () => {
+    const { service, tracker, fingerprint } = setUp([FAILED_TEST]);
+    tracker.fieldList = [
+      ...FIELDS,
+      {
+        id: "labels",
+        name: "Labels",
+        required: true,
+        type: "labels",
+        options: [],
+      },
+    ];
+    const draft = await service.draft("jira", RUN_ID, fingerprint, null);
+    assert.deepEqual(draft.missing, []);
+    const answer = await service.file("jira", request(fingerprint), null);
+    assert.equal(answer.issue.key, "EDU-8");
   });
 
   it("refuses a tracker that is not set up and an unknown failure", async () => {
