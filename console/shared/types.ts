@@ -60,6 +60,7 @@ import type {
   meSchema,
   ROLES,
   SIGN_IN_PROBLEMS,
+  TRACKER_KINDS,
   branchListSchema,
   catalogSchema,
   ciRunSchema,
@@ -94,6 +95,7 @@ export type {
 } from "../../engine/types";
 
 export type IConsoleMode = (typeof CONSOLE_MODES)[number];
+export type ITrackerKind = (typeof TRACKER_KINDS)[number];
 export type IRole = (typeof ROLES)[number];
 export type IMe = z.infer<typeof meSchema>;
 export type ISignInProblem = (typeof SIGN_IN_PROBLEMS)[number];

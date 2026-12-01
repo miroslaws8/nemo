@@ -14,6 +14,7 @@ import type {
   IGitSettings,
   ILoginSettings,
   ISkillRegistrySettings,
+  ITrackerSettings,
 } from "./types";
 
 // How this console runs, from QA_CONSOLE_* settings (the environment, else nemo's .env):
@@ -56,6 +57,10 @@ const KEYS = [
   "QA_CONSOLE_SKILLS_PATH_STYLE",
   "QA_CONSOLE_SKILLS_ACCESS_KEY_ID",
   "QA_CONSOLE_SKILLS_SECRET_ACCESS_KEY",
+  "QA_CONSOLE_JIRA_URL",
+  "QA_CONSOLE_JIRA_EMAIL",
+  "QA_CONSOLE_JIRA_TOKEN",
+  "QA_CONSOLE_CLICKUP_TOKEN",
 ] as const;
 
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
@@ -67,7 +72,7 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
 
 const webUrl = z.url({ protocol: /^https?$/ });
 
-const settingsSchema = z.object({
+export const settingsSchema = z.object({
   QA_CONSOLE_MODE: z.enum(CONSOLE_MODES).default("local"),
   QA_CONSOLE_HOST: z.string().min(1).optional(),
   QA_CONSOLE_PORT: z.coerce.number().int().min(1).max(65535).default(7357),
@@ -119,6 +124,18 @@ const settingsSchema = z.object({
     .transform((value) => value === "true"),
   QA_CONSOLE_SKILLS_ACCESS_KEY_ID: z.string().min(8).optional(),
   QA_CONSOLE_SKILLS_SECRET_ACCESS_KEY: z.string().min(8).optional(),
+  // Issue trackers a run's failures can be filed in: Jira (its site, the account's email and an
+  // API token) and ClickUp (a personal API token). The messages never show a token.
+  QA_CONSOLE_JIRA_URL: webUrl.optional(),
+  QA_CONSOLE_JIRA_EMAIL: z.string().min(3).optional(),
+  QA_CONSOLE_JIRA_TOKEN: z
+    .string()
+    .min(10, "a Jira API token is longer")
+    .optional(),
+  QA_CONSOLE_CLICKUP_TOKEN: z
+    .string()
+    .min(10, "a ClickUp API token is longer")
+    .optional(),
   // What agent checks may spend in a day (UTC), estimated at list prices, in dollars.
   QA_CONSOLE_AGENT_DAILY_USD: z.coerce.number().positive().default(5),
   // Tokens CI sends its runs with (ci/ingest.mts), comma-separated: two while one is replaced.
@@ -138,7 +155,7 @@ const settingsSchema = z.object({
     .optional(),
 });
 
-type ISettingValues = z.infer<typeof settingsSchema>;
+export type ISettingValues = z.infer<typeof settingsSchema>;
 
 /** What a mode makes of the settings: where people open it and how they sign in. */
 interface IModeSetup {
@@ -154,6 +171,9 @@ interface IModeRules {
   dataDir: string;
   // Whether it offers environments only a developer's machine reaches (local_only).
   localOnlyEnvironments: boolean;
+  // The address a link to the console can carry out of it (an issue's text); none: nobody else
+  // can open this console.
+  shareableUrl: (publicUrl: string) => string | null;
   setup: (values: ISettingValues, host: string, port: number) => IModeSetup;
 }
 
@@ -288,6 +308,7 @@ const MODES: Record<IConsoleMode, IModeRules> = {
     host: "127.0.0.1",
     dataDir: path.join(E2E_ROOT, "reports"),
     localOnlyEnvironments: true,
+    shareableUrl: () => null,
     // Nobody signs in, so nothing but this machine may reach it; its tests are its own code.
     setup: (values, host, port) => ({
       problems: [
@@ -311,6 +332,7 @@ const MODES: Record<IConsoleMode, IModeRules> = {
     host: "0.0.0.0",
     dataDir: "/data",
     localOnlyEnvironments: false,
+    shareableUrl: (publicUrl) => publicUrl,
     setup: (values) => serverSetup(values),
   },
 };
@@ -390,6 +412,53 @@ function skillRegistrySetup(values: ISettingValues): {
   };
 }
 
+// Each tracker is all of its settings or none of them; Jira's site over https (or a loopback
+// host), because its token goes there. A problem names a key, never a value.
+export function trackersSetup(values: ISettingValues): {
+  problems: string[];
+  trackers: ITrackerSettings;
+} {
+  const jiraUrl = values.QA_CONSOLE_JIRA_URL;
+  const jiraEmail = values.QA_CONSOLE_JIRA_EMAIL;
+  const jiraToken = values.QA_CONSOLE_JIRA_TOKEN;
+  const clickupToken = values.QA_CONSOLE_CLICKUP_TOKEN;
+  const clickup = clickupToken === undefined ? null : { token: clickupToken };
+  const jiraKeys = [
+    "QA_CONSOLE_JIRA_URL",
+    "QA_CONSOLE_JIRA_EMAIL",
+    "QA_CONSOLE_JIRA_TOKEN",
+  ] as const;
+  const missing = jiraKeys.filter((key) => values[key] === undefined);
+  if (missing.length === jiraKeys.length) {
+    return { problems: [], trackers: { jira: null, clickup } };
+  }
+  if (
+    jiraUrl === undefined ||
+    jiraEmail === undefined ||
+    jiraToken === undefined
+  ) {
+    return {
+      problems: [`Jira needs ${missing.join(", ")} too, or none of the three`],
+      trackers: { jira: null, clickup },
+    };
+  }
+  const problems = plainHttpProblems({ QA_CONSOLE_JIRA_URL: jiraUrl });
+  return {
+    problems,
+    trackers: {
+      jira:
+        problems.length > 0
+          ? null
+          : {
+              url: withoutTrailingSlash(jiraUrl),
+              email: jiraEmail,
+              token: jiraToken,
+            },
+      clickup,
+    },
+  };
+}
+
 function dataDirProblems(runsDir: string): string[] {
   try {
     fs.mkdirSync(runsDir, { recursive: true });
@@ -429,11 +498,13 @@ function readSettings(): IConsoleSettings {
     setup.publicUrl
   );
   const { problems: registryProblems, registry } = skillRegistrySetup(values);
+  const { problems: trackerProblems, trackers } = trackersSetup(values);
 
   const problems = [
     ...setup.problems,
     ...filesProblems,
     ...registryProblems,
+    ...trackerProblems,
     ...dataDirProblems(runsDir),
   ];
   if (problems.length > 0) {
@@ -451,6 +522,7 @@ function readSettings(): IConsoleSettings {
     host,
     port,
     publicUrl: setup.publicUrl,
+    shareableUrl: rules.shareableUrl(setup.publicUrl),
     allowedHosts: new Set([
       publicOrigin.host,
       ...loopback,
@@ -481,6 +553,7 @@ function readSettings(): IConsoleSettings {
     login: setup.login,
     git: setup.git,
     skillRegistry: registry,
+    trackers,
   };
 }
 

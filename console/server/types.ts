@@ -298,6 +298,9 @@ export interface IConsoleSettings {
   port: number;
   // Where people open it; also the only Host and Origin a server accepts.
   publicUrl: string;
+  // publicUrl when other people can open the console (a server), else null: no link to it goes
+  // into an issue.
+  shareableUrl: string | null;
   allowedHosts: ReadonlySet<string>;
   allowedOrigins: ReadonlySet<string>;
   dataDir: string;
@@ -324,6 +327,24 @@ export interface IConsoleSettings {
   agents: IAgentSettings;
   // The S3 bucket skills live in (QA_CONSOLE_SKILLS_*); null: where the mode keeps them.
   skillRegistry: ISkillRegistrySettings | null;
+  // The issue trackers set up (QA_CONSOLE_JIRA_*, QA_CONSOLE_CLICKUP_TOKEN); null: not offered.
+  trackers: ITrackerSettings;
+}
+
+export interface IJiraSettings {
+  // The site, without a trailing slash.
+  url: string;
+  email: string;
+  token: string;
+}
+
+export interface IClickUpSettings {
+  token: string;
+}
+
+export interface ITrackerSettings {
+  jira: IJiraSettings | null;
+  clickup: IClickUpSettings | null;
 }
 
 export interface ISkillRegistrySettings {

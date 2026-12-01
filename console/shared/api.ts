@@ -29,6 +29,9 @@ export const SKILL_STORE_KINDS = [
 /** How a console runs (console/server/config.ts): on a developer's machine, or for the team. */
 export const CONSOLE_MODES = ["local", "server"] as const;
 
+/** The issue trackers a run's failures can be filed in. */
+export const TRACKER_KINDS = ["jira", "clickup"] as const;
+
 /** What a person may do in a server console; each role can do what the one before can. */
 export const ROLES = ["viewer", "runner", "operator"] as const;
 

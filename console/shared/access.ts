@@ -19,6 +19,9 @@ const NEEDS: Record<IEnvironmentUse, { open: IRole; guarded: IRole }> = {
 /** Who may add a skill to the console (or the working copy) and give one a new version. */
 export const SKILL_EDITOR: IRole = "operator";
 
+/** Who may change an issue template (and draft issues with one not saved yet). */
+export const TRACKER_EDITOR: IRole = "operator";
+
 export function hasRole(role: IRole, needed: IRole): boolean {
   return RANKS[role] >= RANKS[needed];
 }
