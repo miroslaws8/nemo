@@ -155,6 +155,7 @@ function onStepBegin(state: IRunState, event: IEventOf<"step.begin">): void {
     ms: null,
     error: null,
     note: null,
+    ai: null,
   };
   test.steps.push(step);
   test.currentStepId = event.stepId;
@@ -172,6 +173,7 @@ function onStepEnd(state: IRunState, event: IEventOf<"step.end">): void {
   step.ms = event.ms;
   step.error = event.error;
   step.note = event.note ?? null;
+  step.ai = event.ai ?? null;
   if (test.currentStepId === event.stepId) {
     test.currentStepId = step.parentId;
   }

@@ -6,7 +6,7 @@
   "scripts": {
     "test": "playwright test",
     "test:list": "playwright test --list",
-    "unit": "tsx --test --test-timeout=30000 \"engine/**/*.unit.ts\"",
+    "unit": "tsx --test --test-timeout=30000 \"engine/**/*.unit.ts\" \"console/server/**/*.unit.mts\"",
     "demo": "E2E_ENV=demo playwright test",
     "author": "tsx engine/scripts/author.ts",
     "report": "playwright show-report reports/html",

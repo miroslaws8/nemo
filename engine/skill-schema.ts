@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ICheckIssue } from "./types";
 
 // What a skill.yaml holds (hermes/skills/<name>/skill.yaml): engine/skills.ts reads and writes
 // skills with it, and the QA console's contract (console/shared/api.ts) shows them with it, so it
@@ -140,11 +141,6 @@ export const skillFieldsSchema = z.strictObject({
 function namesFile(entry: string, file: string): boolean {
   const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[\\s\`/])${escaped}($|[\\s\`:])`).test(entry);
-}
-
-export interface ICheckIssue {
-  message: string;
-  path: (string | number)[];
 }
 
 /** What is wrong with a skill's checks: each asks about a screenshot the skill lists. */

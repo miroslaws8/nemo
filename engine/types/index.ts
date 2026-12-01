@@ -7,6 +7,7 @@ import type {
   liveTestSchema,
   NOTICE_KINDS,
   STEP_KINDS,
+  stepAiSchema,
   yamlLocationSchema,
 } from "../reporters/live-events";
 import type {
@@ -32,6 +33,7 @@ type IWithoutStamp<TEvent> = TEvent extends unknown
 export type ILiveEventPayload = IWithoutStamp<ILiveEvent>;
 export type ILiveTest = z.infer<typeof liveTestSchema>;
 export type IYamlLocation = z.infer<typeof yamlLocationSchema>;
+export type IStepAi = z.infer<typeof stepAiSchema>;
 export type IStepKind = (typeof STEP_KINDS)[number];
 export type ISkillChannel = (typeof SKILL_CHANNELS)[number];
 export type INoticeKind = (typeof NOTICE_KINDS)[number];
@@ -112,6 +114,11 @@ export interface IGeneratedFile {
 
 /** A Hermes skill as written: hermes/skills/<name>/skill.yaml (engine/skill-schema.ts). */
 export type ISkillFile = z.infer<typeof skillFileSchema>;
+/** What is wrong with a skill's checks: the message and where (the field's path). */
+export interface ICheckIssue {
+  message: string;
+  path: (string | number)[];
+}
 
 /** What is wrong with a skill.yaml, and where (line and column null: the file as a whole). */
 export interface ISkillProblem {

@@ -3,6 +3,7 @@ import type {
   IAiCheckNote,
   ILiveTest,
   INoticeKind,
+  IStepAi,
   IStepKind,
   IYamlLocation,
 } from "../../engine/types";
@@ -197,7 +198,11 @@ export interface IStepState {
   ms: number | null;
   error: string | null;
   note: string | null;
+  // What an agent check's AI look decided (a VERDICT line), else null.
+  ai: IStepAi | null;
 }
+
+export type { IStepAi };
 
 /** What an ai_check step decided (console/shared/ai-check.ts). */
 export interface IStepAiCheck {

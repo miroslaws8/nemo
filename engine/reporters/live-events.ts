@@ -11,6 +11,15 @@ export const yamlLocationSchema = z.object({
   line: z.number().int().positive(),
 });
 
+// What an agent check's AI look decided (a vision_analyze asked for a VERDICT line).
+export const stepAiSchema = z.object({
+  question: z.string(),
+  verdict: z.enum(["pass", "fail", "unsure"]).nullable(),
+  confidence: z.number().min(0).max(1).nullable(),
+  reason: z.string().nullable(),
+  image: z.string().nullable(),
+});
+
 export const liveTestSchema = z.object({
   testId: z.string().min(1),
   project: z.string(),
@@ -86,6 +95,8 @@ export const liveEventSchema = z.discriminatedUnion("type", [
     error: z.string().nullable(),
     // How a step that did not fail ended, worth a look (an agent's command that exited 1).
     note: z.string().nullable().optional(),
+    // What an agent check's AI look decided; absent in older event files.
+    ai: stepAiSchema.nullable().optional(),
   }),
   z.object({
     ...sequence,

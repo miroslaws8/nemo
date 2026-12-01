@@ -5,9 +5,13 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import type { ILiveEventPayload } from "../../../engine/types/index.ts";
+import type {
+  ILiveEventPayload,
+  IStepAi,
+} from "../../../engine/types/index.ts";
 import type { IAgentUsage } from "../../shared/types.ts";
 import type { IAgentRunConfig } from "../types.ts";
+import { visionVerdict } from "./vision-verdict.mts";
 
 // One agent check (docs/guide.md → QA Console → Agent checks): Hermes Agent runs one of nemo's
 // skills against an environment, and this tells the console how it goes, as a run of one test.
@@ -22,7 +26,8 @@ import type { IAgentRunConfig } from "../types.ts";
 //   - on SIGINT or SIGTERM (Stop) stops Hermes's gateway, which ends the chat;
 //   - at the end keeps the screenshots, exports the transcript as the run's report and reads the
 //     verdict (RESULT: PASS | FAIL) and the tokens spent (<run dir>/agent-usage.json).
-// Node runs this file directly (no npm packages): keep its imports type-only.
+// Node runs this file directly (no npm packages): keep its imports type-only, bar dependency-free
+// sibling .mts files (vision-verdict.mts).
 
 const TEST_ID = "agent";
 // Where the skills save their screenshots (hermes/qa-shared.md → Screenshots), under HOME.
@@ -95,6 +100,7 @@ interface IVaultEntry {
 interface IOpenStep {
   stepId: string;
   tool: string;
+  input: IRecord;
   startedAt: number;
 }
 
@@ -102,6 +108,8 @@ interface IOpenStep {
 interface IStepOutcome {
   error: string | null;
   note: string | null;
+  // What an AI look decided (a check's vision_analyze), else null.
+  ai: IStepAi | null;
 }
 
 type IRecord = Record<string, unknown>;
@@ -185,8 +193,12 @@ const STEP_TITLES: Record<string, (input: IRecord) => string> = {
 // By default a result Hermes marks as an error fails its step.
 function toolOutcome(event: IRecord): IStepOutcome {
   return event.is_error === true
-    ? { error: shorten(textOf(event.output), ERROR_LENGTH), note: null }
-    : { error: null, note: null };
+    ? {
+        error: shorten(textOf(event.output), ERROR_LENGTH),
+        note: null,
+        ai: null,
+      }
+    : { error: null, note: null, ai: null };
 }
 
 // The terminal's own result: {"output": …, "exit_code": …, "error": …}.
@@ -211,7 +223,7 @@ function commandOutcome(event: IRecord): IStepOutcome {
   }
   const result = recordOf(output);
   if (typeof result?.error === "string" && result.error !== "") {
-    return { error: shorten(result.error, ERROR_LENGTH), note: null };
+    return { error: shorten(result.error, ERROR_LENGTH), note: null, ai: null };
   }
   return {
     error: null,
@@ -219,12 +231,33 @@ function commandOutcome(event: IRecord): IStepOutcome {
       typeof result?.exit_code === "number"
         ? `exit ${result.exit_code}`
         : "non-zero exit",
+    ai: null,
   };
 }
 
-// Tools whose results end their steps a way of their own.
-const TOOL_OUTCOMES: Record<string, (event: IRecord) => IStepOutcome> = {
-  terminal: commandOutcome,
+// A look at a screenshot: a check's question comes with a verdict, a free look has none.
+function visionOutcome(event: IRecord, input: IRecord): IStepOutcome {
+  const outcome = toolOutcome(event);
+  if (outcome.error !== null) {
+    return outcome;
+  }
+  return {
+    ...outcome,
+    ai: visionVerdict({
+      question: textOf(input.question),
+      image: textOf(input.image_url),
+      output: textOf(event.output),
+    }),
+  };
+}
+
+// Tools whose results end their steps a way of their own (the result, and the tool's input).
+const TOOL_OUTCOMES: Record<
+  string,
+  (event: IRecord, input: IRecord) => IStepOutcome
+> = {
+  terminal: (event) => commandOutcome(event),
+  vision_analyze: visionOutcome,
 };
 
 function stepTitle(name: string, input: unknown): string {
@@ -598,7 +631,8 @@ class AgentCheck {
     stepId: string,
     ms: number,
     error: string | null,
-    note: string | null = null
+    note: string | null = null,
+    ai: IStepAi | null = null
   ): void {
     this.events.emit({
       type: "step.end",
@@ -608,6 +642,7 @@ class AgentCheck {
       ms,
       error,
       note,
+      ...(ai === null ? {} : { ai }),
     });
     if (error !== null) {
       console.log(`  ✗ ${shorten(error, 400)}`);
@@ -909,6 +944,7 @@ class AgentCheck {
       this.openSteps.set(textOf(event.tool_call_id), {
         stepId,
         tool: textOf(event.name),
+        input: isRecord(event.input) ? event.input : {},
         startedAt: Date.now(),
       });
     },
@@ -919,12 +955,16 @@ class AgentCheck {
         return;
       }
       this.openSteps.delete(callId);
-      const outcome = (TOOL_OUTCOMES[open.tool] ?? toolOutcome)(event);
+      const outcome = (TOOL_OUTCOMES[open.tool] ?? toolOutcome)(
+        event,
+        open.input
+      );
       this.endStep(
         open.stepId,
         numberOf(event.duration_ms) || Date.now() - open.startedAt,
         outcome.error,
-        outcome.note
+        outcome.note,
+        outcome.ai
       );
       this.showScreenshots(open.stepId);
     },

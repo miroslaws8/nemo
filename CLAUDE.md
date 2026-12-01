@@ -110,7 +110,7 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   the run folder when it has one). In the console it is a run kind of its own, `author`
   (`console/server/authoring/`, `IRunKind`; `record.author`); adding a draft to the tests goes
   through `IWorkspace.saveTest` (the working tree writes, a git snapshot refuses).
-- Unit tests are `engine/**/*.unit.ts` (`node:test`, `pnpm unit`); they call no real model.
+- Unit tests are `engine/**/*.unit.ts` and `console/server/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model.
 
 ## Engine code (TypeScript)
 
@@ -170,7 +170,7 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   `agents/agent-run.mts` instead of Playwright: Hermes runs a skill of the run's commit and the
   file turns its stream into the same live events. What differs per kind of run is an `IRunKind`
   (`kinds` in `run-manager.ts`: tests | agent), never an `if`. It runs as the environment's runner
-  and keeps imports type-only (plain `node`). Never hand Hermes the QA account's variables or the
+  and keeps imports type-only, bar dependency-free sibling `.mts` files (plain `node`). Never hand Hermes the QA account's variables or the
   model key in its environment: the password goes into Hermes's vault, the key into
   `.hermes/.env` for the check's length only. The models and their providers are `AGENT_MODELS`
   and `AGENT_PROVIDERS` (`console/server/settings.ts`): a provider is a row there (Hermes's
