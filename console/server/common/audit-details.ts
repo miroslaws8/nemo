@@ -34,8 +34,10 @@ export const AUDIT_DETAILS: ReadonlyMap<string, IAuditPicker> = new Map([
 
 /** The detail the audit log records for a request's body. */
 export function auditDetail(pathname: string, body: unknown): unknown {
+  // Routes match whatever the case: so does this (/API/Trackers/… keeps its text out too).
+  const path = pathname.toLowerCase();
   for (const [prefix, pick] of AUDIT_DETAILS) {
-    if (pathname.startsWith(prefix)) {
+    if (path.startsWith(prefix)) {
       return pick(body);
     }
   }

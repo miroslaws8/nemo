@@ -37,6 +37,12 @@ describe("auditDetail", () => {
       runId: "r1",
       fingerprint: "qa-0123456789ab",
     });
+    // The routes take any case; so does the audit.
+    assert.deepEqual(auditDetail("/API/Trackers/jira/issues", issue), {
+      runId: "r1",
+      fingerprint: "qa-0123456789ab",
+      commentOn: null,
+    });
   });
 
   it("keeps only text or null under a kept name", () => {
