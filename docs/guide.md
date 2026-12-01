@@ -865,7 +865,7 @@ pnpm validate      # fails while a SKILL.md is out of date or a skill.yaml is wr
 | `sections` | more sections before the steps (`title`, `text`), e.g. a one-time setup |
 | `steps` | what to do, in order: one Markdown text each |
 | `screenshots` | `folder` (under `~/nemo-output/smoke-screens/<env>/`) and `files`, each with when to take it |
-| `checks` | questions the agent answers by looking at a screenshot (`screenshot`: a file named in `screenshots.files`, `question`); each is asked through `vision_analyze` and answered with a `VERDICT: PASS` / `VERDICT: FAIL` line, and a failed look fails the check |
+| `checks` | questions the agent answers by looking at a screenshot (`screenshot`: a file named in `screenshots.files`, `question`); each is asked through `vision_analyze` and answered with a `VERDICT: yes|no|unsure · <confidence 0 to 1> · <reason>` line, and a failed look fails the check |
 | `report` | what the report gives after its `RESULT: PASS` / `RESULT: FAIL` line |
 | `pass_if`, `fail_if`, `not_a_failure` | when it passes (any of; none: whenever no FAIL case holds), when it fails (any of), what does not fail it |
 

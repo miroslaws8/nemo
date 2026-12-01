@@ -283,6 +283,20 @@ function setSection(
           >The agent saves screenshots</Label
         >
       </div>
+      <p
+        v-for="(message, at) in errorsAt(['checks'])"
+        :key="at"
+        class="text-xs text-fail"
+      >
+        {{ message }}
+      </p>
+      <p
+        v-if="draft.screenshots === null && draft.checks.length > 0"
+        class="text-xs text-muted-foreground"
+      >
+        The {{ draft.checks.length }} checks are kept but need screenshots to
+        run.
+      </p>
       <template v-if="draft.screenshots !== null">
         <div class="grid gap-1.5">
           <Label :for="fieldId(['screenshots', 'folder'])">Folder</Label>
@@ -385,13 +399,6 @@ function setSection(
               {{ message }}
             </p>
           </div>
-          <p
-            v-for="(message, at) in errorsAt(['checks'])"
-            :key="at"
-            class="text-xs text-fail"
-          >
-            {{ message }}
-          </p>
           <div>
             <Button type="button" variant="outline" size="sm" @click="addCheck">
               <PlusIcon class="size-4" />
