@@ -186,6 +186,8 @@ export interface ISkillDraft {
   steps: string[];
   // null: the agent saves none (a script of the skill does).
   screenshots: { folder: string; files: string[] } | null;
+  // What the agent asks of its screenshots (only with screenshots).
+  checks: { screenshot: string; question: string }[];
   report: string[];
   pass_if: string[];
   fail_if: string[];

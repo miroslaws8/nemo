@@ -40,6 +40,15 @@ screenshots:
     - "`02-menu.png`: the menu, open"
     - "`03-pricing.png`: the pricing page"
     - "`04-faq.png`: the FAQ with one answer open"
+checks:
+  - screenshot: 01-home.png
+    question: Is the whole headline and the Book a demo link visible, with no text cut off or overlapping?
+  - screenshot: 02-menu.png
+    question: Is the menu open, showing Pricing, About Us and Blog, each large enough to tap?
+  - screenshot: 03-pricing.png
+    question: Is every price readable, with nothing cut off, overlapping or wider than the screen?
+  - screenshot: 04-faq.png
+    question: Is the opened answer readable right below its question, not covered by anything?
 report:
   - environment, final URL and the window size used
   - each page checked and whether it scrolls sideways

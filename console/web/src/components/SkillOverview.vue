@@ -110,6 +110,20 @@ const CODE = "rounded bg-muted px-1 font-mono text-xs";
       </ul>
     </section>
 
+    <section v-if="fields.checks.length > 0" aria-labelledby="skill-checks">
+      <h2 id="skill-checks" :class="HEADING">Checks</h2>
+      <p class="mt-2 text-muted-foreground">
+        The agent looks at each screenshot and answers its question; a failed
+        look fails the check.
+      </p>
+      <ul :class="BULLETS" class="mt-2 gap-1">
+        <li v-for="(check, index) in fields.checks" :key="index">
+          <code :class="CODE">{{ check.screenshot }}</code> —
+          <SkillText :text="check.question" />
+        </li>
+      </ul>
+    </section>
+
     <section aria-labelledby="skill-report">
       <h2 id="skill-report" :class="HEADING">Report</h2>
       <p class="mt-2 text-muted-foreground">

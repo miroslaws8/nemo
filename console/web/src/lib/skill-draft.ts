@@ -23,6 +23,7 @@ export function emptyDraft(): ISkillDraft {
     sections: [],
     steps: [""],
     screenshots: { folder: "", files: [""] },
+    checks: [],
     report: [""],
     pass_if: [],
     fail_if: [""],
@@ -50,6 +51,7 @@ export function draftFromFields(fields: ISkillFields): ISkillDraft {
             folder: fields.screenshots.folder,
             files: [...fields.screenshots.files],
           },
+    checks: fields.checks.map((check) => ({ ...check })),
     report: [...fields.report],
     pass_if: [...fields.pass_if],
     fail_if: [...fields.fail_if],
@@ -96,6 +98,12 @@ export function draftToYaml(draft: ISkillDraft): string {
       folder: draft.screenshots.folder.trim(),
       files: texts(draft.screenshots.files),
     };
+  }
+  if (draft.checks.length > 0) {
+    skill.checks = draft.checks.map((check) => ({
+      screenshot: check.screenshot.trim(),
+      question: check.question.trim(),
+    }));
   }
   skill.report = texts(draft.report);
   if (draft.pass_if.length > 0) {
@@ -154,6 +162,13 @@ export function draftFromYaml(text: string): ISkillDraft | null {
       data.screenshots === undefined
         ? null
         : { folder: textOf(shots.folder), files: textsOf(shots.files) },
+    checks: (Array.isArray(data.checks) ? data.checks : []).map((check) => {
+      const entry = recordOf(check);
+      return {
+        screenshot: textOf(entry.screenshot),
+        question: textOf(entry.question),
+      };
+    }),
     report: textsOf(data.report),
     pass_if: textsOf(data.pass_if),
     fail_if: textsOf(data.fail_if),

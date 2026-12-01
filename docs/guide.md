@@ -217,7 +217,9 @@ an operator and its name, and **Stop** ends it (Hermes stops and closes its brow
 - **While it goes** (its **Check** tab): what the agent does now, how far it is into its limits
   (time, model turns), every step it took (what it runs in the browser, a terminal command, a
   vault fill, a look at a screenshot; a camera marks a step that saved a screenshot) and the
-  skill's screenshots as it saves them: the newest large, the others to pick.
+  skill's screenshots as it saves them: the newest large, the others to pick. A skill's `checks`
+  show as a verdict (pass or fail, with the agent's words) on the step that looked at that
+  screenshot, as soon as the agent gives it.
 - **Once over:** it passes or fails as the skill's `RESULT: PASS` / `RESULT: FAIL` says, with the
   words of that line (or what went wrong); then what it spent (tokens as Hermes counts them, by
   kind, and dollars at the model's list prices: `AGENT_MODELS` in `console/server/settings.ts`)
@@ -863,6 +865,7 @@ pnpm validate      # fails while a SKILL.md is out of date or a skill.yaml is wr
 | `sections` | more sections before the steps (`title`, `text`), e.g. a one-time setup |
 | `steps` | what to do, in order: one Markdown text each |
 | `screenshots` | `folder` (under `~/nemo-output/smoke-screens/<env>/`) and `files`, each with when to take it |
+| `checks` | questions the agent answers by looking at a screenshot (`screenshot`: a file named in `screenshots.files`, `question`); each is asked through `vision_analyze` and answered with a `VERDICT: PASS` / `VERDICT: FAIL` line, and a failed look fails the check |
 | `report` | what the report gives after its `RESULT: PASS` / `RESULT: FAIL` line |
 | `pass_if`, `fail_if`, `not_a_failure` | when it passes (any of; none: whenever no FAIL case holds), when it fails (any of), what does not fail it |
 

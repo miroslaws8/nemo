@@ -51,6 +51,30 @@ function toggleShots(on: boolean): void {
   set("screenshots", on ? { folder: "", files: [""] } : null);
 }
 
+function setCheck(
+  index: number,
+  key: "screenshot" | "question",
+  value: string | number
+): void {
+  set(
+    "checks",
+    draft.value.checks.map((check, at) =>
+      at === index ? { ...check, [key]: String(value) } : check
+    )
+  );
+}
+
+function addCheck(): void {
+  set("checks", [...draft.value.checks, { screenshot: "", question: "" }]);
+}
+
+function removeCheck(index: number): void {
+  set(
+    "checks",
+    draft.value.checks.filter((_, at) => at !== index)
+  );
+}
+
 function setSection(
   index: number,
   key: "title" | "text",
@@ -303,6 +327,78 @@ function setSection(
               })
           "
         />
+        <div class="grid gap-2">
+          <Label>Checks</Label>
+          <p class="text-xs text-muted-foreground">
+            A question the agent answers by looking at a screenshot (optional);
+            a failed look fails the check.
+          </p>
+          <div
+            v-for="(check, index) in draft.checks"
+            :key="index"
+            class="grid gap-1.5"
+          >
+            <div class="flex items-start gap-2">
+              <Input
+                :id="fieldId(['checks', index, 'screenshot'])"
+                :model-value="check.screenshot"
+                :aria-invalid="
+                  errorsAt(['checks', index, 'screenshot']).length > 0
+                "
+                :aria-label="`Check ${index + 1} screenshot`"
+                class="w-40 shrink-0 font-mono text-sm"
+                placeholder="01-home.png"
+                @update:model-value="
+                  (value) => setCheck(index, 'screenshot', value)
+                "
+              />
+              <Input
+                :id="fieldId(['checks', index, 'question'])"
+                :model-value="check.question"
+                :aria-invalid="
+                  errorsAt(['checks', index, 'question']).length > 0
+                "
+                :aria-label="`Check ${index + 1} question`"
+                placeholder="Is the headline fully visible?"
+                @update:model-value="
+                  (value) => setCheck(index, 'question', value)
+                "
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                :aria-label="`Remove check ${index + 1}`"
+                @click="removeCheck(index)"
+              >
+                <XIcon class="size-4" />
+              </Button>
+            </div>
+            <p
+              v-for="(message, at) in [
+                ...errorsAt(['checks', index, 'screenshot']),
+                ...errorsAt(['checks', index, 'question']),
+              ]"
+              :key="at"
+              class="text-xs text-fail"
+            >
+              {{ message }}
+            </p>
+          </div>
+          <p
+            v-for="(message, at) in errorsAt(['checks'])"
+            :key="at"
+            class="text-xs text-fail"
+          >
+            {{ message }}
+          </p>
+          <div>
+            <Button type="button" variant="outline" size="sm" @click="addCheck">
+              <PlusIcon class="size-4" />
+              Add a check
+            </Button>
+          </div>
+        </div>
       </template>
     </section>
 

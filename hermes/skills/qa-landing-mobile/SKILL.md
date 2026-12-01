@@ -34,6 +34,15 @@ Save them in `~/nemo-output/smoke-screens/<env>/landing-mobile/` as the shared c
 
 When something on a page is wrong or missing, also save a marked screenshot of it (`<name>-marked.png`), as the shared contract's Marking what is wrong section says, and name it in the report.
 
+## Checks
+After saving a screenshot, answer each of its checks with `vision_analyze` on the path your `browser_exec` printed. Ask the question as written, followed by: Start your answer with one line: `VERDICT: yes` (clearly yes), `VERDICT: no` or `VERDICT: unsure`, then ` · ` your confidence from 0 to 1, then ` · ` one sentence why.
+- On `01-home.png`: Is the whole headline and the Book a demo link visible, with no text cut off or overlapping?
+- On `02-menu.png`: Is the menu open, showing Pricing, About Us and Blog, each large enough to tap?
+- On `03-pricing.png`: Is every price readable, with nothing cut off, overlapping or wider than the screen?
+- On `04-faq.png`: Is the opened answer readable right below its question, not covered by anything?
+
+A `no` is something wrong: mark it and save the marked screenshot (Marking what is wrong). List each check with its verdict in the report.
+
 ## Report
 `RESULT: PASS` or `RESULT: FAIL` on the first line, then:
 - environment, final URL and the window size used
