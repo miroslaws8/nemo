@@ -111,6 +111,9 @@ A web app to start runs, watch them as they go, stop and retry them, and look at
 on this Mac (`local` mode), or for the team on a server (`server` mode: people sign in with their
 app account; see Console settings and Sign-in and roles below).
 
+For the people who use it in the browser, [the console's help](console-help.md) explains it in
+plain words (QA, no terminal); the console shows the same page at `/help`.
+
 ```bash
 pnpm console:setup       # once, and after package changes: the server's and the web app's packages, and the web build
 pnpm console             # → http://127.0.0.1:7357 (another port: pnpm console --port 7400)

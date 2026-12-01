@@ -1,0 +1,394 @@
+# QA Console help
+
+This page is for the people who use the QA Console in the browser: starting runs, reading what
+failed, retrying and cleaning up. You need no terminal and no config files. When something needs
+a change to the console itself, it says "ask whoever runs the console".
+
+Words in **bold** are the exact labels on the screen. New words are explained in
+[Words you will see](#words-you-will-see).
+
+## What the console is
+
+The QA Console runs our automated tests against a website (staging, prod and so on) and shows you
+what happens, live. You can start a run of tests, an agent check or a test written by AI; watch
+it test by test and step by step; see what failed and why; stop it, run it again, and clean up
+the test data it left behind.
+
+There are two kinds of console. One runs on a developer's own computer: nobody signs in, and the
+top of the sidebar says **This Mac**. The other is the team console on a server: you sign in with
+your app account, the sidebar says **Console**, and your role decides what you may do (see
+[Environments and safety](#environments-and-safety)).
+
+### The sidebar
+
+- **New run** (or the **C** key) starts something.
+- **Runs** is the home page: every run, the newest on top.
+- **CI** lists the pipelines that test each deploy (only when the console is connected to them).
+- **Skills** lists what agent checks can do.
+- **Environments**: one line per website. The dot shows how its current or last run is going, a
+  lock means guarded, and **running** means a run is going there now. Click one to see only its
+  runs.
+
+At the bottom: your name and **Sign out** (team console only), a note when the console does not
+answer, and the theme (**System**, **Light**, **Dark**). On a phone, the button at the top of the
+page opens the sidebar.
+
+## Start a run
+
+1. Click **New run** in the sidebar (or press **C**).
+2. At the top, pick **Tests**, **Agent check** or **Write a test**. A greyed-out one is not
+   available on this console; point at it to see why.
+3. For **Tests**, choose **All tests of the profile**, **Pick tests** (tick the ones you want) or
+   **By tag** (every test with one of the tags you pick).
+4. Check the pills below and click one to change it: the environment (the website; a lock means
+   guarded), the profile (a ready-made set of tests, such as smoke), the branch (team console
+   only: which version of the tests) and, for an agent check, the model (which AI does the work).
+5. Read the line at the bottom: it says what will happen.
+6. Click **Start run** (or **Start check**, **Write the test**). **Ctrl+Enter** (**⌘↵** on a Mac)
+   does the same. The run's page opens right away.
+
+### When the button says Add to queue
+
+Only one run can go on an environment at a time, because every run there uses the same QA
+account. If the environment is busy, the button says **Add to queue**: your run waits and starts
+by itself when the other one ends.
+
+### Extra options you may see
+
+| Option | What it means |
+|---|---|
+| **Skip smoke first** (or another tier) | Some tests normally wait for a whole tier to pass first. Turn it on to run only what you picked. |
+| **Start alongside CI** | CI is testing this environment now. Off, your run waits until CI is done. Operators only. |
+| **Type prod to run on it** | The environment is guarded (the live product). Type its name to confirm. |
+| "CI is running … now" | Your run and CI share the QA account and its limits, so both go slower. |
+| "… normally tests develop" | You picked another branch than the environment usually runs. |
+
+## Read the runs list
+
+**Runs** opens with a strip of one box per environment: what runs there now (tests done out of
+the total), or how its last run ended, its latest CI pipeline, and how many runs wait. Click the
+run in a box to open it.
+
+Below is the list: runs going or waiting first, then by day. **All** / **Failed** at the top right
+narrows it; **Failed** keeps runs that failed or have failed tests so far.
+
+A row shows the status icon, the run's name, tags (**Author**: a test written by AI, **Agent**: an
+agent check, **CI**: a pipeline's run), progress or how many failed, an agent check's cost, the
+environment, the profile, how long it took, and who started it (team console only).
+
+### What the status icons mean
+
+| You see | Run status | Means |
+|---|---|---|
+| Dashed grey ring | **Queued** | Waiting for its turn. |
+| Blue ring, turning | **Preparing**, **Starting**, **Running** | Going now. |
+| Grey ring, turning | **Stopping** | Asked to stop; the tests are deleting their data. |
+| Green disc with a tick | **Passed** | Every test passed. |
+| Red disc with a cross | **Failed**, **Timed out** | A test failed, or the run took longer than allowed. |
+| Grey ring with a square | **Stopped** | Someone clicked **Stop**. |
+| Grey disc with a cross | **Force-stopped** | The browsers were killed; test data may be left. |
+| Red disc with **!** | **Crashed** | The run broke before it could finish. The **Log** tab says why. |
+
+Tests use the same icons, plus a few words of their own:
+
+| Test status | Means |
+|---|---|
+| **Waiting** | Has not started yet. |
+| **Flaky** (amber **!**) | Failed at first, then passed when tried again. Worth a look. |
+| **Skipped** (ring with a dash) | Did not run, on purpose. |
+| **Stopped** | The run was stopped before this test finished. |
+
+## Find out what failed
+
+Click a run to open it. Its page has the buttons at the top, its details on the right (on a narrow
+screen, above the tabs), and the tabs **Summary**, **Tests** and **Log**.
+
+While a run of tests goes, you see the counts (passed, failed, waiting …) and one box per worker:
+its test, its step and its last screenshot. Banners show here when something outside the tests
+slows the run down (see [When something looks wrong](#when-something-looks-wrong)).
+
+### The Summary tab
+
+Only a run of tests has it, and a finished run opens on it.
+
+- At the top: how many tests, how many failed and were flaky, how long it took, and the share
+  that passed.
+- **What failed**: failures grouped by cause (the error's first line and the element it looked
+  for), the most common first. Each test shows its file, the step it failed on, its line in the
+  test file and its time.
+- **Slowest tests** and **Slowest steps**.
+- **Timeline**: one line per worker (w1, w2 …), each test a coloured bar. Point at a bar to see
+  its test.
+
+Click any test there to open it in **Tests**.
+
+### The Tests tab
+
+Every test of the run, filtered by the buttons on top: **All**, **Failed**, **Flaky**,
+**Running**, **Passed**, **Not run**. After a run with failures, the first failure is open.
+
+Click a test to open it. You see:
+
+1. **The error** in red, with the lines of the test file it points at.
+2. **Notes** the test left, for example `ai review` (see the next section), `cleanup warning` or
+   `rate limited`.
+3. **The steps**, each with its status and time. Click a step's `file:line` to see the test's
+   lines around it.
+4. **The last screenshot**. Click it for full size.
+5. **Open trace** (a step-by-step recording, once the run is over), **Failure screenshot** and
+   **Error context**.
+6. **Retry this test** and **Open in report**.
+
+### The Log tab and the report
+
+**Log** is everything the run printed: look here when a run crashed or shows no tests. **Open
+report** (top right) opens the full test report in a new tab. A force-stopped run has none.
+
+## AI answers on steps
+
+Some tests ask an AI to look at the page, with a step such as "Is a price shown on every plan?".
+The AI looks at a screenshot and answers. Once the test ends, the answer shows under that step:
+
+| You see | Means | The step |
+|---|---|---|
+| **AI: yes** (green) | The AI is sure the answer is yes. | passes |
+| **AI: no** (red) | The AI is sure something is wrong. | fails (unless the test only notes it) |
+| **AI unsure** (amber) | It looked more than once and still could not decide. | passes, but **you should look** |
+| **AI did not judge** (grey) | No AI answered: no key, the AI was down, or the run's AI budget ran out. | passes, but **you should look** |
+| **AI off** (grey) | AI is turned off for this run or environment. | passes, but **you should look** |
+
+The percentage next to it (for example 92%) is how sure the AI was; the line below is its reason.
+Click the answer to see each look the AI took (which model, what it answered, where on the page
+it looked) and the screenshot it saw. On a "no", the screenshot may have circles around what it
+found wrong.
+
+### When a person should look
+
+**AI unsure**, **AI did not judge** and **AI off** never fail the step, so the test can still say
+**Passed**. That does not mean the page is fine: nobody has checked it yet. The test is marked
+for review: it gets an `ai review` note ("AI was not sure: …" or "AI did not judge: …"). Open the
+screenshot and judge it yourself. The AI never turns a failed step into a passed one.
+
+### AI answers in an agent check
+
+A skill can ask questions too. They show live, as the agent answers them, as steps named
+**Check 1: …**, **Check 2: …** with **AI: yes**, **AI: no** or **AI unsure** (or **AI did not
+judge** when it gave no answer), how sure, the reason and the screenshot. A **no** shows in red,
+but the check's own pass or fail comes from the agent's report at the end (see
+[Agent checks](#agent-checks)).
+
+## Retry, stop and clean up
+
+The buttons are at the top right of a run's page; on a phone some move into the **⋯** menu.
+
+### Stop a run
+
+- A waiting run: **Remove from queue**.
+- A running run: **Stop**. The tests delete the data they created first; the page says this can
+  take up to 3 minutes.
+- While it stops, the button becomes **Force stop**. That kills the browsers at once, so the
+  tests cannot delete their data: use **Clean up** afterwards.
+
+### Run it again
+
+| Button | Runs |
+|---|---|
+| **Retry failed** | Only the tests that failed (the number is on the button). |
+| **Run the rest** | Nothing failed, but some tests were stopped or never started: those. |
+| **Run again** | Nothing failed: the whole run again. |
+
+The arrow next to **Retry failed** has **Run all again**. For one test, open it in **Tests** and
+click **Retry this test**. A retry is a new run; its details say **Retry of** with a link to the
+first one. Sometimes a small window asks first (to **Skip smoke first**, or to type the name of a
+guarded environment): then click **Retry**.
+
+### Clean up test data
+
+Tests name what they create so it can be found again. **Clean up** (only on runs that may have
+left data) looks for it:
+
+1. Click **Clean up**. The window lists what the run left: the kind of record, its title and when
+   it was made. Only records named after this run and owned by the test account; nothing else.
+2. "Nothing left: the tests deleted what they created" means you are done: click **Close**.
+3. Otherwise click **Delete N records** (on a guarded environment, type its name first). It says
+   **Deleted N records** when done. If "The search did not finish", try again in a moment.
+
+## Agent checks
+
+An agent check is an AI that uses the website like a tester: it opens a browser, follows a
+written plan (a skill), takes screenshots, answers the skill's questions and writes a report.
+
+### Start one
+
+1. **New run** → **Agent check**.
+2. Pick a skill. A greyed-out skill says why it is not offered yet.
+3. Optionally type **Arguments for the skill**, for example a page to look at.
+4. Check the environment and model pills, then click **Start check**.
+
+The line under the list shows what checks spent today. All checks share a daily limit: "Today's
+limit is spent" means none can start until the next day (UTC).
+
+### Watch it
+
+The run has a **Check** tab instead of **Tests**: what the agent does now and for how long;
+**Steps the agent took** (a camera icon means the step saved a screenshot: click it to show it);
+**Screenshots**, the newest large and the others to pick; and the skill's questions as
+**Check 1: …** steps (see [AI answers on steps](#ai-answers-on-steps)). A small grey code next to
+a step means a command ended with an error code: that is for the agent to read, the step did not
+fail.
+
+### When it is over
+
+The top box says **Passed** or **Failed** with one line on why, then what it spent. Below is **The
+agent's report**. **Open transcript** shows the agent's whole conversation; **Run again** repeats
+the same skill with the same model; **Clean up** removes what it made.
+
+It passes or fails by what its report says at the end, not by single answers: a red **AI: no**
+on one step does not fail it by itself. The skill decides which problems are a failure.
+
+## Skills
+
+A skill is the plan an agent check follows: where to go, what to do, which screenshots to take,
+which questions to answer and when to fail. Open **Skills** in the sidebar.
+
+### The list
+
+Skills are grouped by where they come from (the skill store, this console, or the tests' code).
+A row shows a dot for what it changes — **Read-only** (nothing), **Records activity** (leaves the
+test account's progress or attempts) or **Creates data** (records that **Clean up** removes) —
+then its title, name and description; tags for its version, the environments CI checks it on
+after each deploy, **AI credits**, a problem, or why the console does not run it; and its last
+check (or **No check yet**).
+
+### The page of a skill
+
+Tabs: **Overview** (the skill in plain words: steps, screenshots, checks, when it passes and
+fails), **SKILL.md** (what the agent reads), **skill.yaml** (the file), **Checks** (its runs)
+and, for a skill kept in the console or the store, **Versions**.
+
+- **Run…** opens New run as an agent check of it.
+- **Use as template** starts a new skill as a copy; **New version…** replaces it with a changed
+  skill.yaml; **Download skill.yaml** and **Delete…** are there when they apply.
+- In **Versions**, **Promote to prod** makes a version the one prod runs. Staging and local keep
+  running the newest.
+
+### Make a new skill
+
+On a team console this takes the operator role. Click **New skill**, then:
+
+- describe it: write in the box at the top what the agent should check and click **Write the
+  skill** (**⌘↵**). The AI writes it and opens it in the form, already checked; or
+- **Or start from** a template, **Copy an existing skill** or **Upload or paste a skill.yaml**.
+
+In the form, give it a **Name** (`qa-` then lowercase letters, digits and hyphens). **Form** /
+**YAML** switches between the form and the file. **What the console finds** checks it as you
+type and lists each problem at its field, or says **Ready to add**. Click **Add skill**; the line
+beside the button says where the skill goes on this console.
+
+## Write a test with AI
+
+Describe a test in plain words; the AI tries it in a browser and writes the test for you.
+
+1. **New run** → **Write a test**.
+2. Write what to check, like you would tell a tester: "On a phone, the menu leads to the pricing
+   page and its plans are shown".
+3. Pick an environment that is not guarded (the test then runs on prod too).
+4. Click **Write the test**.
+
+The run's **Test** tab shows the AI's steps as it goes, then the result (**Written**, **Not
+possible** or **Not finished**), **Verified** or **Not verified** with why (it runs the new test
+once on its own to prove it works), and the test it wrote.
+
+- **Add to tests** adds a verified test (only a verified one). A developer then reads and commits
+  it.
+- **Write it again** starts over.
+
+If **Write a test** is greyed out, this console does not write tests with AI; for now only a
+developer's own console does.
+
+## Environments and safety
+
+An environment is one copy of the website, such as staging (for testing) or prod (the live
+product). Each has its own QA account: the test user the runs log in as.
+
+### Guarded environments
+
+A guarded environment (a lock icon, **guarded** in the Runs strip) is the live product: its runs
+write real data with the shared QA account. Before a run, a retry or a cleanup there, the console
+asks you to type its name. **Write a test** never runs on one. On any environment, the console
+never deletes data the tests did not create, and never pays or enters card details.
+
+### Roles on a team console
+
+Each role can do everything the one above it can.
+
+| Role | Can |
+|---|---|
+| viewer | watch runs and CI, read logs, reports and traces (not prod's: they hold login tokens) |
+| runner | also start, stop, retry and clean up on environments that are not guarded |
+| operator | also all of that on guarded environments (prod), start alongside CI, and add, change and promote skills |
+
+Point at a greyed-out button to see which role it needs; ask whoever runs the console for it. A
+developer's own console has no roles: you can do everything.
+
+## CI
+
+CI tests each deploy automatically. **CI** in the sidebar lists its pipelines (only when the
+console is connected; if the page asks to connect Bitbucket pipelines, ask whoever runs the
+console).
+
+A pipeline's page shows its steps, the log while they run, and each finished step's report:
+**Tests** (the failed tests with their errors) and **Log**. Its buttons:
+
+- **Stop** stops it at once, so its tests cannot delete their data: **Clean up** afterwards.
+- **Run again**: the same pipeline, testing what is deployed now.
+- **Clean up**: as for a run.
+- **Watch the run** (a team console that receives CI's runs) opens the live run.
+- The small link icon (**Open in Bitbucket**) opens it in Bitbucket.
+
+A CI run also shows in **Runs** with the **CI** tag; its buttons are on its pipeline's page
+(**Pipeline #N** at the top). CI and your runs take turns on an environment, since both use the
+same QA account. CI's own statuses: **Pending**, **Paused**, **Error**, **Expired**, and **Not
+run** for a step.
+
+## Words you will see
+
+| Word | Means |
+|---|---|
+| Run | One go of tests (or an agent check, or writing a test), with its own page. |
+| Test | One scenario in a test file that passes or fails. |
+| Step | One action or check inside a test, like "click Sign in". |
+| Environment | One copy of the website to test, such as staging or prod. |
+| Guarded | An environment that is the live product: it asks for its name first. |
+| QA account | The test user the runs log in as; all runs on an environment share it. |
+| Profile | A ready-made set of tests to run, such as smoke. |
+| Tier | A group of tests by kind, for example smoke (quick, read-only) or regression (creates test data). |
+| Worker | One browser running tests; a run uses several at once. |
+| Attempt | One try of a test; "attempt 2" is the second. |
+| Flaky | Failed, then passed on another attempt. |
+| Retry | Running failed or chosen tests again, as a new run. |
+| Report, trace | The full test report (**Open report**); a step-by-step recording of one test (**Open trace**). |
+| AI check | A step where an AI looks at a screenshot and answers a question. |
+| Verdict | The answer to a check (yes, no, unsure); for an agent check, its final pass or fail. |
+| Agent check | An AI that uses the website like a tester, following a skill. |
+| Skill | The plan an agent check follows. |
+| Check (in a skill) | One question the agent answers from a screenshot: **Check 1: …**. |
+| Model | The AI that does the work; each costs a different amount. |
+| Clean up | Finding and deleting the data a run left behind. |
+| CI, pipeline | The automatic tests after each deploy. |
+| Role | What you may do on a team console: viewer, runner or operator. |
+
+## When something looks wrong
+
+| You see | What to do |
+|---|---|
+| A greyed-out button | Point at it: it says why, often which role you need. Ask whoever runs the console. |
+| **Agent check** or **Write a test** greyed out in New run | This console does not offer it. Ask whoever runs the console to set it up (it needs an AI key). |
+| A run that just waits | The page says why: another run on the environment ("Waits for … to finish"), CI testing it first, or all of the console's run slots busy. It starts by itself; **Remove from queue** cancels it. |
+| "The QA account's session has ended", and many tests fail | Someone logged out of the QA account, which ends every session of it, this run's too. Start a new run: it logs in again. Do not log out of the QA account while tests run. |
+| "The API is rate-limiting the QA account" | Not a failure: the website asked the tests to slow down, and the run waits and goes on, only slower. Other runs, CI and people logged in as the QA account share this limit. |
+| Many steps say **AI did not judge** | The AI key is missing or the run's AI budget ran out: ask whoever runs the console. On a team console, test runs get no AI key yet, so judge those screenshots yourself. |
+| An AI answer that looks wrong | Click it to see the screenshot the AI saw, and judge it yourself. |
+| No report, trace or screenshot links | A force-stopped run has no report. On a team console, prod's reports and traces need the operator role. |
+| "No run …" | The console keeps only the newest runs: an old one may have been removed. |
+| "The console does not answer" (bottom of the sidebar) | It is down or restarting. Wait a moment; if it stays, tell whoever runs the console. |

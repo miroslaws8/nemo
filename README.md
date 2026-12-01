@@ -146,6 +146,8 @@ Steps, setups and cleanup gateways are registries: a new one is a file plus one 
 
 - [Getting started](docs/getting-started.md) — from an empty machine to tests running and the
   console open, step by step, with what to do when something goes wrong
+- [Console help](docs/console-help.md) — the QA Console in plain words, for the QA people who
+  use it in the browser (also inside the console, at `/help`)
 - [Guide](docs/guide.md) — the full reference:
   [CI](docs/guide.md#ci-github-actions) ·
   [Run](docs/guide.md#run) ·
