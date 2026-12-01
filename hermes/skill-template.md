@@ -56,7 +56,8 @@ When something on a page is wrong or missing, also save a marked screenshot of i
 
 {{#checks}}
 ## Checks
-After saving a screenshot, answer each of its checks with `vision_analyze` on the path your `browser_exec` printed. Ask the question as written, followed by: {{verdict_format}}
+After saving a screenshot, look at it with `vision_analyze` on the path your `browser_exec` printed and answer each of its checks below. {{check_record}}
+
 {{checks}}
 
 A `no` is something wrong: mark it and save the marked screenshot (Marking what is wrong). List each check with its verdict in the report.

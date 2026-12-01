@@ -47,8 +47,11 @@ function chooseSafety(value: unknown): void {
   }
 }
 
+// Off drops the files and the checks with them: a check asks about one of the files.
 function toggleShots(on: boolean): void {
-  set("screenshots", on ? { folder: "", files: [""] } : null);
+  draft.value = on
+    ? { ...draft.value, screenshots: { folder: "", files: [""] } }
+    : { ...draft.value, screenshots: null, checks: [] };
 }
 
 function setCheck(
@@ -290,13 +293,6 @@ function setSection(
       >
         {{ message }}
       </p>
-      <p
-        v-if="draft.screenshots === null && draft.checks.length > 0"
-        class="text-xs text-muted-foreground"
-      >
-        The {{ draft.checks.length }} checks are kept but need screenshots to
-        run.
-      </p>
       <template v-if="draft.screenshots !== null">
         <div class="grid gap-1.5">
           <Label :for="fieldId(['screenshots', 'folder'])">Folder</Label>
@@ -345,7 +341,8 @@ function setSection(
           <Label>Checks</Label>
           <p class="text-xs text-muted-foreground">
             A question the agent answers by looking at a screenshot (optional);
-            a failed look fails the check.
+            a “no” shows in fail tone on its step, and the FAIL cases still
+            decide PASS or FAIL.
           </p>
           <div
             v-for="(check, index) in draft.checks"

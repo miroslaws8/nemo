@@ -11,7 +11,12 @@ import type {
 } from "../../../engine/types/index.ts";
 import type { IAgentUsage } from "../../shared/types.ts";
 import type { IAgentRunConfig } from "../types.ts";
-import { visionVerdict } from "./vision-verdict.mts";
+import {
+  checksOfSkill,
+  checkVerdict,
+  recordedCheck,
+} from "./check-verdict.mts";
+import type { ISkillCheck } from "./check-verdict.mts";
 
 // One agent check (docs/guide.md → QA Console → Agent checks): Hermes Agent runs one of nemo's
 // skills against an environment, and this tells the console how it goes, as a run of one test.
@@ -27,7 +32,7 @@ import { visionVerdict } from "./vision-verdict.mts";
 //   - at the end keeps the screenshots, exports the transcript as the run's report and reads the
 //     verdict (RESULT: PASS | FAIL) and the tokens spent (<run dir>/agent-usage.json).
 // Node runs this file directly (no npm packages): keep its imports type-only, bar dependency-free
-// sibling .mts files (vision-verdict.mts).
+// sibling .mts files (check-verdict.mts).
 
 const TEST_ID = "agent";
 // Where the skills save their screenshots (hermes/qa-shared.md → Screenshots), under HOME.
@@ -108,8 +113,14 @@ interface IOpenStep {
 interface IStepOutcome {
   error: string | null;
   note: string | null;
-  // What an AI look decided (a check's vision_analyze), else null.
+  // The verdict the agent recorded for one of the skill's checks (its terminal
+  // `echo "VERDICT <n> …"`), else null.
   ai: IStepAi | null;
+}
+
+// What a step's title and outcome may need of the skill: its checks, from the SKILL.md Hermes reads.
+interface IStepContext {
+  checks: ISkillCheck[];
 }
 
 type IRecord = Record<string, unknown>;
@@ -158,21 +169,35 @@ const VAULT_TITLES: Record<string, string> = {
 };
 
 // tool_call runs other tools (Hermes loads some only when asked): their titles.
-function bridgedTitle(input: IRecord): string {
+function bridgedTitle(input: IRecord, context: IStepContext): string {
   const calls = Array.isArray(input.calls) ? input.calls : [input];
   return calls
     .map((call) =>
-      isRecord(call) ? stepTitle(textOf(call.name), call.arguments) : ""
+      isRecord(call)
+        ? stepTitle(textOf(call.name), call.arguments, context)
+        : ""
     )
     .filter((title) => title !== "")
     .join("; ");
 }
 
+// A terminal command: its first line, or the check whose verdict it records.
+function terminalTitle(input: IRecord, context: IStepContext): string {
+  const command = textOf(input.command);
+  const recorded = recordedCheck(command, context.checks);
+  return recorded === null
+    ? `$ ${firstLine(command)}`
+    : `Check ${recorded.number}: ${recorded.check.question}`;
+}
+
 // A step's title by the tool it calls (what the agent does, in words); any other tool: its name
 // and input.
-const STEP_TITLES: Record<string, (input: IRecord) => string> = {
+const STEP_TITLES: Record<
+  string,
+  (input: IRecord, context: IStepContext) => string
+> = {
   browser_exec: browserTitle,
-  terminal: (input) => `$ ${firstLine(textOf(input.command))}`,
+  terminal: terminalTitle,
   browser_vault: (input) =>
     VAULT_TITLES[textOf(input.action)] ?? `Vault: ${textOf(input.action)}`,
   vision_analyze: (input) =>
@@ -235,8 +260,9 @@ function commandOutcome(event: IRecord): IStepOutcome {
   };
 }
 
-// A look at a screenshot: a check's question comes with a verdict, a free look has none.
-function visionOutcome(event: IRecord, input: IRecord): IStepOutcome {
+// A look at a screenshot: Hermes loads it into the agent's own context, and the agent records its
+// checks' verdicts with terminal commands after it, so the look carries none.
+function visionOutcome(event: IRecord): IStepOutcome {
   const outcome = toolOutcome(event);
   if (outcome.error !== null) {
     return outcome;
@@ -247,32 +273,54 @@ function visionOutcome(event: IRecord, input: IRecord): IStepOutcome {
     const reason = textOf(result.error) || "vision_analyze failed";
     return { error: shorten(reason, ERROR_LENGTH), note: null, ai: null };
   }
-  return {
-    ...outcome,
-    ai: visionVerdict({
-      question: textOf(input.question),
-      image: textOf(input.image_url),
-      output: textOf(event.output),
-    }),
-  };
+  return outcome;
 }
 
-// Tools whose results end their steps a way of their own (the result, and the tool's input).
+// Tools whose results end their steps a way of their own (the result, the tool's input and what
+// the skill holds). A terminal command that records a check's verdict carries it (read from the
+// command it ran, not its output).
 const TOOL_OUTCOMES: Record<
   string,
-  (event: IRecord, input: IRecord) => IStepOutcome
+  (event: IRecord, input: IRecord, context: IStepContext) => IStepOutcome
 > = {
-  terminal: (event) => commandOutcome(event),
-  vision_analyze: visionOutcome,
+  terminal: (event, input, context) => ({
+    ...commandOutcome(event),
+    ai: checkVerdict(textOf(input.command), context.checks),
+  }),
+  vision_analyze: (event) => visionOutcome(event),
 };
 
-function stepTitle(name: string, input: unknown): string {
+function stepTitle(
+  name: string,
+  input: unknown,
+  context: IStepContext
+): string {
   const record = isRecord(input) ? input : {};
   const title = STEP_TITLES[name];
   return shorten(
-    title === undefined ? `${name} ${JSON.stringify(record)}` : title(record),
+    title === undefined
+      ? `${name} ${JSON.stringify(record)}`
+      : title(record, context),
     TITLE_LENGTH
   );
+}
+
+// The SKILL.md Hermes reads: the console's stored skill's, else the commit's.
+function skillFileOf(config: IAgentRunConfig): string {
+  return path.join(
+    config.storedSkill ??
+      path.join(config.hermesSource, "skills", config.skill),
+    "SKILL.md"
+  );
+}
+
+// The skill's checks; none when its SKILL.md cannot be read (the check then fails on its own).
+function readChecks(file: string): ISkillCheck[] {
+  try {
+    return checksOfSkill(fs.readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
 }
 
 // The stream's result counts cache reads and writes inside its input tokens.
@@ -448,10 +496,12 @@ class AgentCheck {
   // The model key and the password, blanked out of anything Hermes prints.
   private readonly secrets: string[] = [];
   private readonly keyFile: string;
+  private readonly context: IStepContext;
 
   constructor(config: IAgentRunConfig, events: LiveEvents) {
     this.config = config;
     this.events = events;
+    this.context = { checks: readChecks(skillFileOf(config)) };
     this.screenshotsDir = path.join(config.home, SCREENSHOTS_FOLDER);
     this.keyFile = path.join(config.hermesHome, ".env");
     this.hermesEnvironment = {
@@ -944,7 +994,7 @@ class AgentCheck {
     },
     tool_use: (event) => {
       const stepId = this.beginStep(
-        stepTitle(textOf(event.name), event.input),
+        stepTitle(textOf(event.name), event.input, this.context),
         "other"
       );
       this.openSteps.set(textOf(event.tool_call_id), {
@@ -963,7 +1013,8 @@ class AgentCheck {
       this.openSteps.delete(callId);
       const outcome = (TOOL_OUTCOMES[open.tool] ?? toolOutcome)(
         event,
-        open.input
+        open.input,
+        this.context
       );
       this.endStep(
         open.stepId,
@@ -1033,12 +1084,7 @@ class AgentCheck {
     const relative = path.join("artifacts", "SKILL.md");
     try {
       fs.copyFileSync(
-        path.join(
-          this.config.hermesSource,
-          "skills",
-          this.config.skill,
-          "SKILL.md"
-        ),
+        skillFileOf(this.config),
         path.join(this.config.runDir, relative)
       );
       return [{ name: "SKILL.md", path: relative }];

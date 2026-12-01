@@ -18,10 +18,11 @@ export const SKILL_SAFETIES = [
   "creates_data",
 ] as const;
 
-// What the template tells the agent to start a check's answer with, and what the console reads
-// back: the two agree through this text.
-export const VERDICT_FORMAT =
-  "Start your answer with one line: `VERDICT: yes` (clearly yes), `VERDICT: no` or `VERDICT: unsure`, then ` · ` your confidence from 0 to 1, then ` · ` one sentence why.";
+// How the template tells the agent to record its answer to a check, and what the console reads
+// back from the command (console/server/agents/check-verdict.mts): the two agree through this text,
+// and its example must parse there (check-verdict.unit.mts).
+export const CHECK_RECORD_FORMAT =
+  'Record each answer with one terminal command, exactly `echo "VERDICT <n> · yes|no|unsure · <confidence 0 to 1> · <one sentence why>"`: `<n>` is the check\'s number, `yes` only when it is clearly yes. For example: `echo "VERDICT 1 · yes · 0.9 · The headline and the link are whole."`';
 
 export const SIDE_EFFECTS_NEEDED =
   "say what it records or creates (every safety but read_only needs it)";

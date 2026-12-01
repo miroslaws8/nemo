@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
+import { CHECK_RECORD_FORMAT } from "./skill-schema";
 import { renderSkill, parseSkillSource, SKILL_TEMPLATE_PATH } from "./skills";
 
 const template = fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
@@ -34,7 +35,7 @@ const CHECKS = [
   "    question: Is the headline whole?",
 ].join("\n");
 
-test("a skill with checks renders a Checks section with the verdict format", () => {
+test("a skill with checks renders a numbered Checks section with the record format", () => {
   const read = parseSkillSource(
     "qa-home",
     skillYaml(`${SCREENSHOTS}\n${CHECKS}`),
@@ -44,8 +45,8 @@ test("a skill with checks renders a Checks section with the verdict format", () 
   assert.ok(read.skill !== null);
   const skillMd = renderSkill("qa-home", read.skill, template);
   assert.match(skillMd, /## Checks/);
-  assert.match(skillMd, /On `01-home.png`: Is the headline whole\?/);
-  assert.match(skillMd, /VERDICT: yes/);
+  assert.match(skillMd, /^1\. On `01-home.png`: Is the headline whole\?$/m);
+  assert.ok(skillMd.includes(CHECK_RECORD_FORMAT));
 });
 
 test("a skill without checks renders no Checks section", () => {

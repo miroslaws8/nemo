@@ -13,12 +13,12 @@ import type {
   IYamlPosition,
 } from "./types";
 import {
+  CHECK_RECORD_FORMAT,
   checkIssues,
   SIDE_EFFECTS_NEEDED,
   skillFieldsSchema,
   skillNameProblem,
   skillTemplateFileSchema,
-  VERDICT_FORMAT,
 } from "./skill-schema";
 import { readYamlSource } from "./yaml-document";
 
@@ -93,12 +93,14 @@ function templateValues(skill: ISkillFile): Record<string, ITemplateValue> {
     steps: numberedList(skill.steps),
     screenshots_folder: skill.screenshots?.folder ?? "",
     screenshots: bulletList(skill.screenshots?.files ?? []),
-    checks: bulletList(
+    // Numbered: the agent records a check's verdict by its number (CHECK_RECORD_FORMAT), and
+    // console/server/agents/check-verdict.mts reads the list back from SKILL.md.
+    checks: numberedList(
       skill.checks.map(
         (check) => `On \`${check.screenshot}\`: ${check.question}`
       )
     ),
-    verdict_format: VERDICT_FORMAT,
+    check_record: CHECK_RECORD_FORMAT,
     report: bulletList(skill.report),
     pass_if: bulletList(skill.pass_if),
     fail_if: bulletList(skill.fail_if),

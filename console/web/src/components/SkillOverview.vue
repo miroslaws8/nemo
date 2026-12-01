@@ -113,8 +113,9 @@ const CODE = "rounded bg-muted px-1 font-mono text-xs";
     <section v-if="fields.checks.length > 0" aria-labelledby="skill-checks">
       <h2 id="skill-checks" :class="HEADING">Checks</h2>
       <p class="mt-2 text-muted-foreground">
-        The agent looks at each screenshot and answers its question; a failed
-        look fails the check.
+        The agent looks at each screenshot and records its answer to each
+        question; a <code :class="CODE">no</code> shows in fail tone on its
+        step, and the FAIL cases still decide PASS or FAIL.
       </p>
       <ul :class="BULLETS" class="mt-2 gap-1">
         <li v-for="(check, index) in fields.checks" :key="index">

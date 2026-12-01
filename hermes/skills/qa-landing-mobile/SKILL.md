@@ -35,11 +35,12 @@ Save them in `~/nemo-output/smoke-screens/<env>/landing-mobile/` as the shared c
 When something on a page is wrong or missing, also save a marked screenshot of it (`<name>-marked.png`), as the shared contract's Marking what is wrong section says, and name it in the report.
 
 ## Checks
-After saving a screenshot, answer each of its checks with `vision_analyze` on the path your `browser_exec` printed. Ask the question as written, followed by: Start your answer with one line: `VERDICT: yes` (clearly yes), `VERDICT: no` or `VERDICT: unsure`, then ` · ` your confidence from 0 to 1, then ` · ` one sentence why.
-- On `01-home.png`: Is the whole headline and the Book a demo link visible, with no text cut off or overlapping?
-- On `02-menu.png`: Is the menu open, showing Pricing, About Us and Blog, each large enough to tap?
-- On `03-pricing.png`: Is every price readable, with nothing cut off, overlapping or wider than the screen?
-- On `04-faq.png`: Is the opened answer readable right below its question, not covered by anything?
+After saving a screenshot, look at it with `vision_analyze` on the path your `browser_exec` printed and answer each of its checks below. Record each answer with one terminal command, exactly `echo "VERDICT <n> · yes|no|unsure · <confidence 0 to 1> · <one sentence why>"`: `<n>` is the check's number, `yes` only when it is clearly yes. For example: `echo "VERDICT 1 · yes · 0.9 · The headline and the link are whole."`
+
+1. On `01-home.png`: Is the whole headline and the Book a demo link visible, with no text cut off or overlapping?
+2. On `02-menu.png`: Is the menu open, showing Pricing, About Us and Blog, each large enough to tap?
+3. On `03-pricing.png`: Is every price readable, with nothing cut off, overlapping or wider than the screen?
+4. On `04-faq.png`: Is the opened answer readable right below its question, not covered by anything?
 
 A `no` is something wrong: mark it and save the marked screenshot (Marking what is wrong). List each check with its verdict in the report.
 
