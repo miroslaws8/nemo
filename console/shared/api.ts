@@ -32,6 +32,12 @@ export const CONSOLE_MODES = ["local", "server"] as const;
 /** The issue trackers a run's failures can be filed in. */
 export const TRACKER_KINDS = ["jira", "clickup"] as const;
 
+/** What each tracker is called, also where it is not set up (no client to ask). */
+export const TRACKER_LABELS: Record<(typeof TRACKER_KINDS)[number], string> = {
+  jira: "Jira",
+  clickup: "ClickUp",
+};
+
 /** How a template's rendered text becomes a tracker field's value (console/server/trackers/). */
 export const TRACKER_FIELD_TYPES = [
   "text",
@@ -829,4 +835,48 @@ export const filedIssueSchema = z.object({
   action: z.enum(["created", "commented"]),
   by: z.string().nullable(),
   at: z.string(),
+});
+
+/** A failure turned into an issue by the tracker's template, for a person to check before filing. */
+export const issueDraftSchema = z.object({
+  tracker: z.enum(TRACKER_KINDS),
+  fingerprint: z.string(),
+  // The label the issue carries (the fingerprint).
+  label: z.string(),
+  fields: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      required: z.boolean(),
+      type: z.enum(TRACKER_FIELD_TYPES),
+      options: z.array(z.object({ id: z.string(), name: z.string() })),
+      value: z.string(),
+    })
+  ),
+  // Relative to the run folder (shown through the run's files); null: none to attach.
+  screenshot: z.object({ path: z.string() }).nullable(),
+  // The open issue the tracker already has for this failure, if any.
+  duplicate: z
+    .object({ key: z.string(), url: z.string(), summary: z.string() })
+    .nullable(),
+  // The issue this run already created for the failure in this tracker, if any.
+  filed: filedIssueSchema.nullable(),
+  // The names of the required fields the template leaves empty.
+  missing: z.array(z.string()),
+});
+
+/** POST /api/trackers/:kind/issues: create the issue, or comment on the open one (commentOn). */
+export const fileIssueRequestSchema = z.object({
+  runId: z.string(),
+  fingerprint: z.string(),
+  // The text of each field by its id, as the person left it in the draft.
+  values: z.record(z.string(), z.string()),
+  attachScreenshot: z.boolean(),
+  commentOn: z.string().nullable(),
+});
+
+export const fileIssueAnswerSchema = z.object({
+  issue: filedIssueSchema,
+  // The issue was filed, but the tracker refused its screenshot.
+  attachmentFailed: z.boolean(),
 });

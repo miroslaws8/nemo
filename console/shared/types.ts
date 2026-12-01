@@ -63,6 +63,9 @@ import type {
   TRACKER_KINDS,
   TRACKER_FIELD_TYPES,
   filedIssueSchema,
+  fileIssueAnswerSchema,
+  fileIssueRequestSchema,
+  issueDraftSchema,
   issueTemplateSchema,
   branchListSchema,
   catalogSchema,
@@ -103,6 +106,9 @@ export type ITrackerFieldType = (typeof TRACKER_FIELD_TYPES)[number];
 export type IRole = (typeof ROLES)[number];
 export type IIssueTemplate = z.infer<typeof issueTemplateSchema>;
 export type IFiledIssue = z.infer<typeof filedIssueSchema>;
+export type IIssueDraft = z.infer<typeof issueDraftSchema>;
+export type IFileIssueRequest = z.infer<typeof fileIssueRequestSchema>;
+export type IFileIssueAnswer = z.infer<typeof fileIssueAnswerSchema>;
 export type IMe = z.infer<typeof meSchema>;
 export type ISignInProblem = (typeof SIGN_IN_PROBLEMS)[number];
 export type ITestSource = (typeof TEST_SOURCES)[number];

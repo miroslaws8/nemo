@@ -410,6 +410,11 @@ export interface ITracker {
   attach(issueKey: string, file: ITrackerFile): Promise<void>;
 }
 
+/** Where the issue service reads a run and its state (RunManager). */
+export interface IRunDetails {
+  detail(id: string): IRunDetail;
+}
+
 /** Builds a tracker from the console's settings; null: not set up. */
 export type ITrackerFactory = (
   settings: ITrackerSettings,
