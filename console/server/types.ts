@@ -404,3 +404,54 @@ export interface IFilesSettings {
   // Its Host header value.
   host: string;
 }
+
+/** An inline mark of Atlassian Document Format text. */
+export type IAdfMark =
+  | { type: "strong" }
+  | { type: "code" }
+  | { type: "link"; attrs: { href: string } };
+
+export interface IAdfText {
+  type: "text";
+  text: string;
+  marks?: IAdfMark[];
+}
+
+export interface IAdfParagraph {
+  type: "paragraph";
+  content: IAdfText[];
+}
+
+export interface IAdfHeading {
+  type: "heading";
+  attrs: { level: 1 | 2 | 3 };
+  content: IAdfText[];
+}
+
+export interface IAdfListItem {
+  type: "listItem";
+  content: IAdfParagraph[];
+}
+
+export interface IAdfBulletList {
+  type: "bulletList";
+  content: IAdfListItem[];
+}
+
+export interface IAdfCodeBlock {
+  type: "codeBlock";
+  content: IAdfText[];
+}
+
+export type IAdfBlock =
+  | IAdfParagraph
+  | IAdfHeading
+  | IAdfBulletList
+  | IAdfCodeBlock;
+
+/** The body Jira takes for a rich-text field (never an empty `content`). */
+export interface IAdfDocument {
+  type: "doc";
+  version: 1;
+  content: IAdfBlock[];
+}
