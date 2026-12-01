@@ -389,6 +389,9 @@ export interface ITracker {
   readonly kind: ITrackerKind;
   // "Jira", "ClickUp".
   readonly label: string;
+  // The field an issue type must have to carry the fingerprint label (Jira: "labels"); null: the
+  // tracker marks its issues another way.
+  readonly fingerprintField: string | null;
   // ClickUp: its lists.
   projects(): Promise<ITrackerChoice[]>;
   // ClickUp: [].

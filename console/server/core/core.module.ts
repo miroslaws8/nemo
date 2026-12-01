@@ -1,4 +1,5 @@
 import { type DynamicModule, Global, Module } from "@nestjs/common";
+import type { ITrackerKind } from "../../shared/types";
 import { AuthorRuns } from "../authoring/author-runs";
 import { AgentRuns } from "../agents/agent-runs";
 import type { IRunFiles } from "../files/run-files";
@@ -8,10 +9,16 @@ import { CiSource } from "../sources/bitbucket";
 import { createSkillStore } from "../skills/create-skill-store";
 import type { ISkillStore } from "../skills/skill-stores";
 import { SseHub } from "../sse-hub";
+import { IssueLedger } from "../trackers/issue-ledger";
+import { IssueService } from "../trackers/issue-service";
+import { TemplateStore } from "../trackers/template-store";
+import { TrackerSetup } from "../trackers/tracker-setup";
+import { createTrackers } from "../trackers/trackers";
 import type {
   IAccessControl,
   IConsoleSettings,
   IRunners,
+  ITracker,
   IWorkspace,
 } from "../types";
 import { createWorkspace } from "../workspaces/strategies";
@@ -21,6 +28,7 @@ import {
   RUNNERS,
   SETTINGS,
   SKILL_STORE,
+  TRACKERS,
   WORKSPACE,
 } from "./tokens";
 
@@ -85,6 +93,38 @@ export class CoreModule {
             new IngestService(manager, ci, hub, settings),
           inject: [RunManager, CiSource, SseHub],
         },
+        {
+          provide: TRACKERS,
+          useFactory: () => createTrackers(settings.trackers),
+        },
+        {
+          provide: TemplateStore,
+          useFactory: () => new TemplateStore(settings.stateDir),
+        },
+        {
+          provide: TrackerSetup,
+          useFactory: (
+            trackers: Map<ITrackerKind, ITracker>,
+            templates: TemplateStore
+          ) => new TrackerSetup(trackers, templates),
+          inject: [TRACKERS, TemplateStore],
+        },
+        {
+          provide: IssueService,
+          useFactory: (
+            trackers: Map<ITrackerKind, ITracker>,
+            templates: TemplateStore,
+            manager: RunManager
+          ) =>
+            new IssueService(
+              trackers,
+              templates,
+              new IssueLedger(settings.stateDir),
+              manager,
+              settings.shareableUrl
+            ),
+          inject: [TRACKERS, TemplateStore, RunManager],
+        },
       ],
       exports: [
         SETTINGS,
@@ -99,6 +139,10 @@ export class CoreModule {
         RunManager,
         CiSource,
         IngestService,
+        TRACKERS,
+        TemplateStore,
+        TrackerSetup,
+        IssueService,
       ],
     };
   }

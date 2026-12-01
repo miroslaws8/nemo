@@ -216,6 +216,7 @@ function fakeTracker(): IFakeTracker {
   const tracker: IFakeTracker = {
     kind: "jira",
     label: "Jira",
+    fingerprintField: "labels",
     creates: [],
     comments: [],
     attachments: [],

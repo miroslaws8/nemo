@@ -22,6 +22,7 @@ import { IngestModule } from "./ingest/ingest.module";
 import { RunsModule } from "./runs/runs.module";
 import { SkillsModule } from "./skills/skills.module";
 import { SystemModule } from "./system/system.module";
+import { TrackersModule } from "./trackers/trackers.module";
 import type { IConsoleSettings, IRunners } from "./types";
 import { WebModule } from "./web/web.module";
 
@@ -52,6 +53,7 @@ export class AppModule implements NestModule {
         IngestModule,
         EventsModule,
         FilesModule,
+        TrackersModule,
         // Last: its catch-all answers the GETs nothing above does.
         WebModule,
       ],

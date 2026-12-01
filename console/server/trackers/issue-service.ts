@@ -113,6 +113,11 @@ interface IScreenshot {
   type: string;
 }
 
+export interface ISetUpTracker {
+  tracker: ITracker;
+  template: IIssueTemplate;
+}
+
 interface IFailureContext {
   tracker: ITracker;
   template: IIssueTemplate;
@@ -203,11 +208,12 @@ function imageInFolder(folder: string, relative: string): IScreenshot | null {
 }
 
 /** The text of a field by its id; "" when there is none (never an inherited property). */
-function textOf(texts: Record<string, string>, fieldId: string): string {
+export function textOf(texts: Record<string, string>, fieldId: string): string {
   return Object.hasOwn(texts, fieldId) ? texts[fieldId] ?? "" : "";
 }
 
-function missingFields(
+/** The names of the required fields without a value (never a labels field). */
+export function missingFields(
   fields: ITrackerField[],
   valueOf: (field: ITrackerField) => string
 ): string[] {
@@ -430,12 +436,8 @@ export class IssueService {
     }
   }
 
-  private contextOf(
-    kind: ITrackerKind,
-    runId: string,
-    fingerprint: string,
-    unsaved?: IIssueTemplate
-  ): IFailureContext {
+  /** The tracker and the template a draft uses: 409 while either is missing. */
+  requireSetUp(kind: ITrackerKind, unsaved?: IIssueTemplate): ISetUpTracker {
     const tracker = this.trackers.get(kind);
     const template = unsaved ?? this.templates.get(kind);
     if (tracker === undefined || template === null) {
@@ -444,6 +446,16 @@ export class IssueService {
         `Set up the ${TRACKER_LABELS[kind]} format on the Trackers page first`
       );
     }
+    return { tracker, template };
+  }
+
+  private contextOf(
+    kind: ITrackerKind,
+    runId: string,
+    fingerprint: string,
+    unsaved?: IIssueTemplate
+  ): IFailureContext {
+    const { tracker, template } = this.requireSetUp(kind, unsaved);
     const { run, state } = this.runs.detail(runId);
     const proposal = issueProposals(run, state).find(
       (candidate) => candidate.fingerprint === fingerprint

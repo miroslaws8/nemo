@@ -882,3 +882,42 @@ export const fileIssueAnswerSchema = z.object({
   // The issue was filed, but the tracker refused its screenshot.
   attachmentFailed: z.boolean(),
 });
+
+/** GET /api/runs/:id/issues: every issue filed for a run, oldest first. */
+export const filedIssuesSchema = z.array(filedIssueSchema);
+
+/** GET /api/trackers: every tracker kind, whether this console has its settings, its template. */
+export const trackerListSchema = z.array(
+  z.object({
+    kind: z.enum(TRACKER_KINDS),
+    label: z.string(),
+    configured: z.boolean(),
+    template: issueTemplateSchema.nullable(),
+  })
+);
+
+/** A tracker's projects (ClickUp: its lists) or a project's issue types. */
+export const trackerChoicesSchema = z.array(
+  z.object({ id: z.string(), name: z.string() })
+);
+
+/** The fields of a project's issue type, as a template fills them. */
+export const trackerFieldsSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    required: z.boolean(),
+    type: z.enum(TRACKER_FIELD_TYPES),
+    options: trackerChoicesSchema,
+  })
+);
+
+/** POST /api/trackers/:kind/template: the template to save (it answers the saved one). */
+export const saveTemplateRequestSchema = issueTemplateSchema;
+
+/** POST /api/trackers/:kind/draft: a failure of a run; a template being edited makes a preview. */
+export const draftRequestSchema = z.object({
+  runId: z.string(),
+  fingerprint: z.string(),
+  template: issueTemplateSchema.optional(),
+});

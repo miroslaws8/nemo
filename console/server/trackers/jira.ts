@@ -251,6 +251,7 @@ export const jiraTracker = (
   return {
     kind: "jira",
     label: LABEL,
+    fingerprintField: LABELS_FIELD,
 
     async projects(): Promise<ITrackerChoice[]> {
       const answer = answerOf(

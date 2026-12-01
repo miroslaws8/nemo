@@ -4,6 +4,7 @@ import type { Request, Response } from "express";
 import { ACCESS, SETTINGS } from "../core/tokens";
 import { HttpError } from "../http-error";
 import type { IAccessControl, IConsoleSettings } from "../types";
+import { auditDetail } from "./audit-details";
 import { requestState, setRequestState } from "./request-state";
 
 // Every request passes here before its route. The console answers only at its own addresses (the
@@ -169,7 +170,7 @@ export class RequestMiddleware implements NestMiddleware {
     ) {
       return;
     }
-    const body: unknown = request.body ?? null;
+    const body = auditDetail(state.pathname, request.body ?? null);
     this.access.audit({
       email: state.actor.email,
       role: state.actor.role,

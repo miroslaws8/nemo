@@ -67,6 +67,8 @@ import type {
   fileIssueRequestSchema,
   issueDraftSchema,
   issueTemplateSchema,
+  draftRequestSchema,
+  trackerListSchema,
   branchListSchema,
   catalogSchema,
   ciRunSchema,
@@ -109,6 +111,8 @@ export type IFiledIssue = z.infer<typeof filedIssueSchema>;
 export type IIssueDraft = z.infer<typeof issueDraftSchema>;
 export type IFileIssueRequest = z.infer<typeof fileIssueRequestSchema>;
 export type IFileIssueAnswer = z.infer<typeof fileIssueAnswerSchema>;
+export type ITrackerInfo = z.infer<typeof trackerListSchema>[number];
+export type IDraftRequest = z.infer<typeof draftRequestSchema>;
 export type IMe = z.infer<typeof meSchema>;
 export type ISignInProblem = (typeof SIGN_IN_PROBLEMS)[number];
 export type ITestSource = (typeof TEST_SOURCES)[number];
