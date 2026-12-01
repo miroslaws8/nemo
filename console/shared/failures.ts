@@ -221,23 +221,35 @@ function failedLooks(skill: string, state: IRunState): IIssueProposal[] {
 }
 
 function failedCheck(skill: string, state: IRunState): IIssueProposal[] {
-  return failureGroups(state).flatMap((group): IIssueProposal[] => {
-    const first = group.tests[0];
-    if (first === undefined) {
-      return [];
+  // One check, one proposal: the first (commonest) failure group stands for it.
+  const group = failureGroups(state)[0];
+  const first = group?.tests[0];
+  if (group === undefined || first === undefined) {
+    return [];
+  }
+  return [
+    {
+      fingerprint: fingerprintOf(["agent", skill, group.key]),
+      kind: "agent-check",
+      title: `${skill}: ${first.title}`,
+      problem: group.cause,
+      testId: first.testId,
+      stepId: null,
+      group,
+      look: null,
+    },
+  ];
+}
+
+/** The first proposal of each fingerprint: the same failure is one issue. */
+function oncePerFingerprint(proposals: IIssueProposal[]): IIssueProposal[] {
+  const seen = new Set<string>();
+  return proposals.filter((proposal) => {
+    if (seen.has(proposal.fingerprint)) {
+      return false;
     }
-    return [
-      {
-        fingerprint: fingerprintOf(["agent", skill, group.key]),
-        kind: "agent-check",
-        title: `${skill}: ${first.title}`,
-        problem: group.cause,
-        testId: first.testId,
-        stepId: null,
-        group,
-        look: null,
-      },
-    ];
+    seen.add(proposal.fingerprint);
+    return true;
   });
 }
 
@@ -251,8 +263,10 @@ export function issueProposals(
   state: IRunState
 ): IIssueProposal[] {
   if (run.agent === null) {
-    return failureGroups(state).flatMap(testProposal);
+    return oncePerFingerprint(failureGroups(state).flatMap(testProposal));
   }
   const looks = failedLooks(run.agent.skill, state);
-  return looks.length > 0 ? looks : failedCheck(run.agent.skill, state);
+  return oncePerFingerprint(
+    looks.length > 0 ? looks : failedCheck(run.agent.skill, state)
+  );
 }

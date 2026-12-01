@@ -190,6 +190,45 @@ describe("issueProposals", () => {
   });
 });
 
+describe("issueProposals, once and pinned", () => {
+  it("one proposal per fingerprint", () => {
+    const sameLook = [look("fail", "Is the logo visible?")];
+    const state = stateOf([
+      { testId: "a", failure: "check failed", looks: sameLook },
+      { testId: "b", failure: "check failed", looks: sameLook },
+    ]);
+    const proposals = issueProposals(recordOf("qa-landing"), state);
+    assert.equal(proposals.length, 1);
+    assert.equal(proposals[0]?.testId, "a");
+  });
+
+  it("proposes the check once when several groups failed without a failed look", () => {
+    const state = stateOf([
+      { testId: "a", failure: "first problem" },
+      { testId: "b", failure: "second problem" },
+    ]);
+    const proposals = issueProposals(recordOf("qa-landing"), state);
+    assert.equal(proposals.length, 1);
+    assert.equal(proposals[0]?.kind, "agent-check");
+    assert.equal(
+      proposals[0]?.fingerprint,
+      fingerprintOf(["agent", "qa-landing", "first problem"])
+    );
+    assert.equal(proposals[0]?.title, "qa-landing: Test a");
+    assert.equal(proposals[0]?.problem, "first problem");
+  });
+
+  it("pins the fingerprint of a Playwright error with a locator", () => {
+    const message =
+      "TimeoutError: locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Save' })";
+    const state = stateOf([{ testId: "a", failure: message }]);
+    assert.equal(
+      issueProposals(TEST_RUN, state)[0]?.fingerprint,
+      "qa-303d0fda8411"
+    );
+  });
+});
+
 describe("fingerprintOf", () => {
   it("matches known values", () => {
     assert.equal(fingerprintOf(["abc"]), "qa-e71fa2190541");
