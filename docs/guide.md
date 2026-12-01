@@ -434,6 +434,13 @@ the environment, the commit, the run's link; and the screenshot) and **Create a 
 **Labels** field must be on the issue type's create screen: the console always sets the label, and
 Jira refuses a field its screen does not show.
 
+**ClickUp.** `QA_CONSOLE_CLICKUP_TOKEN` is a personal API token of a bot user (ClickUp → Settings →
+Apps). A list is the "project": the Trackers page offers every list that user reaches, as
+`Space / Folder / List`, and there is no issue type. A task's tags carry the `qa-…` fingerprint
+(always set; tags exist on every task), and the description is sent as Markdown. Besides the name,
+description, tags, priority (1 Urgent to 4 Low) and assignees (user ids), the list's custom fields
+are offered. The task's own id is the key a comment and the screenshot go to.
+
 **Roles.** Drafting and filing take the role that acting on the run's environment takes: a
 runner on staging, an operator on prod. Where yours is not enough, the button is greyed out and
 says why.
