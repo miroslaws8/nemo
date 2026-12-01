@@ -15,8 +15,9 @@ it test by test and step by step; see what failed and why; stop it, run it again
 the test data it left behind.
 
 There are two kinds of console. One runs on a developer's own computer: nobody signs in, and the
-top of the sidebar says **This Mac**. The other is the team console on a server: you sign in with
-your app account, the sidebar says **Console**, and your role decides what you may do (see
+top of the sidebar shows **QA Console** and under it **This Mac**. The other is the team console
+on a server: you sign in with your app account, the sidebar shows **QA Console** and under it
+**Console**, and your role decides what you may do (see
 [Environments and safety](#environments-and-safety)).
 
 ### The sidebar
