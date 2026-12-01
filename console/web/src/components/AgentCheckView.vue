@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { CameraIcon, LoaderCircleIcon, PaperclipIcon } from "@lucide/vue";
-import type { IRunRecord, IRunState, IStepState } from "@shared/types";
+import { aiChecksByStep } from "@shared/ai-check";
+import type {
+  IRunRecord,
+  IRunState,
+  IStepAiCheck,
+  IStepState,
+} from "@shared/types";
 import { computed, ref, watch } from "vue";
 import {
   agentReport,
@@ -21,6 +27,7 @@ import { consoleConfig } from "@/state/config";
 import CopyButton from "./CopyButton.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StatusIcon from "./StatusIcon.vue";
+import StepAiCheck from "./StepAiCheck.vue";
 
 // An agent check as it goes: what the agent does now (and how far it is into its limits), each
 // step it took, the screenshots the skill saved (the newest large, the others to pick), and once
@@ -36,6 +43,10 @@ const props = defineProps<{
 
 const test = computed(() => agentTest(props.state));
 const steps = computed(() => test.value?.steps ?? []);
+// What the agent's looks decided, by the step that asked.
+const aiChecks = computed<ReadonlyMap<string, IStepAiCheck>>(() =>
+  test.value === undefined ? new Map() : aiChecksByStep(test.value)
+);
 const current = computed(() =>
   steps.value.find((step) => step.stepId === test.value?.currentStepId)
 );
@@ -93,6 +104,11 @@ function stepTitle(stepId: string | null): string {
 const shotOfStep = computed(
   () => new Map(shots.value.map((shot) => [shot.stepId, shot.path]))
 );
+
+function aiChecksOf(step: IStepState): IStepAiCheck[] {
+  const check = aiChecks.value.get(step.stepId);
+  return check === undefined ? [] : [check];
+}
 
 function duration(step: IStepState): string {
   if (step.ms !== null) {
@@ -206,6 +222,13 @@ const files = computed(() =>
               >
                 {{ step.error }}
               </p>
+              <StepAiCheck
+                v-for="check in aiChecksOf(step)"
+                :key="check.note.attachment"
+                :run-id="run.id"
+                :check="check"
+                :files-allowed="filesAllowed"
+              />
             </div>
             <button
               v-if="shotOfStep.has(step.stepId)"
