@@ -195,7 +195,6 @@ interface IFakeTracker extends ITracker {
   attachments: { issueKey: string; file: ITrackerFile }[];
   searches: number;
   open: ITrackerIssue | null;
-  failAttach: boolean;
   // Holds create until released: two calls in flight at once.
   gate: Promise<void> | null;
 }
@@ -210,7 +209,6 @@ function fakeTracker(): IFakeTracker {
     attachments: [],
     searches: 0,
     open: null,
-    failAttach: false,
     gate: null,
     async projects() {
       return [];
@@ -242,9 +240,6 @@ function fakeTracker(): IFakeTracker {
       tracker.comments.push({ issueKey, markdown });
     },
     async attach(issueKey, file) {
-      if (tracker.failAttach) {
-        throw new HttpError(502, "Jira: 413 too large");
-      }
       tracker.attachments.push({ issueKey, file });
     },
   };
@@ -573,8 +568,14 @@ describe("IssueService", () => {
   it("records the issue when the attachment fails", async () => {
     writeRunFile("artifacts/a/test-failed-1.png");
     const { service, tracker, ledger, fingerprint } = setUp([FAILED_TEST]);
-    tracker.failAttach = true;
+    // The issue is recorded before the attachment is tried.
+    const recordedWhenAttaching: number[] = [];
+    tracker.attach = async (): Promise<void> => {
+      recordedWhenAttaching.push(ledger.forRun(RUN_ID).length);
+      throw new HttpError(502, "Jira: 413 too large");
+    };
     const answer = await service.file("jira", request(fingerprint), "miro");
+    assert.deepEqual(recordedWhenAttaching, [1]);
     assert.equal(answer.attachmentFailed, true);
     assert.equal(answer.issue.key, "EDU-8");
     assert.deepEqual(
