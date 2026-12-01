@@ -198,7 +198,7 @@ export interface IStepState {
   ms: number | null;
   error: string | null;
   note: string | null;
-  // What an agent check's AI look decided (a VERDICT line), else null.
+  // The verdict an agent check recorded for one of its skill's checks, else null.
   ai: IStepAi | null;
 }
 

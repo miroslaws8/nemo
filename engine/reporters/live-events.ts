@@ -11,7 +11,7 @@ export const yamlLocationSchema = z.object({
   line: z.number().int().positive(),
 });
 
-// What an agent check's AI look decided (a vision_analyze asked for a VERDICT line).
+// What an agent check's check decided: the verdict the agent recorded (`echo "VERDICT <n> · …"`).
 export const stepAiSchema = z.object({
   question: z.string(),
   verdict: z.enum(["pass", "fail", "unsure"]).nullable(),
