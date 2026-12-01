@@ -101,6 +101,16 @@ describe("checkVerdict", () => {
     );
   });
 
+  it("reads escaped quotes inside a double-quoted echo", () => {
+    const result = checkVerdict(
+      String.raw`echo "VERDICT 1 · no · 0.8 · The \"Book a demo\" link is cut off"`,
+      CHECKS
+    );
+    assert.equal(result?.verdict, "fail");
+    assert.equal(result?.confidence, 0.8);
+    assert.equal(result?.reason, 'The "Book a demo" link is cut off');
+  });
+
   it("reads a single-quoted echo", () => {
     const result = checkVerdict("echo 'VERDICT 2 · no · 1 · cut off'", CHECKS);
     assert.equal(result?.verdict, "fail");

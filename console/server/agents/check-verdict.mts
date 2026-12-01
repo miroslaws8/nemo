@@ -18,8 +18,10 @@ const CHECK_ITEM = /^\d+\.\s+On `([^`]+)`:\s*(.*)$/;
 const CONTINUATION = /^\s+\S/;
 
 // The command as a whole: `echo` of one line, in double, single or no quotes (nothing else runs).
+// In double quotes a backslash escapes the next character (`\"Book a demo\"`).
 const VERDICT_COMMAND =
-  /^echo\s+(?:"([^"]*)"|'([^']*)'|([^"'\n;&|<>]+?))\s*;?$/;
+  /^echo\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^"'\n;&|<>]+?))\s*;?$/;
+const ESCAPED = /\\(.)/g;
 // The line: the check's number, the verdict, then the rest (confidence and why).
 const VERDICT_LINE =
   /^VERDICT\s+(\d+)\s*(?:·|\||—|:|\s-\s)?\s*(yes|no|unsure)\b([\s\S]*)$/i;
@@ -104,7 +106,8 @@ interface IRecorded {
 // one `echo` of a VERDICT line, or a number no check has).
 function recordOf(command: string, checks: ISkillCheck[]): IRecorded | null {
   const echoed = VERDICT_COMMAND.exec(command.trim());
-  const echoedLine = echoed?.[1] ?? echoed?.[2] ?? echoed?.[3] ?? "";
+  const echoedLine =
+    echoed?.[1]?.replace(ESCAPED, "$1") ?? echoed?.[2] ?? echoed?.[3] ?? "";
   const line = VERDICT_LINE.exec(echoedLine.trim());
   if (line === null) {
     return null;
