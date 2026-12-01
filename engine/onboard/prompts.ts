@@ -90,7 +90,13 @@ export async function askSecret(
     }
   }
   const value = answer(
-    await password({ message: `${label} (Enter to skip)` })
+    await password({
+      message: `${label} (Enter to skip)`,
+      validate: (input) =>
+        /[\r\n]/.test(input ?? "")
+          ? "one line only: no line breaks"
+          : undefined,
+    })
   ).trim();
   return value === "" ? null : value;
 }

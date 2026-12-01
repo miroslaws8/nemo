@@ -12,6 +12,8 @@ const MODES: Record<string, { intro: string; sections?: IOnboardSectionId[] }> =
     "": { intro: "nemo setup" },
     env: { intro: "Add an environment", sections: ["environments"] },
   };
+// The shell convention for a run ended by Ctrl+C (128 + SIGINT).
+const CANCELLED_EXIT_CODE = 130;
 const USAGE = "Usage: pnpm onboard [env]";
 
 async function main(): Promise<void> {
@@ -40,7 +42,7 @@ async function main(): Promise<void> {
     outro("Done.");
   } catch (error) {
     if (error instanceof OnboardCancelled) {
-      process.exitCode = 1;
+      process.exitCode = CANCELLED_EXIT_CODE;
       return;
     }
     log.error(error instanceof Error ? error.message : String(error));

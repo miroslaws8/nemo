@@ -79,6 +79,7 @@ async function envFileSection(): Promise<"continue"> {
     log.success(".env exists (kept as it is).");
   } else if (fs.existsSync(ENV_EXAMPLE_PATH)) {
     fs.copyFileSync(ENV_EXAMPLE_PATH, ENV_PATH, fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(ENV_PATH, 0o600);
     log.success(
       "Created .env from .env.example (git-ignored: credentials go here)."
     );

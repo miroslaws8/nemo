@@ -4,7 +4,7 @@ import { z } from "zod";
 import { nameSchema } from "../config";
 import { CONFIG_PATH } from "../paths";
 import type { INewEnvironment } from "../types";
-import { addEnvironment } from "./config-environment";
+import { planEnvironmentSave } from "./save-plan";
 import { envValue } from "./env-file";
 import {
   answer,
@@ -12,7 +12,7 @@ import {
   askSecret,
   readConfig,
   readEnvText,
-  storeSecret,
+  writeEnvText,
 } from "./prompts";
 
 const CREDENTIALS_PATTERN = /^[A-Z][A-Z0-9_]*$/;
@@ -138,14 +138,19 @@ async function askEnvironment(taken: string[]): Promise<IEnvironmentAnswers> {
   return { name, settings, secrets };
 }
 
-// Writes the config (validated first), then the secrets: a refused config writes nothing.
+// Plans both files first; writes .env, then the config, only when every text was computed.
 function save(answers: IEnvironmentAnswers): void {
-  const configText = fs.readFileSync(CONFIG_PATH, "utf8");
-  const updated = addEnvironment(configText, answers.name, answers.settings);
-  fs.writeFileSync(CONFIG_PATH, updated);
-  for (const [variable, value] of answers.secrets) {
-    storeSecret(variable, value);
+  const plan = planEnvironmentSave(
+    fs.readFileSync(CONFIG_PATH, "utf8"),
+    readEnvText(),
+    answers.name,
+    answers.settings,
+    answers.secrets
+  );
+  if (answers.secrets.size > 0) {
+    writeEnvText(plan.envText);
   }
+  fs.writeFileSync(CONFIG_PATH, plan.configText);
 }
 
 /** Section 4: lists the environments and adds the ones the person describes. */
