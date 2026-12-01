@@ -16,6 +16,8 @@ import type {
   IRunSelection,
   ISweepResult,
   ITestSource,
+  ITrackerFieldType,
+  ITrackerKind,
 } from "../shared/types";
 import type { NdjsonTail } from "./ndjson-tail";
 import type { AGENT_PROVIDERS, RUNNER_KINDS } from "./settings";
@@ -345,6 +347,90 @@ export interface IClickUpSettings {
 export interface ITrackerSettings {
   jira: IJiraSettings | null;
   clickup: IClickUpSettings | null;
+}
+
+/** A tracker's project (Jira), list (ClickUp), issue type or a field's allowed value. */
+export interface ITrackerChoice {
+  id: string;
+  name: string;
+}
+
+/** A field of a project's issue type, as the template fills it. */
+export interface ITrackerField {
+  id: string;
+  name: string;
+  required: boolean;
+  // How the template's text becomes the field's value.
+  type: ITrackerFieldType;
+  // The allowed values of an option/options field, else [].
+  options: ITrackerChoice[];
+}
+
+export interface ITrackerIssue {
+  key: string;
+  url: string;
+  summary: string;
+}
+
+/** Where an issue goes: a Jira project and issue type, or a ClickUp list (no issue type). */
+export interface ITrackerTarget {
+  project: string;
+  issueType: string | null;
+}
+
+export interface ITrackerFile {
+  name: string;
+  bytes: Uint8Array;
+  type: string;
+}
+
+/** One issue tracker (console/server/trackers/: the TRACKERS map). */
+export interface ITracker {
+  readonly kind: ITrackerKind;
+  // "Jira", "ClickUp".
+  readonly label: string;
+  // ClickUp: its lists.
+  projects(): Promise<ITrackerChoice[]>;
+  // ClickUp: [].
+  issueTypes(project: string): Promise<ITrackerChoice[]>;
+  fields(target: ITrackerTarget): Promise<ITrackerField[]>;
+  // The newest open issue carrying the fingerprint label, in the target's project.
+  findOpen(
+    target: ITrackerTarget,
+    label: string
+  ): Promise<ITrackerIssue | null>;
+  // values: the template's rendered text per field id; label: the failure's fingerprint.
+  create(
+    target: ITrackerTarget,
+    fields: ITrackerField[],
+    values: Record<string, string>,
+    label: string
+  ): Promise<ITrackerIssue>;
+  comment(issueKey: string, markdown: string): Promise<void>;
+  attach(issueKey: string, file: ITrackerFile): Promise<void>;
+}
+
+/** Builds a tracker from the console's settings; null: not set up. */
+export type ITrackerFactory = (
+  settings: ITrackerSettings,
+  fetcher: typeof fetch
+) => ITracker | null;
+
+/** One HTTP request to a tracker (trackerHttp). */
+export interface ITrackerRequest {
+  // The tracker's name, which starts every error message.
+  label: string;
+  method: "GET" | "POST";
+  url: string;
+  headers: Record<string, string>;
+  // Sent as JSON; FormData goes as multipart (fetch writes its Content-Type).
+  body?: unknown;
+  // Strings no error message may carry (the token, the credentials, the account's email).
+  secrets: string[];
+  // The tracker's own error text from an error answer's body (parsed JSON or text), or null.
+  describeError: (body: unknown) => string | null;
+  // Default 15000.
+  timeoutMs?: number;
 }
 
 export interface ISkillRegistrySettings {

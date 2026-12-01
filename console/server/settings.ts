@@ -168,3 +168,8 @@ export const CI_HOURLY_BUDGET = 900;
 export const CI_CLAIM_POLL_MS = 15_000;
 export const CI_CLAIM_WAITING_MS = 60_000;
 export const CI_CLAIM_GRANTED_MS = 120_000;
+
+// Issue trackers (console/server/trackers): how long one request may take, and how much of an
+// error answer the tracker gave without a message of its own is shown.
+export const TRACKER_TIMEOUT_MS = 15_000;
+export const TRACKER_ERROR_CHARS = 300;
