@@ -73,10 +73,9 @@ export function aiChecksByStep(test: ITestState): Map<string, IStepAiCheck> {
 
 // The newest screenshot of the test whose file is "shots/<n>-<name>" (agent-run numbers each one).
 function newestShot(test: ITestState, name: string): string | null {
-  const suffix = `-${name}`;
   const found = test.shots.filter((shot) => {
     const base = shot.path.split("/").at(-1) ?? shot.path;
-    return base.endsWith(suffix);
+    return base.replace(/^\d+-/, "") === name;
   });
   return found.at(-1)?.path ?? null;
 }
