@@ -10,7 +10,9 @@ export type IVisionVerdict = IStepAi;
 
 const CHECK_MARK = "VERDICT:";
 const FORMAT_START = "Start your answer";
-const VERDICT_LINE = /VERDICT:\s*(yes|no|unsure)\b(.*)$/im;
+// A line of its own (maybe in Markdown: `**VERDICT: no**`, `> VERDICT: no`), not one quoted mid-line.
+const VERDICT_LINE = /^[\s*_>`-]*VERDICT:\s*(yes|no|unsure)\b(.*)$/im;
+const DECORATION_EDGES = /^[*_`]+|[*_`\s]+$/g;
 const SEPARATOR = /\s*(?:·|\||\s-\s)\s*/;
 const NO_VERDICT = "No verdict line in the answer.";
 
@@ -78,6 +80,7 @@ export function visionVerdict(input: {
     };
   }
   const parts = (match[2] ?? "")
+    .replace(DECORATION_EDGES, "")
     .split(SEPARATOR)
     .map((part) => part.trim())
     .filter((part) => part !== "");

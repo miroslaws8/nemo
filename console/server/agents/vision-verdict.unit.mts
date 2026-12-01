@@ -85,4 +85,23 @@ describe("visionVerdict", () => {
       "Is it VERDICT: ok?"
     );
   });
+
+  it("does not take the format quoted mid-line, a later real line wins", () => {
+    const quoted = "I will answer with `VERDICT: yes` (clearly yes) first.";
+    assert.equal(ask(quoted)?.verdict, null);
+    assert.equal(ask(`${quoted}\nVERDICT: no · 0.7 · wrong`)?.verdict, "fail");
+  });
+
+  it("reads a bold verdict line", () => {
+    const result = ask("**VERDICT: no** · 0.8 · cut off");
+    assert.equal(result?.verdict, "fail");
+    assert.equal(result?.confidence, 0.8);
+    assert.equal(result?.reason, "cut off");
+  });
+
+  it("keeps a reason when there is no confidence", () => {
+    const result = ask("VERDICT: yes · looks fine");
+    assert.equal(result?.confidence, null);
+    assert.equal(result?.reason, "looks fine");
+  });
 });

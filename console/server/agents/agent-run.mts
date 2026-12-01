@@ -241,6 +241,12 @@ function visionOutcome(event: IRecord, input: IRecord): IStepOutcome {
   if (outcome.error !== null) {
     return outcome;
   }
+  // Hermes may report a failed look in its JSON without marking the result an error.
+  const result = recordOf(textOf(event.output));
+  if (result?.success === false) {
+    const reason = textOf(result.error) || "vision_analyze failed";
+    return { error: shorten(reason, ERROR_LENGTH), note: null, ai: null };
+  }
   return {
     ...outcome,
     ai: visionVerdict({

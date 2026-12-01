@@ -24,8 +24,8 @@
     "new": "tsx engine/scripts/new-test.ts",
     "sweep": "tsx engine/scripts/sweep.ts",
     "typecheck": "tsc --noEmit -p .",
-    "format": "prettier --write \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" playwright.config.ts",
-    "format:check": "prettier --check \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" playwright.config.ts"
+    "format": "prettier --write \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts",
+    "format:check": "prettier --check \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",
