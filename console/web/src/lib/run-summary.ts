@@ -1,3 +1,4 @@
+import { FAILED_STATUSES, testsInOrder } from "@shared/failures";
 import { isLoginProject } from "@shared/test-list";
 import type {
   IRunPhase,
@@ -7,9 +8,6 @@ import type {
   ITestStatus,
 } from "@shared/types";
 import type {
-  IFailedTest,
-  IFailureGroup,
-  INormaliser,
   ISetupMiss,
   ISlowStep,
   ISlowTest,
@@ -22,10 +20,6 @@ import { TEST_STATUS_LOOKS } from "./status";
 // A run taken apart for its Summary tab: what failed (grouped by cause), what was slowest and
 // what each worker ran when. Pure functions of the run's state, so the tab follows it live.
 
-const FAILED_STATUSES: ReadonlySet<ITestStatus> = new Set([
-  "failed",
-  "timedOut",
-]);
 // Tests that are over, whichever way (they have their duration).
 const DONE_STATUSES: ReadonlySet<ITestStatus> = new Set([
   "passed",
@@ -35,141 +29,6 @@ const DONE_STATUSES: ReadonlySet<ITestStatus> = new Set([
   "interrupted",
 ]);
 const GOING_PHASES: ReadonlySet<IRunPhase> = new Set(["starting", "running"]);
-
-// A URL loses its query first (it holds digits and quotes).
-const URL_QUERY: INormaliser = {
-  pattern: /(https?:\/\/[^\s?#"'`]+)[?#][^\s"'`]*/g,
-  replacement: "$1",
-};
-// A ' after a letter is an apostrophe (couldn't), not a quote.
-const QUOTED: INormaliser = {
-  pattern: /"[^"]*"|(?<!\w)'[^']*'|`[^`]*`|“[^”]*”/g,
-  replacement: '"…"',
-};
-// Ids (a uuid, or hex that mixes letters and digits), then any other number, whatever its length.
-const IDS_AND_NUMBERS: INormaliser[] = [
-  {
-    pattern:
-      /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
-    replacement: "<id>",
-  },
-  {
-    pattern: /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8,}\b/gi,
-    replacement: "<id>",
-  },
-  { pattern: /\d+/g, replacement: "#" },
-  { pattern: /\s+/g, replacement: " " },
-];
-// What an error's first line loses to become its group's key, in this order.
-const LINE_NORMALISERS = [URL_QUERY, QUOTED, ...IDS_AND_NUMBERS];
-// What the element it names loses: not its quoted text, which says which element it is.
-const LOCATOR_NORMALISERS = [URL_QUERY, ...IDS_AND_NUMBERS];
-
-// The element a Playwright error names, on a line after its first: `Locator: getByText('Save')`
-// (an expect), or a call log's `- waiting for getByRole('button', { name: 'Save' })`.
-const LOCATOR_LINE =
-  /^\s*(?:-\s*)?(?:Locator:\s*(\S.*?)|waiting for\s+((?:locator|frameLocator|getBy[A-Za-z]+)\(.*?))\s*$/m;
-
-const NO_MESSAGE = "Failed without an error message";
-
-function testsInOrder(state: IRunState): ITestState[] {
-  return state.order.flatMap((testId) => {
-    const test = state.tests[testId];
-    return test === undefined ? [] : [test];
-  });
-}
-
-/** The first line of an error, as it reads. */
-function causeOf(message: string): string {
-  const line = message
-    .split("\n")
-    .map((text) => text.trim())
-    .find((text) => text !== "");
-  return line ?? NO_MESSAGE;
-}
-
-/** The first element an error names (a locator), as it reads; null: it names none. */
-export function locatorOf(message: string): string | null {
-  const found = LOCATOR_LINE.exec(message);
-  return found?.[1] ?? found?.[2] ?? null;
-}
-
-function normalised(text: string, normalisers: INormaliser[]): string {
-  return normalisers
-    .reduce(
-      (result, { pattern, replacement }) =>
-        result.replace(pattern, replacement),
-      text
-    )
-    .trim();
-}
-
-/**
- * A cause without what changes from one failure to the next (numbers, names, ids), with the
- * element it names when it names one: a timeout on another button is another cause.
- */
-export function causeKey(cause: string, locator: string | null = null): string {
-  const key = normalised(cause, LINE_NORMALISERS);
-  return locator === null
-    ? key
-    : `${key} @ ${normalised(locator, LOCATOR_NORMALISERS)}`;
-}
-
-/** The deepest step that failed (the first of them at that depth). */
-function failingStep(test: ITestState): IStepState | null {
-  return test.steps.reduce<IStepState | null>(
-    (deepest, step) =>
-      step.status === "failed" &&
-      (deepest === null || step.depth > deepest.depth)
-        ? step
-        : deepest,
-    null
-  );
-}
-
-function failedTest(test: ITestState): IFailedTest {
-  const step = failingStep(test);
-  return {
-    testId: test.testId,
-    title: test.title,
-    suite: test.suite,
-    file: test.file ?? test.spec,
-    project: test.project,
-    status: test.status,
-    ms: test.ms,
-    retry: test.retry,
-    step: step === null ? null : { title: step.title, yaml: step.yaml },
-    yaml: step?.yaml ?? test.errors[0]?.yaml ?? null,
-  };
-}
-
-/** Failed and timed-out tests by cause: the commonest first, then the earliest in the run. */
-export function failureGroups(state: IRunState): IFailureGroup[] {
-  const groups = new Map<string, IFailureGroup>();
-  for (const test of testsInOrder(state)) {
-    if (!FAILED_STATUSES.has(test.status)) {
-      continue;
-    }
-    const message = test.errors[0]?.message ?? "";
-    const cause = causeOf(message);
-    const locator = locatorOf(message);
-    const key = causeKey(cause, locator);
-    const group = groups.get(key) ?? {
-      key,
-      cause,
-      locator,
-      setup: false,
-      tests: [],
-    };
-    group.tests.push(failedTest(test));
-    group.setup = group.setup || isLoginProject(test.project);
-    groups.set(key, group);
-  }
-  // The map keeps the order of first appearance, and the sort is stable.
-  return [...groups.values()].sort(
-    (left, right) => right.tests.length - left.tests.length
-  );
-}
 
 function neverRan(test: ITestState, over: boolean): boolean {
   const notStarted = test.startedAt === null;

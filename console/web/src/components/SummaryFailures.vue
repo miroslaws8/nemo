@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { formatDuration, plural } from "@/lib/format";
-import type { IYamlLocation } from "@shared/types";
-import type { IFailureGroup, ISetupMiss } from "@/types";
+import type { IFailureGroup, IYamlLocation } from "@shared/types";
+import type { ISetupMiss } from "@/types";
 import StatusGlyph from "./StatusGlyph.vue";
 
 // What failed, grouped by cause (the commonest first), each test a row that opens it in the

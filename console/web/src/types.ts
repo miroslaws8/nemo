@@ -251,43 +251,6 @@ export type IRunFilter = "all" | "failed";
 export const THEME_CHOICES = ["system", "light", "dark"] as const;
 export type IThemeChoice = (typeof THEME_CHOICES)[number];
 
-/** The test a failure group lists: its latest attempt and the step it failed at. */
-export interface IFailedTest {
-  testId: string;
-  title: string;
-  suite: string;
-  // The YAML file, or the spec for a test without one (the login setup).
-  file: string;
-  project: string;
-  status: ITestStatus;
-  ms: number | null;
-  retry: number;
-  // The deepest failed step (null: none failed, e.g. a setup without steps).
-  step: { title: string; yaml: IYamlLocation | null } | null;
-  // Where it failed: the step's place in the YAML, else the error's.
-  yaml: IYamlLocation | null;
-}
-
-/** What a failure's text loses to become its group's key: a pattern and what replaces it. */
-export interface INormaliser {
-  pattern: RegExp;
-  replacement: string;
-}
-
-/** Failed tests of a run that failed the same way (lib/run-summary.ts). */
-export interface IFailureGroup {
-  // The first line of the error with its numbers, quoted text, ids and queries taken out, and the
-  // element it names (its quoted text kept).
-  key: string;
-  // The first line as the first test of the group had it.
-  cause: string;
-  // The element the error names (a later line of it), as the first test had it; null: none.
-  locator: string | null;
-  // A setup (the login) failed this way: what made other tests not run.
-  setup: boolean;
-  tests: IFailedTest[];
-}
-
 /** One of a run's slowest tests, with its slowest YAML step. */
 export interface ISlowTest {
   testId: string;

@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { failureGroups } from "@shared/failures";
 import type { IRunState } from "@shared/types";
 import { computed } from "vue";
 import { elapsed, formatDuration, plural } from "@/lib/format";
 import {
-  failureGroups,
   notRunBecauseOfSetup,
   slowestSteps,
   slowestTests,
