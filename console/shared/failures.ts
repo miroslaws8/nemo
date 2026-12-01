@@ -48,6 +48,13 @@ const IDS_AND_NUMBERS: INormaliser[] = [
 const LINE_NORMALISERS = [URL_QUERY, QUOTED, ...IDS_AND_NUMBERS];
 // What the element it names loses: not its quoted text, which says which element it is.
 const LOCATOR_NORMALISERS = [URL_QUERY, ...IDS_AND_NUMBERS];
+// What a cause without an element loses to become its fingerprint: its quoted text stays, which
+// tells one such cause from another (the page shows "Not found" or "Server error").
+const FINGERPRINT_NORMALISERS = [URL_QUERY, ...IDS_AND_NUMBERS];
+
+// The verdict line an agent check failed with, as agent-run.mts writes it (RESULT_LINE there,
+// not imported: this file runs in the browser too). Its prose differs every run.
+const AGENT_FAIL_LINE = /^RESULT:\s*FAIL\b/;
 
 // The element a Playwright error names, on a line after its first: `Locator: getByText('Save')`
 // (an expect), or a call log's `- waiting for getByRole('button', { name: 'Save' })`.
@@ -173,6 +180,18 @@ export function fingerprintOf(parts: readonly string[]): string {
   return `qa-${hex.slice(0, FINGERPRINT_HEX_LENGTH)}`;
 }
 
+/**
+ * What a test failure's fingerprint is made of. A cause naming an element: its group's key. One
+ * without: the cause with its numbers, ids and URL queries gone but its quoted text kept, so two
+ * causes that differ only there ("Errors during the test: the page shows …") are two issues. The
+ * Summary tab still groups them as one; that group's fingerprint is its first test's cause.
+ */
+function testFingerprintParts(group: IFailureGroup): string[] {
+  return group.locator === null
+    ? ["test", normalised(group.cause, FINGERPRINT_NORMALISERS)]
+    : ["test", group.key];
+}
+
 function testProposal(group: IFailureGroup): IIssueProposal[] {
   const first = group.tests[0];
   if (first === undefined) {
@@ -180,7 +199,7 @@ function testProposal(group: IFailureGroup): IIssueProposal[] {
   }
   return [
     {
-      fingerprint: fingerprintOf(["test", group.key]),
+      fingerprint: fingerprintOf(testFingerprintParts(group)),
       kind: "test",
       title: first.title,
       problem: group.cause,
@@ -220,6 +239,16 @@ function failedLooks(skill: string, state: IRunState): IIssueProposal[] {
   );
 }
 
+/**
+ * What a failed check's fingerprint is made of: the agent's own RESULT: FAIL line stands as that
+ * line, whatever its prose; another cause (Hermes failed, the check timed out) as its group's key.
+ */
+function checkFingerprintParts(skill: string, group: IFailureGroup): string[] {
+  return AGENT_FAIL_LINE.test(group.cause)
+    ? ["agent", skill, "RESULT: FAIL"]
+    : ["agent", skill, group.key];
+}
+
 function failedCheck(skill: string, state: IRunState): IIssueProposal[] {
   // One check, one proposal: the first (commonest) failure group stands for it.
   const group = failureGroups(state)[0];
@@ -229,7 +258,7 @@ function failedCheck(skill: string, state: IRunState): IIssueProposal[] {
   }
   return [
     {
-      fingerprint: fingerprintOf(["agent", skill, group.key]),
+      fingerprint: fingerprintOf(checkFingerprintParts(skill, group)),
       kind: "agent-check",
       title: `${skill}: ${first.title}`,
       problem: group.cause,

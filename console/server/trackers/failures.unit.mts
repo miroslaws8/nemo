@@ -218,6 +218,8 @@ describe("issueProposals, once and pinned", () => {
     assert.equal(proposals[0]?.problem, "first problem");
   });
 
+  // PINNED: never update this value. It is the label of real issues: a change that breaks it would
+  // orphan them, so the change is wrong, not the value.
   it("pins the fingerprint of a Playwright error with a locator", () => {
     const message =
       "TimeoutError: locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Save' })";
@@ -227,9 +229,116 @@ describe("issueProposals, once and pinned", () => {
       "qa-303d0fda8411"
     );
   });
+
+  // PINNED: never update this value (see above).
+  it("pins the fingerprint of an agent check that failed on its RESULT: FAIL line", () => {
+    const state = stateOf([
+      {
+        testId: "a",
+        failure: "RESULT: FAIL — the menu does not open on the home page",
+      },
+    ]);
+    assert.equal(
+      issueProposals(recordOf("qa-landing"), state)[0]?.fingerprint,
+      "qa-98adc37a638c"
+    );
+  });
+});
+
+describe("issueProposals, fingerprints that repeat", () => {
+  function checkFingerprint(failure: string): string | undefined {
+    const state = stateOf([{ testId: "a", failure }]);
+    return issueProposals(recordOf("qa-landing"), state)[0]?.fingerprint;
+  }
+
+  function testFingerprints(failures: string[]): (string | undefined)[] {
+    return failures.map(
+      (failure) =>
+        issueProposals(TEST_RUN, stateOf([{ testId: "a", failure }]))[0]
+          ?.fingerprint
+    );
+  }
+
+  it("an agent check's RESULT: FAIL is one fingerprint whatever its prose", () => {
+    const first = checkFingerprint(
+      "RESULT: FAIL — the menu does not open on the home page"
+    );
+    const second = checkFingerprint(
+      "RESULT:FAIL - 3 of 5 cards show no title (screenshot 04-cards.png)"
+    );
+    assert.ok(first);
+    assert.equal(first, second);
+    assert.equal(first, fingerprintOf(["agent", "qa-landing", "RESULT: FAIL"]));
+  });
+
+  it("an agent check that failed otherwise keeps a fingerprint of its own", () => {
+    const verdict = checkFingerprint("RESULT: FAIL — the menu does not open");
+    const hermes = checkFingerprint(
+      "Hermes ended with exit code 1 (its log has why)"
+    );
+    // Timed out: Hermes was stopped and left no error message.
+    const timedOut = checkFingerprint("");
+    assert.equal(new Set([verdict, hermes, timedOut]).size, 3);
+    assert.equal(
+      hermes,
+      fingerprintOf([
+        "agent",
+        "qa-landing",
+        "Hermes ended with exit code # (its log has why)",
+      ])
+    );
+  });
+
+  it("only a RESULT: FAIL at the start of the cause counts as the verdict", () => {
+    assert.notEqual(
+      checkFingerprint("The agent said RESULT: FAIL — late"),
+      checkFingerprint("RESULT: FAIL — late")
+    );
+  });
+
+  it("causes without an element that differ in quoted text are two fingerprints", () => {
+    const [notFound, serverError] = testFingerprints([
+      'Errors during the test: the page shows "not found"',
+      'Errors during the test: the page shows "server error"',
+    ]);
+    assert.ok(notFound);
+    assert.notEqual(notFound, serverError);
+  });
+
+  it("causes without an element that differ in numbers are one fingerprint", () => {
+    const fingerprints = testFingerprints([
+      'Errors during the test: the page shows "error 500" after 3 tries',
+      'Errors during the test: the page shows "error 502" after 12 tries',
+    ]);
+    assert.ok(fingerprints[0]);
+    assert.equal(new Set(fingerprints).size, 1);
+  });
+
+  it("grouping still ignores quoted text: one group, its first test's fingerprint", () => {
+    const state = stateOf([
+      {
+        testId: "a",
+        failure: 'Errors during the test: the page shows "not found"',
+      },
+      {
+        testId: "b",
+        failure: 'Errors during the test: the page shows "server error"',
+      },
+    ]);
+    const proposals = issueProposals(TEST_RUN, state);
+    assert.equal(proposals.length, 1);
+    assert.equal(proposals[0]?.group?.tests.length, 2);
+    assert.equal(
+      proposals[0]?.fingerprint,
+      testFingerprints([
+        'Errors during the test: the page shows "not found"',
+      ])[0]
+    );
+  });
 });
 
 describe("fingerprintOf", () => {
+  // PINNED: never update these values (see above).
   it("matches known values", () => {
     assert.equal(fingerprintOf(["abc"]), "qa-e71fa2190541");
     assert.equal(fingerprintOf(["test", "x"]), "qa-8d60b4dc858b");
