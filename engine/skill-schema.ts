@@ -28,8 +28,8 @@ export const SIDE_EFFECTS_NEEDED =
 const markdownList = (what: string) =>
   z.array(z.string().trim().min(1)).describe(what);
 
-// The fields of a skill.yaml. skillFileSchema adds the rule across fields; parseSkillSource checks
-// that rule apart, so a file with other mistakes still hears about it.
+// The fields of a skill.yaml. skillFileSchema adds the rules across fields; parseSkillSource
+// parses the fields and checks those rules apart, so a file with other mistakes still hears of them.
 export const skillFieldsSchema = z.strictObject({
   description: z
     .string()
@@ -136,31 +136,62 @@ export const skillFieldsSchema = z.strictObject({
   ).default([]),
 });
 
-export const skillFileSchema = skillFieldsSchema
-  .refine(
-    (skill) => skill.safety === "read_only" || skill.side_effects !== undefined,
-    { message: SIDE_EFFECTS_NEEDED, path: ["side_effects"] }
-  )
-  .superRefine((skill, context) => {
-    if (skill.checks.length > 0 && skill.screenshots === undefined) {
-      context.addIssue({
-        code: "custom",
+/** Whether a screenshots.files entry names the file as a whole word (`01-home.png`: the top). */
+function namesFile(entry: string, file: string): boolean {
+  const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[\\s\`/])${escaped}($|[\\s\`:])`).test(entry);
+}
+
+export interface ICheckIssue {
+  message: string;
+  path: (string | number)[];
+}
+
+/** What is wrong with a skill's checks: each asks about a screenshot the skill lists. */
+export function checkIssues(skill: {
+  checks: { screenshot: string }[];
+  screenshots?: { files: string[] };
+}): ICheckIssue[] {
+  if (skill.checks.length === 0) {
+    return [];
+  }
+  if (skill.screenshots === undefined) {
+    return [
+      {
         message: "`checks` ask about screenshots: add `screenshots` too",
         path: ["checks"],
+      },
+    ];
+  }
+  const files = skill.screenshots.files;
+  return skill.checks.flatMap((check, index) =>
+    files.some((entry) => namesFile(entry, check.screenshot))
+      ? []
+      : [
+          {
+            message: `${check.screenshot} is not one of the screenshots: name it in \`screenshots.files\``,
+            path: ["checks", index, "screenshot"],
+          },
+        ]
+  );
+}
+
+// The rules across fields: for `pnpm validate` and the editor's schema. parseSkillSource parses the
+// fields apart and applies checkIssues itself (the side_effects rule has its own message there).
+export const skillFileSchema = skillFieldsSchema.superRefine(
+  (skill, context) => {
+    if (skill.safety !== "read_only" && skill.side_effects === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: SIDE_EFFECTS_NEEDED,
+        path: ["side_effects"],
       });
-      return;
     }
-    const files = skill.screenshots?.files ?? [];
-    skill.checks.forEach((check, index) => {
-      if (!files.some((entry) => entry.includes(check.screenshot))) {
-        context.addIssue({
-          code: "custom",
-          message: `${check.screenshot} is not one of the screenshots: name it in \`screenshots.files\``,
-          path: ["checks", index, "screenshot"],
-        });
-      }
-    });
-  });
+    for (const issue of checkIssues(skill)) {
+      context.addIssue({ code: "custom", ...issue });
+    }
+  }
+);
 
 // A place a skill template leaves for the author's words: [[what it checks]]. YAML may fold a long
 // text inside one, so it may span lines.

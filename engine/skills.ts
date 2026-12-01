@@ -13,9 +13,9 @@ import type {
   IYamlPosition,
 } from "./types";
 import {
+  checkIssues,
   SIDE_EFFECTS_NEEDED,
   skillFieldsSchema,
-  skillFileSchema,
   skillNameProblem,
   skillTemplateFileSchema,
   VERDICT_FORMAT,
@@ -480,11 +480,18 @@ export function parseSkillSource(
     };
   }
   const document = read.document;
-  const parsed = skillFileSchema.safeParse(document.data);
+  const parsed = skillFieldsSchema.safeParse(document.data);
   if (!parsed.success) {
     problems.push(
       ...parsed.error.issues.flatMap((issue) =>
         problemsOfIssue(issue, document)
+      )
+    );
+  }
+  if (parsed.success) {
+    problems.push(
+      ...checkIssues(parsed.data).map((issue) =>
+        problem(issue.message, issue.path, positionFor(document, issue.path))
       )
     );
   }

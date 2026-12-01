@@ -76,3 +76,29 @@ test("checks without screenshots are a problem at checks", () => {
     [["checks"]]
   );
 });
+
+test("a check's screenshot matches a listed file name as a whole", () => {
+  const read = parseSkillSource(
+    "qa-home",
+    skillYaml(
+      `${SCREENSHOTS}\nchecks:\n  - screenshot: 1-home.png\n    question: Is the headline whole?`
+    ),
+    template
+  );
+  assert.deepEqual(
+    read.problems.map((found) => found.path),
+    [["checks", 0, "screenshot"]]
+  );
+});
+
+test("creates_data without side_effects keeps its own message on the safety line", () => {
+  const read = parseSkillSource(
+    "qa-home",
+    skillYaml("").replace("safety: read_only", "safety: creates_data"),
+    template
+  );
+  assert.equal(read.problems.length, 1);
+  assert.deepEqual(read.problems[0].path, ["side_effects"]);
+  assert.match(read.problems[0].message, /^`side_effects` is missing: /);
+  assert.equal(read.problems[0].line, 4);
+});
