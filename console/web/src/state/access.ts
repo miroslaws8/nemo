@@ -1,4 +1,4 @@
-import { hasRole, roleFor, SKILL_EDITOR } from "@shared/access";
+import { hasRole, roleFor, SKILL_EDITOR, TRACKER_EDITOR } from "@shared/access";
 import type { ICiPipeline, IRole } from "@shared/types";
 import type { IPermission } from "@/types";
 import { consoleConfig, isGuarded } from "./config";
@@ -74,6 +74,16 @@ function skillStorePermits(what: string): IPermission {
     };
   }
   return permits(SKILL_EDITOR, what);
+}
+
+/** Changing an issue tracker's format (its template), and previewing one not saved yet. */
+export function mayEditTrackers(): IPermission {
+  return permits(TRACKER_EDITOR, "Changing the issue format");
+}
+
+/** A draft from a run's failure with the saved format (a run's environment may take more). */
+export function mayDraftIssues(): IPermission {
+  return permits("runner", "Drafting issues");
 }
 
 /** Stopping, rerunning and cleaning up after a CI pipeline. */

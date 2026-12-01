@@ -9,7 +9,9 @@ import type {
   ITestStatus,
   IYamlLocation,
 } from "@shared/types";
+import type { trackerChoicesSchema, trackerFieldsSchema } from "@shared/api";
 import type { Component } from "vue";
+import type { z } from "zod";
 
 /** The colour family of a status: the only colours the console uses. */
 export type ITone = "pass" | "fail" | "flaky" | "run" | "stop" | "idle";
@@ -330,3 +332,9 @@ export interface IHelpDocument {
   html: string;
   toc: IHelpHeading[];
 }
+
+/** A tracker's project (ClickUp: its list), an issue type, or an option of a field. */
+export type ITrackerChoice = z.infer<typeof trackerChoicesSchema>[number];
+
+/** A field of a project's issue type, as the Trackers page fills it. */
+export type ITrackerField = z.infer<typeof trackerFieldsSchema>[number];

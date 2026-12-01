@@ -10,6 +10,7 @@ import SkillNewPage from "@/pages/SkillNewPage.vue";
 import SkillPage from "@/pages/SkillPage.vue";
 import SkillsPage from "@/pages/SkillsPage.vue";
 import SkillUploadPage from "@/pages/SkillUploadPage.vue";
+import TrackersPage from "@/pages/TrackersPage.vue";
 import { parseNotice } from "@/state/session";
 
 // A query value as text, or null.
@@ -75,6 +76,7 @@ export const router = createRouter({
         branch: textOf(route.query.ref),
       }),
     },
+    { path: "/trackers", name: "trackers", component: TrackersPage },
     {
       // Where /auth/callback sends a failed sign-in, and where signing out ends (App shows it bare).
       path: "/sign-in",

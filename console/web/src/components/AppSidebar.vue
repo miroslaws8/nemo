@@ -4,6 +4,7 @@ import {
   ListIcon,
   PlusIcon,
   ScrollTextIcon,
+  TicketIcon,
   WorkflowIcon,
 } from "@lucide/vue";
 import { onKeyStroke } from "@vueuse/core";
@@ -66,6 +67,14 @@ const navItems = computed<ISidebarNavItem[]>(() => {
       count: null,
       shown: true,
       matches: (path) => path.startsWith("/skills"),
+    },
+    {
+      label: "Trackers",
+      to: "/trackers",
+      icon: TicketIcon,
+      count: null,
+      shown: true,
+      matches: (path) => path.startsWith("/trackers"),
     },
   ];
   return items.filter((item) => item.shown);
