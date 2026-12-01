@@ -421,7 +421,8 @@ failed look of an agent check (or the check itself, when it failed without one) 
 **Issue in Jira** (with both trackers set up, **File an issue ▾**: **In Jira**, **In ClickUp**).
 It opens the draft: every field filled
 from the run and editable, a required one left empty marked (Create waits for it), and the
-failure's screenshot with a switch to leave it out. **Create** files it once, however often it is
+failure's screenshot with a switch to leave it out. A Jira summary goes on one line, cut to 255
+characters (Jira's limit) with "…": the draft shows it as it will be sent. **Create** files it once, however often it is
 pressed. The screenshot is the only file that ever goes with an issue: never a trace, a report or
 anything else of the run. If the tracker refuses the image, the issue is still filed and the
 draft says the screenshot was not attached. If **Create** fails, the draft asks the tracker again
@@ -435,8 +436,7 @@ it (Jira labels, ClickUp tags). Opening a draft asks the tracker for an open iss
 in the format's project; with one, the draft offers **Add a comment to EDU-7** (where it was seen again:
 the environment, the commit, the run's link; and the screenshot) and **Create a new one anyway** beside it. In Jira the
 **Labels** field must be on the issue type's create screen: the console always sets the label, and
-Jira refuses a field its screen does not show. A Jira summary goes on one line, cut to 255
-characters (Jira's limit) with "…"; the draft shows it as it will be sent. How the label is made
+Jira refuses a field its screen does not show. How the label is made
 never changes: the issues filed so far are found by it, and another way would orphan them.
 
 **ClickUp.** `QA_CONSOLE_CLICKUP_TOKEN` is a personal API token of a bot user (ClickUp → Settings →

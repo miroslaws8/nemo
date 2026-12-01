@@ -307,6 +307,15 @@ describe("issueProposals, fingerprints that repeat", () => {
 
   it("causes without an element that differ in numbers are one fingerprint", () => {
     const fingerprints = testFingerprints([
+      'Errors during the test: the page shows "not found" after 3 tries',
+      'Errors during the test: the page shows "not found" after 12 tries',
+    ]);
+    assert.ok(fingerprints[0]);
+    assert.equal(new Set(fingerprints).size, 1);
+  });
+
+  it("numbers inside the quoted text go too", () => {
+    const fingerprints = testFingerprints([
       'Errors during the test: the page shows "error 500" after 3 tries',
       'Errors during the test: the page shows "error 502" after 12 tries',
     ]);
