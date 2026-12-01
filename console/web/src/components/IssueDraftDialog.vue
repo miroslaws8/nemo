@@ -33,7 +33,8 @@ import { Switch } from "./ui/switch";
 // A failure of a run as an issue, for a person to check before it is filed: the tracker's format
 // filled from the run (POST …/draft reads the tracker, changes nothing), every field editable, the
 // screenshot with a switch to leave it out. Only Create (or Add a comment, when the tracker has an
-// open issue for this failure already) sends anything to the tracker, once per click.
+// open issue for this failure already) sends anything to the tracker, once per click; after a
+// failed one the draft is asked again before another click may send.
 
 const props = defineProps<{
   run: IRunRecord;
@@ -51,6 +52,10 @@ const attachScreenshot = ref(true);
 const sending = ref(false);
 const sendError = ref<string | null>(null);
 const answer = ref<IFileIssueAnswer | null>(null);
+// After a failed Create or comment the draft is asked again (refresh): nothing goes out meanwhile,
+// nor while that check itself failed.
+const refreshing = ref(false);
+const refreshError = ref<string | null>(null);
 
 const base = computed(
   () => `/api/trackers/${encodeURIComponent(props.tracker.kind)}`
@@ -59,6 +64,20 @@ const base = computed(
 // Each opening loads again: an answer to an older one is dropped.
 let loadTicket = 0;
 
+function fetchDraft(): Promise<IIssueDraft> {
+  return postJson(
+    `${base.value}/draft`,
+    { runId: props.run.id, fingerprint: props.proposal.fingerprint },
+    issueDraftSchema
+  );
+}
+
+function draftValues(loaded: IIssueDraft): Record<string, string> {
+  return Object.fromEntries(
+    loaded.fields.map((field) => [field.id, field.value])
+  );
+}
+
 async function load(): Promise<void> {
   loadTicket += 1;
   const ticket = loadTicket;
@@ -66,23 +85,48 @@ async function load(): Promise<void> {
   loadError.value = null;
   sendError.value = null;
   answer.value = null;
+  refreshing.value = false;
+  refreshError.value = null;
   try {
-    const loaded = await postJson(
-      `${base.value}/draft`,
-      { runId: props.run.id, fingerprint: props.proposal.fingerprint },
-      issueDraftSchema
-    );
+    const loaded = await fetchDraft();
     if (ticket !== loadTicket) {
       return;
     }
     draft.value = loaded;
-    values.value = Object.fromEntries(
-      loaded.fields.map((field) => [field.id, field.value])
-    );
+    values.value = draftValues(loaded);
     attachScreenshot.value = loaded.attachScreenshot;
   } catch (failure) {
     if (ticket === loadTicket) {
       loadError.value = messageOf(failure);
+    }
+  }
+}
+
+/**
+ * The draft asked again after a failed Create or comment: the tracker may have made the issue all
+ * the same (its answer timed out), and a blind second click would make another. The fresh draft
+ * brings the open issue (duplicate) and the run's record (filed); the person's values and the
+ * screenshot switch stay as they are.
+ */
+async function refresh(): Promise<void> {
+  loadTicket += 1;
+  const ticket = loadTicket;
+  refreshing.value = true;
+  refreshError.value = null;
+  try {
+    const loaded = await fetchDraft();
+    if (ticket !== loadTicket) {
+      return;
+    }
+    draft.value = loaded;
+    values.value = { ...draftValues(loaded), ...values.value };
+  } catch (failure) {
+    if (ticket === loadTicket) {
+      refreshError.value = messageOf(failure);
+    }
+  } finally {
+    if (ticket === loadTicket) {
+      refreshing.value = false;
     }
   }
 }
@@ -141,12 +185,17 @@ const screenshotUrl = computed(() => {
 const duplicate = computed(() => draft.value?.duplicate ?? null);
 const filedAlready = computed(() => draft.value?.filed ?? null);
 const done = computed(() => answer.value !== null);
+// Busy: a click is on its way, or the draft is being checked again after a failed one (or that
+// check failed: what the tracker holds is not known).
+const busy = computed(
+  () => sending.value || refreshing.value || refreshError.value !== null
+);
 const mayCreate = computed(
   () =>
     draft.value !== null &&
     filedAlready.value === null &&
     !done.value &&
-    !sending.value &&
+    !busy.value &&
     missing.value.length === 0
 );
 const mayComment = computed(
@@ -154,7 +203,7 @@ const mayComment = computed(
     duplicate.value !== null &&
     filedAlready.value === null &&
     !done.value &&
-    !sending.value
+    !busy.value
 );
 
 async function send(commentOn: string | null): Promise<void> {
@@ -188,6 +237,8 @@ async function send(commentOn: string | null): Promise<void> {
     sendError.value = messageOf(failure);
     // Someone else may have filed it meanwhile ("Already filed as …"): the run's list says so.
     void refreshIssues(props.run.id);
+    // The tracker may have made it all the same: asked again before another click may send.
+    void refresh();
   } finally {
     sending.value = false;
   }
@@ -290,7 +341,7 @@ const ATTACHMENT_FAILED: Record<IFileIssueAnswer["issue"]["action"], string> = {
               :key="field.id"
               :field="field"
               :model-value="valueOf(field.id)"
-              :disabled="sending"
+              :disabled="sending || refreshing"
               :problems="problemsOf(field)"
               @update:model-value="(text) => setValue(field.id, text)"
             />
@@ -305,7 +356,7 @@ const ATTACHMENT_FAILED: Record<IFileIssueAnswer["issue"]["action"], string> = {
                 <Switch
                   :id="`${uid}-screenshot`"
                   :model-value="attachScreenshot"
-                  :disabled="sending"
+                  :disabled="sending || refreshing"
                   class="mt-0.5"
                   @update:model-value="(on) => (attachScreenshot = on)"
                 />
@@ -359,6 +410,27 @@ const ATTACHMENT_FAILED: Record<IFileIssueAnswer["issue"]["action"], string> = {
           <NoteBanner v-if="sendError !== null" tone="fail" alert>{{
             sendError
           }}</NoteBanner>
+          <p
+            v-if="refreshing"
+            class="text-xs text-muted-foreground"
+            aria-live="polite"
+          >
+            Asking {{ tracker.label }} whether the issue was made all the same…
+          </p>
+          <div
+            v-else-if="refreshError !== null"
+            class="flex flex-wrap items-start gap-x-3 gap-y-2"
+          >
+            <NoteBanner tone="flaky" alert class="min-w-0 flex-1">
+              {{ tracker.label }} could not say whether the issue was made ({{
+                refreshError
+              }}). Check again before sending: another click could make a second
+              one.
+            </NoteBanner>
+            <Button size="sm" variant="outline" @click="refresh()"
+              >Check again</Button
+            >
+          </div>
         </template>
       </div>
 

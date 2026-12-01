@@ -418,13 +418,16 @@ team's console and a Mac do not share them.
 
 **Filing from a run.** Once a run is over, each cause in **What failed** (Summary tab) and each
 failed look of an agent check (or the check itself, when it failed without one) has
-**Issue in Jira** (a menu when both trackers are set up). It opens the draft: every field filled
+**Issue in Jira** (with both trackers set up, **File an issue ▾**: **In Jira**, **In ClickUp**).
+It opens the draft: every field filled
 from the run and editable, a required one left empty marked (Create waits for it), and the
 failure's screenshot with a switch to leave it out. **Create** files it once, however often it is
 pressed. The screenshot is the only file that ever goes with an issue: never a trace, a report or
 anything else of the run. If the tracker refuses the image, the issue is still filed and the
-draft says the screenshot was not attached. Once filed, the button gives way to the issue's key
-(`EDU-1423 ↗`), for everyone and after a reload.
+draft says the screenshot was not attached. If **Create** fails, the draft asks the tracker again
+before it may be pressed once more: the tracker may have made the issue all the same. Once filed,
+the button gives way to the issue's key (`EDU-1423 ↗`), after a reload too, for everyone who may
+read the run's files (see Roles).
 
 **Duplicates.** Each failure has a label, `qa-` and 12 hex characters, made from what failed (not
 from the run or the environment): the same bug on staging and prod is one issue. The issue carries
@@ -432,7 +435,9 @@ it (Jira labels, ClickUp tags). Opening a draft asks the tracker for an open iss
 in the format's project; with one, the draft offers **Add a comment to EDU-7** (where it was seen again:
 the environment, the commit, the run's link; and the screenshot) and **Create a new one anyway** beside it. In Jira the
 **Labels** field must be on the issue type's create screen: the console always sets the label, and
-Jira refuses a field its screen does not show.
+Jira refuses a field its screen does not show. A Jira summary goes on one line, cut to 255
+characters (Jira's limit) with "…"; the draft shows it as it will be sent. How the label is made
+never changes: the issues filed so far are found by it, and another way would orphan them.
 
 **ClickUp.** `QA_CONSOLE_CLICKUP_TOKEN` is a personal API token of a bot user (ClickUp → Settings →
 Apps). A list is the "project": the Trackers page offers every list that user reaches, as
@@ -443,7 +448,8 @@ are offered. The task's own id is the key a comment and the screenshot go to.
 
 **Roles.** Drafting and filing take the role that acting on the run's environment takes: a
 runner on staging, an operator on prod. Where yours is not enough, the button is greyed out and
-says why.
+says why. What was filed for a run shows to those who may read the run's files, so on prod only
+an operator sees the issue's key; anyone else sees the greyed button with its reason.
 
 ### Console settings
 
