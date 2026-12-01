@@ -67,6 +67,8 @@ e2e.config.yaml ──────┘
 
 ## Quick start
 
+New here? Follow [Getting started](docs/getting-started.md) step by step.
+
 Requirements: Node.js 24 and pnpm 10 (`npm install -g pnpm@latest-10`).
 
 ```bash
@@ -142,6 +144,8 @@ Steps, setups and cleanup gateways are registries: a new one is a file plus one 
 
 ## Documentation
 
+- [Getting started](docs/getting-started.md) — from an empty machine to tests running and the
+  console open, step by step, with what to do when something goes wrong
 - [Guide](docs/guide.md) — the full reference:
   [CI](docs/guide.md#ci-github-actions) ·
   [Run](docs/guide.md#run) ·
