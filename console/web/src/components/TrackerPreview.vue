@@ -62,7 +62,7 @@ const reason = computed<string | null>(() => {
     }
   }
   return props.failure === null
-    ? "Pick a run and one of its failures under Preview on."
+    ? "Pick a run and one of its failures first."
     : null;
 });
 
@@ -118,10 +118,12 @@ function shownValue(field: IIssueDraft["fields"][number]): string {
     <div class="grid gap-1">
       <h3 :id="headingId" class="text-sm font-semibold">Preview</h3>
       <p class="text-xs text-muted-foreground">
-        This format on the failure picked under Preview on. Nothing is sent to
-        the tracker.
+        This format on a failure of a recent run, as the issue would be drafted.
+        Nothing is sent to the tracker.
       </p>
     </div>
+
+    <slot />
 
     <div class="flex flex-wrap items-center gap-3">
       <DisabledReason v-slot="{ describedBy }" :reason="reason">

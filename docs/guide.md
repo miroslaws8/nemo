@@ -405,7 +405,9 @@ files anything.
 settings are there; some but not all stop the console at start with what is missing. The tokens
 stay on the console: never in the web app, a run, a log line or the audit log.
 
-**The Trackers page** (the sidebar) holds each tracker's format: the project (ClickUp: the list),
+**The Trackers page** (the sidebar) shows a card per tracker with how far it is set up (not set
+up, connected without a format, ready); a card opens the tracker's own page with its format: the
+project (ClickUp: the list),
 the issue type, and what each of that type's fields holds, read from the tracker (required fields
 first). A text field takes `${…}` placeholders — the run (`${env}`, `${branch}`, `${run.url}`…),
 the failure (`${test.title}`, `${failure.message}`…), an agent check (`${agent.verdict}`…) and

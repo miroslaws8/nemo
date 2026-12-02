@@ -118,13 +118,7 @@ const failurePlaceholder = computed(() => {
 
 <template>
   <section :aria-labelledby="ids.heading" class="grid gap-4">
-    <div class="grid gap-1">
-      <h2 :id="ids.heading" class="text-sm font-semibold">Preview on</h2>
-      <p class="text-xs text-muted-foreground">
-        A failure of a recent run: each tracker's Preview renders its format on
-        it, as the issue would be drafted. Nothing is sent to a tracker.
-      </p>
-    </div>
+    <h4 :id="ids.heading" class="sr-only">The failure to preview on</h4>
 
     <p v-if="candidates.length === 0" class="text-sm text-muted-foreground">
       {{ noneAllowed ?? "No recent failed run to preview on." }}

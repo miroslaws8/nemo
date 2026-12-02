@@ -540,6 +540,8 @@ async function save(): Promise<void> {
       :blocking="blocking"
       :failure="previewFailure"
       class="border-t pt-6"
-    />
+    >
+      <slot />
+    </TrackerPreview>
   </div>
 </template>
