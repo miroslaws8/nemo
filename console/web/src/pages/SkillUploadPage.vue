@@ -38,8 +38,8 @@ const sourceView = ref<InstanceType<typeof CodeView> | null>(null);
 useTitle(
   computed(() =>
     props.name !== null
-      ? `New version of ${props.name} · Skills · QA Console`
-      : "Add a skill · Skills · QA Console"
+      ? `New version of ${props.name} · Skills · Nemo`
+      : "Add a skill · Skills · Nemo"
   )
 );
 

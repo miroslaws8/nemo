@@ -42,7 +42,7 @@ import { consoleConfig, storeWords } from "@/state/config";
 // (hermes/skill-templates), a copy of a skill, or a skill.yaml brought in. All but the last open
 // the skill's form.
 
-useTitle("Add a skill · Skills · QA Console");
+useTitle("Add a skill · Skills · Nemo");
 const router = useRouter();
 const copyId = useId();
 const describeId = useId();

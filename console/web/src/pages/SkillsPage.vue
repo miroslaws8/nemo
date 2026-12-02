@@ -33,7 +33,7 @@ import { consoleConfig, environmentNamed } from "@/state/config";
 
 const props = defineProps<{ branch: string | null }>();
 
-useTitle("Skills · QA Console");
+useTitle("Skills · Nemo");
 const router = useRouter();
 const now = useClock();
 

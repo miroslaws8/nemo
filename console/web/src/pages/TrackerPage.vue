@@ -24,7 +24,7 @@ import type { IPreviewFailure } from "@/types";
 const props = defineProps<{ kind: ITrackerKind }>();
 
 const label = computed(() => TRACKER_LABELS[props.kind]);
-useTitle(computed(() => `${label.value} · Trackers · QA Console`));
+useTitle(computed(() => `${label.value} · Trackers · Nemo`));
 
 const tracker = ref<ITrackerInfo | null>(null);
 // The failure the Preview renders on: the page follows one run at a time.

@@ -90,7 +90,7 @@ const { detail, error, reload } = useSkillDetail(
 );
 const skill = computed(() => detail.value?.skill ?? null);
 const title = computed(() => detail.value?.fields?.title ?? props.name);
-useTitle(computed(() => `${title.value} · Skills · QA Console`));
+useTitle(computed(() => `${title.value} · Skills · Nemo`));
 watch(
   () => [props.name, props.origin],
   () => {

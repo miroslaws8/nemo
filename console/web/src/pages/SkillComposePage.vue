@@ -142,8 +142,8 @@ const pageTitle = computed(() =>
 useTitle(
   computed(() =>
     props.from !== null
-      ? `A copy of ${props.from} · Skills · QA Console`
-      : "A new skill · Skills · QA Console"
+      ? `A copy of ${props.from} · Skills · Nemo`
+      : "A new skill · Skills · Nemo"
   )
 );
 

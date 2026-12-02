@@ -142,12 +142,14 @@ onKeyStroke("?", (event) => {
         class="mb-1.5 flex items-center gap-2 rounded-md px-2 py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         @click="navOpen = false"
       >
-        <span
-          class="grid size-5 shrink-0 place-items-center rounded-[5px] bg-foreground text-[11px] font-semibold text-paper"
-          aria-hidden="true"
-          >Q</span
-        >
-        <span class="flex-1 truncate text-sm font-semibold">QA Console</span>
+        <img
+          src="/nemo-logo.png"
+          alt=""
+          class="size-5 shrink-0 rounded-[5px]"
+          width="20"
+          height="20"
+        />
+        <span class="flex-1 truncate text-sm font-semibold">Nemo</span>
         <span class="shrink-0 text-xs text-faint">{{ modeWords.runsTab }}</span>
       </RouterLink>
 

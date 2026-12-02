@@ -1,3 +1,5 @@
+<img src="docs/assets/nemo-logo.png" alt="nemo: a pixel-art clownfish" width="96" height="96" />
+
 # nemo
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)

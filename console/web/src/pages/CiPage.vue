@@ -139,10 +139,10 @@ const cleanable = computed(
 useTitle(
   computed(() =>
     pipeline.value === undefined
-      ? "QA Console"
+      ? "Nemo"
       : `${CI_STATUS_LOOKS[pipeline.value.status].label} · ${ciTitle(
           pipeline.value
-        )} — QA Console`
+        )} — Nemo`
   )
 );
 

@@ -86,7 +86,7 @@ watch(
           :show-close-button="false"
           class="w-58 gap-0 border-r bg-paper p-2 md:hidden"
         >
-          <SheetTitle class="sr-only">QA Console</SheetTitle>
+          <SheetTitle class="sr-only">Nemo</SheetTitle>
           <SheetDescription class="sr-only"
             >Where to go, and each environment's state.</SheetDescription
           >

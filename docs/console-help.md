@@ -15,8 +15,8 @@ it test by test and step by step; see what failed and why; stop it, run it again
 the test data it left behind.
 
 There are two kinds of console. One runs on a developer's own computer: nobody signs in, and the
-top of the sidebar shows **QA Console** and under it **This Mac**. The other is the team console
-on a server: you sign in with your app account, the sidebar shows **QA Console** and under it
+top of the sidebar shows the clownfish logo, **Nemo** and **This Mac**. The other is the team
+console on a server: you sign in with your app account, the sidebar shows the logo, **Nemo** and
 **Console**, and your role decides what you may do (see
 [Environments and safety](#environments-and-safety)).
 

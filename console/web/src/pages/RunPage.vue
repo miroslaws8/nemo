@@ -232,10 +232,10 @@ function openTest(testId: string): void {
 useTitle(
   computed(() =>
     run.value === undefined
-      ? "QA Console"
+      ? "Nemo"
       : `${RUN_STATUS_LOOKS[run.value.status].label} · ${formatLabel(
           run.value.selection.label
-        )} — QA Console`
+        )} — Nemo`
   )
 );
 

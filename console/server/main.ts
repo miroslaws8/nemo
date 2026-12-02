@@ -48,7 +48,7 @@ async function explainListenError(
     return 1;
   }
   if (await isConsoleAt(port)) {
-    console.log(`QA Console already runs at http://127.0.0.1:${port}`);
+    console.log(`Nemo already runs at http://127.0.0.1:${port}`);
     return 0;
   }
   console.error(
@@ -138,7 +138,7 @@ async function main(): Promise<void> {
   manager.restore();
   ci.start();
   ingest.start();
-  console.log(`QA Console (${settings.mode}): ${settings.publicUrl}`);
+  console.log(`Nemo (${settings.mode}): ${settings.publicUrl}`);
 
   let stopping = false;
   const shutDown = (): void => {

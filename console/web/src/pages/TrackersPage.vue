@@ -15,7 +15,7 @@ import { TRACKER_ABOUT, trackerPath, trackerState } from "@/lib/trackers";
 // The issue trackers a run's failures can be filed in: one card each, saying how far it is set up
 // on this console. A card opens the tracker's own page (TrackerPage), where its format is.
 
-useTitle("Trackers · QA Console");
+useTitle("Trackers · Nemo");
 
 const trackers = ref<ITrackerInfo[] | null>(null);
 const error = ref<string | null>(null);

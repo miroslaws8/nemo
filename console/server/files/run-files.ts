@@ -194,7 +194,7 @@ class OwnOriginFiles implements IRunFiles {
       response.end(
         `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Run ${escapeHtml(
           file.id
-        )} — QA Console</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:4rem auto;max-width:34rem;padding:0 1rem}</style><p>The files of run ${escapeHtml(
+        )} — Nemo</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:4rem auto;max-width:34rem;padding:0 1rem}</style><p>The files of run ${escapeHtml(
           file.id
         )} open on the console's file address.</p><p><a href="${escapeHtml(
           here

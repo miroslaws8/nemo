@@ -92,7 +92,7 @@ pnpm console:setup     # once, and again after every git pull that changes the c
 pnpm console
 ```
 
-**You should see:** `QA Console (local): http://127.0.0.1:7357`. Open that address in your
+**You should see:** `Nemo (local): http://127.0.0.1:7357`. Open that address in your
 browser.
 
 In the console:
@@ -182,7 +182,7 @@ needs a bit of code first: see [the README → Adapting it to your app](../READM
 | `Executable doesn't exist at …chromium…` | `pnpm exec playwright install chromium` |
 | `pnpm validate` lists problems | Read the first one: it names the file and line. Usually a typo in a YAML file you changed. |
 | A test fails | `pnpm report`, open the failed test: its error, the step it failed on and the screenshot. |
-| `QA Console already runs at http://127.0.0.1:7357` | It is already running: just open that address. |
+| `Nemo already runs at http://127.0.0.1:7357` | It is already running: just open that address. |
 | `Port 7357 is taken by another program` | Start it on another port: `pnpm console --port 7400`. |
 | The console does not start and names a setting | A `QA_CONSOLE_…` value in `.env` is wrong: fix the one it names. |
 | The console page is blank or old after `git pull` | `pnpm console:setup`, then `pnpm console` again. |

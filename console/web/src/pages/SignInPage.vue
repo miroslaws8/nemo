@@ -67,7 +67,7 @@ const message = computed(() =>
   props.notice === null ? null : NOTICES[props.notice](props.email)
 );
 
-useTitle("Sign in — QA Console");
+useTitle("Sign in — Nemo");
 
 function start(): void {
   signIn(`${window.location.origin}/`);
@@ -78,12 +78,14 @@ function start(): void {
   <main class="grid min-h-dvh place-items-center bg-paper px-4 py-10">
     <div class="w-full max-w-80 space-y-6">
       <div class="grid justify-items-center gap-3 text-center">
-        <span
-          class="grid size-8 place-items-center rounded-md bg-foreground text-base font-semibold text-paper"
-          aria-hidden="true"
-          >Q</span
-        >
-        <h1 class="text-base font-semibold">Sign in to QA Console</h1>
+        <img
+          src="/nemo-logo.png"
+          alt=""
+          class="size-12 rounded-lg"
+          width="48"
+          height="48"
+        />
+        <h1 class="text-base font-semibold">Sign in to Nemo</h1>
         <p v-if="message === null" class="text-sm text-muted-foreground">
           Use your account of the app the console tests.
         </p>
