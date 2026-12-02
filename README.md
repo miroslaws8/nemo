@@ -104,7 +104,7 @@ An environment can run as a device (`device: Pixel 7`) and without an account;
 ### 🖥️ A console for the team
 
 Start runs, watch each step live with its screenshot, stop, retry the failed tests, clean up,
-follow CI runs. Locally with no sign-in, or on a server with OAuth sign-in, roles (viewer,
+follow CI runs, file a failure in [Jira or ClickUp](docs/trackers.md) in two clicks. Locally with no sign-in, or on a server with OAuth sign-in, roles (viewer,
 runner, operator), guarded environments and an audit log.
 
 </td>
@@ -259,6 +259,7 @@ Steps, setups and cleanup gateways are registries: a new one is a file plus one 
 | 🚀 [Getting started](docs/getting-started.md) | From an empty machine to tests running and the console open, step by step, with what to do when something goes wrong |
 | 🧭 [Console help](docs/console-help.md) | The console in plain words, for the QA people who use it in the browser (also inside the console, at `/help`) |
 | 📖 [Guide](docs/guide.md) | The full reference: [CI](docs/guide.md#ci-github-actions) · [Run](docs/guide.md#run) · [Console](docs/guide.md#qa-console) · [Agent checks](docs/guide.md#agent-checks) · [Configuration](docs/guide.md#configuration--e2econfigyaml) · [A test file](docs/guide.md#a-test-file) · [Steps](docs/guide.md#steps) · [Setups](docs/guide.md#setups) · [Test data and cleanup](docs/guide.md#test-data-and-cleanup) · [Templates](docs/guide.md#templates--reusable-blocks-of-steps) · [Hermes agent skills](docs/guide.md#hermes-agent-skills) |
+| 🎫 [Jira and ClickUp](docs/trackers.md) | Filing a run's failures as Jira issues or ClickUp tasks: the bot account, its token, the format, duplicates |
 | ☸️ [Deploying on Kubernetes](console/deploy/README.md) | The console as the team's server |
 | 🤝 [CLAUDE.md](CLAUDE.md) | Conventions for AI coding agents working in this repository, and a good summary of the architecture for people too |
 

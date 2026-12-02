@@ -26,6 +26,8 @@ console on a server: you sign in with your app account, the sidebar shows the lo
 - **Runs** is the home page: every run, the newest on top.
 - **CI** lists the pipelines that test each deploy (only when the console is connected to them).
 - **Skills** lists what agent checks can do.
+- **Trackers** shows whether Jira and ClickUp are connected (see
+  [File an issue in Jira or ClickUp](#file-an-issue-in-jira-or-clickup)).
 - **Environments**: one line per website. The dot shows how its current or last run is going, a
   lock means guarded, and **running** means a run is going there now. Click one to see only its
   runs.
@@ -144,6 +146,31 @@ Click a test to open it. You see:
 
 **Log** is everything the run printed: look here when a run crashed or shows no tests. **Open
 report** (top right) opens the full test report in a new tab. A force-stopped run has none.
+
+## File an issue in Jira or ClickUp
+
+When the console is connected to Jira or ClickUp, a failure can become an issue in two clicks.
+The console writes the draft; you read it and press **Create**. Nothing is sent before that.
+
+1. Open a finished run. In **What failed** (the Summary tab), each cause has **Issue in Jira** or
+   **Issue in ClickUp**. With both trackers connected, the button is **File an issue ▾**: pick
+   **In Jira** or **In ClickUp**. In an agent check, the button sits beside each failed look.
+2. The draft opens, already filled: the title, the error, the failed step, the environment, the
+   commit and a link back to the run. Change anything you like. A required field that is empty
+   is marked, and **Create** waits for it.
+3. **Attach the screenshot** sends the failure's screenshot with the issue. Switch it off to leave
+   it out. Nothing else of the run is ever sent.
+4. Press **Create**. The button turns into the issue's key, for example **EDU-1423 ↗**: click it to
+   open the issue. Everyone who opens the run sees it there.
+
+**Already filed?** If the tracker has an open issue for the same failure (from this run, another
+run or another environment), the draft says so and offers **Add a comment to EDU-7**. The comment
+says where the bug was seen again. **Create a new one anyway** files a separate issue.
+
+**No button?** Nobody has connected a tracker to this console, or its format is not set yet: the
+**Trackers** page in the sidebar shows which. Setting it up is for whoever runs the console. On a
+team console, filing takes the same role as starting a run on that environment: a runner on
+staging, an operator on prod.
 
 ## AI answers on steps
 

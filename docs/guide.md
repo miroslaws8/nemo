@@ -397,6 +397,9 @@ A failure of a run can become an issue in Jira or ClickUp. The console drafts it
 a person reads the draft and files it. Nothing reaches a tracker without that click, and CI never
 files anything.
 
+Setting it up step by step (the bot account, its permissions and token, the format, an example
+description) is [Jira and ClickUp](trackers.md); this section is the reference.
+
 **Setup.** One bot account files every issue (the `${created_by}` placeholder writes who pressed
 **Create** into it). Jira takes three settings: `QA_CONSOLE_JIRA_URL` (the site, e.g.
 `https://your-site.atlassian.net`), `QA_CONSOLE_JIRA_EMAIL` (the bot account's email) and
