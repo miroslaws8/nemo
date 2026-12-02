@@ -67,14 +67,19 @@ e2e.config.yaml ──────┘
 
 ## Quick start
 
-New here? Run `pnpm onboard` after `pnpm install`: it asks a few questions and sets everything up.
-Or follow [Getting started](docs/getting-started.md) step by step.
-
 Requirements: Node.js 24 and pnpm 10 (`npm install -g pnpm@latest-10`).
 
 ```bash
 git clone https://github.com/miroslaws8/nemo.git && cd nemo
 pnpm install
+pnpm onboard                        # the setup wizard: asks a few questions and sets everything up
+```
+
+`pnpm onboard` installs Chromium, creates your `.env` (and asks for the AI keys), adds your
+app's environments (`pnpm onboard env` adds one later), checks the setup and offers to run the
+demo. The same by hand, or step by step in [Getting started](docs/getting-started.md):
+
+```bash
 pnpm exec playwright install chromium
 pnpm validate                       # offline: config, tests, templates, schemas, skills
 pnpm demo                           # the demo: edplay.ai's landing on a phone, no .env needed
