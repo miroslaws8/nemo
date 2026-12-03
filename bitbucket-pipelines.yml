@@ -31,6 +31,13 @@ definitions:
           - pnpm-lock.yaml
           - console/server/pnpm-lock.yaml
       path: $BITBUCKET_CLONE_DIR/.pnpm-store
+    # Hermes Agent at the Dockerfile's pinned commit (ci/install-hermes.sh), installed only by a
+    # run whose tests use `agent` steps; the cache is empty for the others.
+    hermes:
+      key:
+        files:
+          - Dockerfile
+      path: ~/.cache/nemo-hermes
 
   steps:
     - step: &validate
@@ -51,6 +58,7 @@ definitions:
         concurrency-group: e2e-staging
         caches:
           - pnpm
+          - hermes
         script:
           - *pnpm
           - export E2E_ENV=staging E2E_PROFILE="${E2E_PROFILE:-post-deploy}"

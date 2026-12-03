@@ -13,18 +13,30 @@ if [ "$outcome" = "superseded" ]; then
   exit 0
 fi
 
-# The server QA console follows the run live when the repository has QA_CONSOLE_INGEST_URL and
-# QA_CONSOLE_INGEST_TOKEN (ci/ingest.mts; it never fails the run), and the run first waits while
-# a run of the console's own uses its environment. Without them nothing changes.
+# The tests written in the console's store (docs/guide.md → Test store), pinned to this CI run, when
+# the repository has QA_CONSOLE_INGEST_URL and QA_CONSOLE_INGEST_TOKEN. A console that does not
+# answer leaves only a warning: the repository's tests run all the same.
+console=1
 if [ -z "${QA_CONSOLE_INGEST_URL:-}" ] || [ -z "${QA_CONSOLE_INGEST_TOKEN:-}" ]; then
-  exec pnpm exec playwright test
+  console=0
+else
+  node ci/ingest.mts stored-tests || true
+  if [ -f reports/stored-tests/stored-tests.json ]; then
+    export E2E_STORED_TESTS=reports/stored-tests
+  fi
 fi
 
-# The tests written in the console's store (docs/guide.md → Test store), pinned to this CI run. A
-# console that does not answer leaves only a warning: the repository's tests run all the same.
-node ci/ingest.mts stored-tests || true
-if [ -f reports/stored-tests/stored-tests.json ]; then
-  export E2E_STORED_TESTS=reports/stored-tests
+# Hermes (docs/guide.md → Agent steps) only for a run whose selected tests use `agent`: the
+# pinned commit, cached between runs. A run without agent steps pays nothing.
+if pnpm --silent exec tsx ci/uses-agent.ts; then
+  # shellcheck source=ci/install-hermes.sh
+  source ci/install-hermes.sh
+fi
+
+# The server QA console follows the run live (ci/ingest.mts; it never fails the run), and the run
+# first waits while a run of the console's own uses its environment. Without it nothing changes.
+if [ "$console" = 0 ]; then
+  exec pnpm exec playwright test
 fi
 
 export E2E_LIVE=1

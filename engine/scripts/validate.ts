@@ -21,6 +21,7 @@ const IMAGE_FILES = ["bitbucket-pipelines.yml", "Dockerfile"];
 const WORKFLOWS_DIR = path.join(".github", "workflows");
 const PLAYWRIGHT_IMAGE_PATTERN =
   /mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)/g;
+const HERMES_COMMIT_PATTERN = /^ARG HERMES_COMMIT=[0-9a-f]{40}$/m;
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
 const packageSchema = z.object({
@@ -173,6 +174,16 @@ function findPlaywrightVersionProblems(): string[] {
     );
 }
 
+// CI installs Hermes from the commit the Dockerfile pins (ci/install-hermes.sh reads the line).
+function findHermesCommitProblems(): string[] {
+  const dockerfile = fs.readFileSync(path.join(E2E_ROOT, "Dockerfile"), "utf8");
+  return HERMES_COMMIT_PATTERN.test(dockerfile)
+    ? []
+    : [
+        "Dockerfile: no `ARG HERMES_COMMIT=<40 hex characters>` line (ci/install-hermes.sh installs Hermes from it)",
+      ];
+}
+
 // Each check reports on its own, so one broken file does not hide the other problems.
 function runCheck(check: () => string[]): string[] {
   try {
@@ -195,7 +206,8 @@ function main(): void {
     ...runCheck(findStaleSkills),
     ...runCheck(findBrokenSkillTemplates),
     ...runCheck(findBrokenMarkHelper),
-    ...runCheck(findPlaywrightVersionProblems)
+    ...runCheck(findPlaywrightVersionProblems),
+    ...runCheck(findHermesCommitProblems)
   );
 
   if (problems.length > 0) {

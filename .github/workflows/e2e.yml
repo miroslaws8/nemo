@@ -83,6 +83,13 @@ jobs:
           # e2e.config.yaml).
           ref: ${{ inputs.ref || (inputs.environment == 'staging' && 'develop' || 'main') }}
       - uses: ./.github/actions/setup-pnpm
+      # Hermes Agent at the Dockerfile's pinned commit (ci/install-hermes.sh), installed only when
+      # the run's tests use `agent` steps; otherwise the cache stays empty.
+      - name: Cache Hermes
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/nemo-hermes
+          key: hermes-${{ runner.os }}-${{ hashFiles('Dockerfile') }}
       - name: Tests
         id: tests
         # With these two secrets, the run takes the QA console's stored tests too (pinned to this run).
