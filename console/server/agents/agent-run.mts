@@ -32,6 +32,7 @@ import {
 } from "../../../engine/hermes/stream.mts";
 import type {
   IChatResult,
+  IHermesChat,
   IStepAi,
   IStepContext,
   ITokens,
@@ -208,6 +209,8 @@ class AgentCheck {
   private stepCount = 0;
   private shotCount = 0;
   private stopReason: "interrupted" | "timedout" | null = null;
+  // The running `hermes chat` (null before it starts).
+  private hermesChat: IHermesChat | null = null;
   // The model key and the password, blanked out of anything Hermes prints.
   private readonly secrets: string[] = [];
   private readonly keyFile: string;
@@ -229,7 +232,11 @@ class AgentCheck {
     });
   }
 
-  /** Stop (the console's Stop, or past the budget): Hermes's gateway ends the chat. */
+  /**
+   * Stop (the console's Stop, or past the budget): Hermes's gateway ends the chat. A Stop also
+   * hands Hermes the SIGINT (its chat runs in a process group of its own, out of the console's
+   * reach), so it ends the chat with its result.
+   */
   stop(reason: "interrupted" | "timedout"): void {
     if (this.stopReason !== null) {
       return;
@@ -240,6 +247,9 @@ class AgentCheck {
         ? "\n■ Stopped: stopping Hermes"
         : `\n■ Over the run budget (${this.config.runBudgetSeconds} s): stopping Hermes`
     );
+    if (reason === "interrupted") {
+      this.hermesChat?.interrupt();
+    }
     this.stopGateway();
   }
 
@@ -578,7 +588,9 @@ class AgentCheck {
       },
       reader
     );
+    this.hermesChat = chat;
     const result = await chat.done;
+    this.hermesChat = null;
     // Steps Hermes never answered (stopped in the middle).
     for (const callId of reader.unanswered()) {
       const open = this.openSteps.get(callId);

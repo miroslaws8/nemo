@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -66,7 +66,14 @@ interface ICheckRun {
   events: Record<string, unknown>[];
 }
 
-function runCheck(scenario: IFakeHermesScenario): ICheckRun {
+interface IPreparedCheck {
+  dir: string;
+  fakeDir: string;
+  config: IAgentRunConfig;
+  configFile: string;
+}
+
+function prepareCheck(scenario: IFakeHermesScenario): IPreparedCheck {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-run-"));
   const fakeDir = path.join(dir, "fake");
   const hermesSource = path.join(dir, "hermes");
@@ -104,34 +111,85 @@ function runCheck(scenario: IFakeHermesScenario): ICheckRun {
   fs.mkdirSync(config.runDir, { recursive: true });
   const configFile = path.join(config.runDir, "agent.json");
   fs.writeFileSync(configFile, JSON.stringify(config));
-  const result = spawnSync(process.execPath, [AGENT_RUN, configFile], {
-    cwd: ROOT,
-    env: {
-      PATH: process.env.PATH ?? "",
-      // Where Playwright's Chromium is (the CI image keeps it there).
-      ...(process.env.PLAYWRIGHT_BROWSERS_PATH === undefined
-        ? {}
-        : { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH }),
-      [KEY_VARIABLE]: MODEL_KEY,
-    },
-    encoding: "utf8",
-    timeout: 60_000,
-  });
+  return { dir, fakeDir, config, configFile };
+}
+
+// What the console hands an agent check: no more than its runner's environment and the key.
+function checkEnvironment(): NodeJS.ProcessEnv {
+  return {
+    PATH: process.env.PATH ?? "",
+    // Where Playwright's Chromium is (the CI image keeps it there).
+    ...(process.env.PLAYWRIGHT_BROWSERS_PATH === undefined
+      ? {}
+      : { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH }),
+    [KEY_VARIABLE]: MODEL_KEY,
+  };
+}
+
+function readEvents(config: IAgentRunConfig): Record<string, unknown>[] {
   const eventsFile = path.join(config.runDir, "events.ndjson");
-  const events = fs.existsSync(eventsFile)
+  return fs.existsSync(eventsFile)
     ? fs
         .readFileSync(eventsFile, "utf8")
         .split("\n")
         .filter((line) => line !== "")
         .map((line): Record<string, unknown> => JSON.parse(line))
     : [];
+}
+
+function runCheck(scenario: IFakeHermesScenario): ICheckRun {
+  const prepared = prepareCheck(scenario);
+  const result = spawnSync(process.execPath, [AGENT_RUN, prepared.configFile], {
+    cwd: ROOT,
+    env: checkEnvironment(),
+    encoding: "utf8",
+    timeout: 60_000,
+  });
   return {
-    dir,
-    fakeDir,
-    config,
+    ...prepared,
     status: result.status,
     output: `${result.stdout}\n${result.stderr}`,
-    events,
+    events: readEvents(prepared.config),
+  };
+}
+
+// The console's Stop: SIGINT to agent-run once Hermes is in the middle of a tool call.
+async function stoppedCheck(scenario: IFakeHermesScenario): Promise<ICheckRun> {
+  const prepared = prepareCheck(scenario);
+  const child = spawn(process.execPath, [AGENT_RUN, prepared.configFile], {
+    cwd: ROOT,
+    env: checkEnvironment(),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout.on("data", (chunk: Buffer) => {
+    output += chunk.toString("utf8");
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    output += chunk.toString("utf8");
+  });
+  const exited = new Promise<number | null>((resolve) => {
+    child.on("close", (code) => resolve(code));
+  });
+  const deadline = Date.now() + 30_000;
+  while (
+    !readEvents(prepared.config).some(
+      (event) => event.type === "step.begin" && event.kind === "other"
+    )
+  ) {
+    assert.ok(Date.now() < deadline, `the chat never started: ${output}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  child.kill("SIGINT");
+  // Without Hermes getting the SIGINT, its chat would hang past this.
+  const timeout = setTimeout(() => child.kill("SIGKILL"), 30_000);
+  const status = await exited;
+  clearTimeout(timeout);
+  return {
+    ...prepared,
+    status,
+    output,
+    events: readEvents(prepared.config),
   };
 }
 
@@ -265,6 +323,57 @@ describe("agent-run", () => {
       );
       assert.ok(
         calls.some((call) => call.argv.join(" ") === "gateway stop --yes")
+      );
+    } finally {
+      fs.rmSync(run.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a Stop reaches Hermes: the check ends interrupted, with its result, and the key file goes", async () => {
+    const run = await stoppedCheck({
+      lines: [
+        { type: "system", subtype: "init", model: "fake-model" },
+        {
+          type: "tool_use",
+          tool_call_id: "call-1",
+          name: "terminal",
+          input: { command: "sleep 600" },
+        },
+      ],
+      hangMs: 120_000,
+      onInterrupt: [
+        {
+          type: "result",
+          session_id: "session-1",
+          exit_code: 130,
+          text: "Interrupted.",
+          tokens: { input: 100, output: 20, cache_read: 0, cache_write: 0 },
+        },
+      ],
+    });
+    try {
+      assert.equal(run.status, 130, run.output);
+      const end = testEnd(run);
+      assert.equal(end.status, "interrupted");
+      assert.deepEqual(end.annotations, [
+        { type: "Agent report", description: "Interrupted." },
+      ]);
+      assert.equal(
+        stepEnd(run, "$ sleep 600").error,
+        "no answer: the chat ended"
+      );
+      assert.equal(eventsOf(run, "run.end")[0]?.status, "interrupted");
+      assert.ok(
+        fs.existsSync(path.join(run.config.runDir, "agent-usage.json"))
+      );
+      assert.equal(
+        fs.existsSync(path.join(run.config.hermesHome, ".env")),
+        false
+      );
+      assert.ok(
+        readFakeCalls(run.fakeDir).some(
+          (call) => call.argv.join(" ") === "gateway stop --yes"
+        )
       );
     } finally {
       fs.rmSync(run.dir, { recursive: true, force: true });

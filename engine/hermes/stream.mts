@@ -343,10 +343,19 @@ export function chatArguments(input: {
   ];
 }
 
+/** A running `hermes chat`: its result once it ends, and signals to its process group. */
+export interface IHermesChat {
+  done: Promise<IChatResult>;
+  // SIGINT, as a Stop: Hermes ends the chat and still prints its result.
+  interrupt(): void;
+  // SIGTERM: ends it at once.
+  kill(): void;
+}
+
 /**
- * Runs `hermes chat` in a process group of its own (kill() ends the group): each line it prints
- * goes, through `blank`, into the stream file, and raw to the reader; its stderr, blanked, to
- * this process's.
+ * Runs `hermes chat` in a process group of its own (interrupt() and kill() signal the group): each
+ * line it prints goes, through `blank`, into the stream file, and raw to the reader; its stderr,
+ * blanked, to this process's.
  */
 export function runHermesChat(
   options: {
@@ -358,7 +367,7 @@ export function runHermesChat(
     blank: (text: string) => string;
   },
   reader: HermesStreamReader
-): { done: Promise<IChatResult>; kill(): void } {
+): IHermesChat {
   const result: IChatResult = {
     sessionId: null,
     exitCode: null,
@@ -402,18 +411,20 @@ export function runHermesChat(
       resolve(result);
     });
   });
+  const signalGroup = (signal: NodeJS.Signals): void => {
+    if (child.pid === undefined) {
+      return;
+    }
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // Already gone.
+    }
+  };
   return {
     done,
-    kill: () => {
-      if (child.pid === undefined) {
-        return;
-      }
-      try {
-        process.kill(-child.pid, "SIGTERM");
-      } catch {
-        // Already gone.
-      }
-    },
+    interrupt: () => signalGroup("SIGINT"),
+    kill: () => signalGroup("SIGTERM"),
   };
 }
 

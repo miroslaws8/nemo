@@ -15,6 +15,9 @@ export interface IFakeHermesScenario {
   exitCode?: number;
   // How long `chat` waits after its lines before it exits (default 0).
   hangMs?: number;
+  // What `chat` prints when it gets SIGINT, before it exits with exitCode (default: SIGINT
+  // ends it as it would any process, printing nothing).
+  onInterrupt?: unknown[];
   // The first line of a `sessions export --format jsonl` (default {}).
   session?: unknown;
 }
@@ -64,10 +67,20 @@ fs.appendFileSync(
   }) + "\\n"
 );
 const command = args[0];
+function printed(lines) {
+  return lines
+    .map((line) => (typeof line === "string" ? line : JSON.stringify(line)) + "\\n")
+    .join("");
+}
 if (command === "chat") {
-  for (const line of scenario.lines) {
-    process.stdout.write((typeof line === "string" ? line : JSON.stringify(line)) + "\\n");
+  if (Array.isArray(scenario.onInterrupt)) {
+    process.on("SIGINT", () => {
+      process.stdout.write(printed(scenario.onInterrupt), () =>
+        process.exit(scenario.exitCode ?? 0)
+      );
+    });
   }
+  process.stdout.write(printed(scenario.lines));
   setTimeout(() => process.exit(scenario.exitCode ?? 0), scenario.hangMs ?? 0);
 } else if (command === "sessions" && args[1] === "export") {
   const format = args[args.indexOf("--format") + 1];
