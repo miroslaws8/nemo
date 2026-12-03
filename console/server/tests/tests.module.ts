@@ -4,7 +4,12 @@ import { SKILL_STORE, TEST_STORE, WORKSPACE } from "../core/tokens";
 import { RunManager } from "../run-manager";
 import type { ISkillStore } from "../skills/skill-stores";
 import type { ITestStore, IWorkspace } from "../types";
-import { TestBook, type ITestRepoFiles, type ITestRepoView } from "./test-book";
+import {
+  repoFilesOf,
+  TestBook,
+  type ITestRepoFiles,
+  type ITestRepoView,
+} from "./test-book";
 import { TestsController } from "./tests.controller";
 
 // The profile whose tiers cover the most: a listing that shows every tier's tests.
@@ -18,7 +23,7 @@ function widestProfile(): string {
 
 /**
  * The repository's tests of an environment's branch: its catalog without stored tests (with the
- * store's skills, which its agent steps may name), each read through the workspace.
+ * store's skills, which its agent steps may name), and those it tags agent-step.
  */
 function repoView(workspace: IWorkspace, manager: RunManager): ITestRepoView {
   return {
@@ -33,17 +38,7 @@ function repoView(workspace: IWorkspace, manager: RunManager): ITestRepoView {
         [],
         await manager.storedSkillsFor(source, env)
       );
-      const paths = tests
-        .map((test) => test.file)
-        .filter(
-          (file): file is string => file !== null && file.startsWith("tests/")
-        )
-        .map((file) => file.slice("tests/".length));
-      return {
-        paths,
-        sha: source.sha,
-        read: (testPath) => workspace.readFile(source, `tests/${testPath}`),
-      };
+      return repoFilesOf(tests);
     },
   };
 }
