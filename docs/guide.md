@@ -420,7 +420,8 @@ in its data folder.
 QA people write tests in the console, without git (**Tests** in the sidebar). A test's id is its
 path under `tests/` (`staging/pricing.test.yaml`, folders allowed); the first folder decides which
 environments run it, as for a repository file. **New test** → **YAML test** starts from a scaffold
-(`scaffolds/`), blank, or **Write with AI** (the same page lists the
+(`scaffolds/`), blank, or **Write with AI** (an author run from a description, on an environment
+that is not guarded, whose draft lands in the editor; the same page lists the
 [agent tests](#agent-tests)); the editor checks the YAML at every pause with the
 console's own engine (problems by line), and **Save** adds it, or a new version. A run is the final
 word: **Try it**.

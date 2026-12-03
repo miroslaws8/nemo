@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { testListSchema } from "@shared/api";
 import type { ITestProblem } from "@shared/types";
+import { SparklesIcon } from "@lucide/vue";
 import { useDebounceFn, useTitle } from "@vueuse/core";
 import { computed, ref, useId, watch } from "vue";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
+import AuthorTestPanel from "@/components/AuthorTestPanel.vue";
 import NoteBanner from "@/components/NoteBanner.vue";
 import PageBar from "@/components/PageBar.vue";
 import PermissionNote from "@/components/PermissionNote.vue";
@@ -16,7 +19,7 @@ import {
   useScaffolds,
   useStoredTest,
 } from "@/composables/useTests";
-import { messageOf } from "@/lib/api";
+import { getJson, messageOf } from "@/lib/api";
 import {
   newTestPath,
   testPath as storedTestPath,
@@ -28,8 +31,9 @@ import type { ICrumb } from "@/types";
 
 // Writing a test in the console's store (docs/console-help.md → Tests): a new one (from a scaffold
 // or blank), or a new version of a stored one. The console checks the YAML at every pause (its
-// problems by line); Save adds it, or a version of it. Try it opens New run; Write with AI starts
-// a test written by AI (New run → Write a test). Leaving with text not saved asks first.
+// problems by line); Save adds it, or a version of it. Try it opens New run; Write with AI opens a
+// panel that has AI write it (an author run) and puts its draft in the editor, to be checked and
+// saved like any test. Leaving with text not saved asks first.
 
 const props = defineProps<{ path: string | null }>();
 const router = useRouter();
@@ -42,6 +46,8 @@ const problems = ref<ITestProblem[]>([]);
 const checking = ref(false);
 const saving = ref(false);
 const saveError = ref<string | null>(null);
+const writingWithAi = ref(false);
+const draftNote = ref<{ tone: "pass" | "flaky"; text: string } | null>(null);
 
 const { value: current } = useStoredTest(() => props.path);
 const { value: scaffolds } = useScaffolds();
@@ -84,6 +90,50 @@ function startFrom(yaml: string): void {
   text.value = yaml
     .replace(/^# yaml-language-server:.*\n/m, "")
     .replace(/__SUITE__/g, suiteOf(pathText.value));
+}
+
+/** The folder an AI draft goes in: the environment's own (its branch has tests there), else authored/. */
+async function folderFor(env: string): Promise<string> {
+  try {
+    const list = await getJson(
+      `/api/tests?${new URLSearchParams({ env })}`,
+      testListSchema
+    );
+    const own = [...list.repo, ...list.stored.map((test) => test.path)].some(
+      (file) => file.startsWith(`${env}/`) || file.startsWith(`tests/${env}/`)
+    );
+    return own ? env : "authored";
+  } catch {
+    return "authored";
+  }
+}
+
+async function takeDraft(draft: {
+  file: string;
+  yaml: string;
+  verified: boolean;
+  env: string;
+}): Promise<void> {
+  if (
+    text.value.trim() !== "" &&
+    text.value !== draft.yaml &&
+    !window.confirm("Replace the text in the editor with the AI's draft?")
+  ) {
+    return;
+  }
+  text.value = draft.yaml;
+  if (pathText.value.trim() === "") {
+    pathText.value = `${await folderFor(draft.env)}/${draft.file}`;
+  }
+  draftNote.value = draft.verified
+    ? {
+        tone: "pass",
+        text: "The AI's draft passed its own run. Read it, then save it.",
+      }
+    : {
+        tone: "flaky",
+        text: "The AI's draft did not pass its own run: fix it (Try it) before saving.",
+      };
 }
 
 const runCheck = useDebounceFn(async () => {
@@ -178,10 +228,25 @@ onBeforeRouteLeave(
       >
         {{ scaffold.tier }}
       </Button>
-      <Button size="sm" variant="outline" @click="openNewRun()">
+      <Button
+        size="sm"
+        :variant="writingWithAi ? 'secondary' : 'outline'"
+        :aria-expanded="writingWithAi"
+        @click="writingWithAi = !writingWithAi"
+      >
+        <SparklesIcon aria-hidden="true" />
         Write with AI
       </Button>
     </div>
+
+    <AuthorTestPanel
+      v-if="path === null"
+      v-show="writingWithAi"
+      @draft="takeDraft"
+    />
+    <NoteBanner v-if="draftNote !== null" :tone="draftNote.tone">{{
+      draftNote.text
+    }}</NoteBanner>
 
     <div class="space-y-2">
       <Label :for="ids.text">The test (YAML)</Label>

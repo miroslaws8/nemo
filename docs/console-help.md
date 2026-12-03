@@ -328,8 +328,11 @@ Click **New test** and pick the kind: **YAML test** or **Agent test**. A greyed-
 (often the role: on a team console a YAML test takes a runner, an agent test an operator).
 
 - **YAML test**: give its path under tests/ (`staging/pricing.test.yaml`: the first folder decides
-  where it runs), start from a scaffold or blank (or **Write with AI**), and write it. The console
-  checks it as you type and lists any problem with its line. **Save the test** keeps it.
+  where it runs), start from a scaffold or blank, and write it. Or click **Write with AI**: say
+  in plain words what to check, pick an environment that is not guarded and click **Write the
+  test**. The AI walks it in the browser (the panel shows its step; **Open the run** shows it
+  all), runs the test once, and puts the draft in the editor (and its path, if you gave none). The
+  console checks it as you type and lists any problem with its line. **Save the test** keeps it.
 - **Agent test**: write in the box at the top what the agent should check and click **Write the
   test** (**⌘↵**): the AI writes it and opens it in the form, already checked. **Or start from** a
   template, **Copy an existing agent test** or **Upload or paste a skill.yaml**. In the form, give
