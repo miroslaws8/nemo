@@ -61,7 +61,14 @@ for (const suite of loadTestSuites(environment)) {
         const details = {
           annotation: { type: "file", description: suite.file },
         };
-        const body = createTestBody(testCase);
+        const { loadError } = suite;
+        // A stored test that did not load: one failing test that says why.
+        const body =
+          loadError === null
+            ? createTestBody(testCase)
+            : async (): Promise<void> => {
+                throw new Error(loadError);
+              };
 
         if (testCase.only) {
           test.only(testCase.title, details, body);

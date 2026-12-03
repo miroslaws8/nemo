@@ -305,6 +305,17 @@ export interface ITestSuite {
   // The environments that run it (`environments` in the file); null: every one.
   environments: string[] | null;
   cases: ITestCase[];
+  // A stored test that did not load: it runs as one test that fails with this; null: it loaded.
+  loadError: string | null;
+  // The store's version of a stored test; null: a repository file (or a working-tree store).
+  storedVersion: number | null;
+}
+
+/** One test of the console's store, as a run gets it (E2E_STORED_TESTS, stored-tests.json). */
+export interface IStoredTestEntry {
+  // Its path under tests/, e.g. "demo/pricing.test.yaml".
+  path: string;
+  version: number | null;
 }
 
 // A kind of record the app's gateways know (engine/cleanup/gateways.ts), e.g. "order".

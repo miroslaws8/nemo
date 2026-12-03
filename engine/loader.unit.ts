@@ -60,3 +60,113 @@ test("explore in a tier that does not allow it is refused, naming the tier", () 
     delete process.env.E2E_TEST_FILE;
   }
 });
+
+function storedFolder(
+  files: Record<string, string>,
+  versions: Record<string, number>
+): string {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "stored-"));
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+    fs.writeFileSync(path.join(folder, file), text);
+  }
+  fs.writeFileSync(
+    path.join(folder, "stored-tests.json"),
+    JSON.stringify(
+      Object.entries(versions).map(([file, version]) => ({
+        path: file,
+        version,
+      }))
+    )
+  );
+  return folder;
+}
+
+const STORED_SUITE = (suite: string, tier = "smoke"): string =>
+  [
+    `suite: ${suite}`,
+    `tier: ${tier}`,
+    "tests:",
+    "  - name: opens",
+    "    steps:",
+    "      - goto: /",
+  ].join("\n");
+
+function withStored<TResult>(folder: string, run: () => TResult): TResult {
+  process.env.E2E_STORED_TESTS = folder;
+  try {
+    return run();
+  } finally {
+    delete process.env.E2E_STORED_TESTS;
+  }
+}
+
+test("stored tests in the environment's folder are listed beside the repository's", () => {
+  const folder = storedFolder(
+    { "demo/stored-one.test.yaml": STORED_SUITE("Stored one") },
+    { "demo/stored-one.test.yaml": 3 }
+  );
+  const demo = buildEnvironment("demo");
+  const repoCount = loadTestSuites(demo).length;
+  const suites = withStored(folder, () => loadTestSuites(demo));
+  assert.equal(suites.length, repoCount + 1);
+  const stored = suites.find((suite) => suite.suite === "Stored one");
+  assert.equal(stored?.file, "store:demo/stored-one.test.yaml@v3");
+  assert.equal(stored?.storedVersion, 3);
+  assert.equal(stored?.loadError, null);
+});
+
+test("a stored file outside the environment's folder is not listed", () => {
+  const folder = storedFolder(
+    { "staging/elsewhere.test.yaml": STORED_SUITE("Elsewhere") },
+    { "staging/elsewhere.test.yaml": 1 }
+  );
+  const suites = withStored(folder, () =>
+    loadTestSuites(buildEnvironment("demo"))
+  );
+  assert.equal(
+    suites.some((suite) => suite.suite === "Elsewhere"),
+    false
+  );
+});
+
+test("a stored path replaces the repository file of the same path", () => {
+  const folder = storedFolder(
+    { "demo/landing.test.yaml": STORED_SUITE("Landing, stored") },
+    { "demo/landing.test.yaml": 2 }
+  );
+  const suites = withStored(folder, () =>
+    loadTestSuites(buildEnvironment("demo"))
+  );
+  const names = suites.map((suite) => suite.suite);
+  assert.ok(names.includes("Landing, stored"));
+  assert.equal(names.includes("Landing on a phone"), false);
+});
+
+test("a stored file that does not load is one failing suite; the others still load", () => {
+  const folder = storedFolder(
+    {
+      "demo/broken.test.yaml": "suite: Broken\ntier: smoke\ntests: [ unclosed",
+      "demo/fine.test.yaml": STORED_SUITE("Fine"),
+    },
+    { "demo/broken.test.yaml": 4, "demo/fine.test.yaml": 1 }
+  );
+  const suites = withStored(folder, () =>
+    loadTestSuites(buildEnvironment("demo"))
+  );
+  const broken = suites.find(
+    (suite) => suite.file === "store:demo/broken.test.yaml@v4"
+  );
+  assert.ok(broken !== undefined);
+  assert.equal(broken.suite, "stored test demo/broken.test.yaml");
+  assert.equal(broken.tier, "smoke");
+  assert.ok((broken.loadError ?? "").length > 0);
+  assert.equal(broken.cases.length, 1);
+  assert.ok(suites.some((suite) => suite.suite === "Fine"));
+});
+
+test("without E2E_STORED_TESTS nothing changes", () => {
+  delete process.env.E2E_STORED_TESTS;
+  const suites = loadTestSuites(buildEnvironment("demo"));
+  assert.ok(suites.every((suite) => !suite.file.startsWith("store:")));
+});

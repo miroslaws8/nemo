@@ -4,7 +4,8 @@ import { z } from "zod";
 import { loadE2eConfig } from "./config";
 import { environmentVariables } from "./environment";
 import { normalizeSteps } from "./normalize";
-import { E2E_ROOT, TESTS_DIRECTORY } from "./paths";
+import { E2E_ROOT, STORED_TESTS_MANIFEST, TESTS_DIRECTORY } from "./paths";
+import { selectedProfileName } from "./run-selection";
 import {
   eachSchema,
   parseDuration,
@@ -26,6 +27,7 @@ import type {
   ITestSuite,
   IVariables,
   IYamlDocument,
+  IStoredTestEntry,
 } from "./types";
 import { interpolate } from "./variables";
 import { readYamlDocument } from "./yaml-document";
@@ -37,28 +39,134 @@ function isInFolder(entry: string, folder: string): boolean {
   return entry.split(path.sep).join("/").startsWith(`${folder}/`);
 }
 
+const storedManifestSchema = z.array(
+  z.object({
+    path: z.string().regex(TEST_FILE_PATTERN),
+    version: z.number().int().positive().nullable(),
+  })
+);
+
+/** The folder of the console's stored tests for this run (E2E_STORED_TESTS), or null. */
+export function storedTestsFolder(): string | null {
+  const folder = process.env.E2E_STORED_TESTS?.trim() ?? "";
+  return folder === "" ? null : path.resolve(E2E_ROOT, folder);
+}
+
+/** What a stored-tests folder holds: its stored-tests.json; [] when it has none. */
+export function readStoredManifest(folder: string): IStoredTestEntry[] {
+  const file = path.join(folder, STORED_TESTS_MANIFEST);
+  if (!fs.existsSync(file)) {
+    return [];
+  }
+  const parsed = storedManifestSchema.safeParse(
+    JSON.parse(fs.readFileSync(file, "utf8"))
+  );
+  if (!parsed.success) {
+    throw new Error(`${file}: ${z.prettifyError(parsed.error)}`);
+  }
+  return parsed.data;
+}
+
+interface ITestFileRef {
+  filePath: string;
+  // What the reports and the console call it: tests/… for the repository's, store:… for a stored one.
+  label: string;
+  stored: IStoredTestEntry | null;
+}
+
+function storedLabel(entry: IStoredTestEntry): string {
+  return entry.version === null
+    ? `store:${entry.path}`
+    : `store:${entry.path}@v${entry.version}`;
+}
+
 // An environment's own folder (`tests` in e2e.config.yaml), else every test outside the folders
-// other environments name: a public demo's tests never run against staging.
-function findTestFiles(environment: IEnvironment): string[] {
+// other environments name: a public demo's tests never run against staging. The console's stored
+// tests (E2E_STORED_TESTS) follow the same rule by their path, and replace a repository file of
+// the same path.
+function findTestFiles(environment: IEnvironment): ITestFileRef[] {
   // One file, wherever it is: a draft to verify (pnpm author), not the suite.
   const single = process.env.E2E_TEST_FILE?.trim() ?? "";
   if (single !== "") {
-    return [path.resolve(E2E_ROOT, single)];
+    const filePath = path.resolve(E2E_ROOT, single);
+    return [
+      { filePath, label: path.relative(E2E_ROOT, filePath), stored: null },
+    ];
   }
   const ownFolder = environment.testsFolder;
   const claimedFolders = Object.values(loadE2eConfig().environments).flatMap(
     (settings) => (settings.tests === undefined ? [] : [settings.tests])
   );
-  return fs
+  const runsHere = (entry: string): boolean =>
+    ownFolder === null
+      ? !claimedFolders.some((folder) => isInFolder(entry, folder))
+      : isInFolder(entry, ownFolder);
+
+  const folder = storedTestsFolder();
+  const stored = (folder === null ? [] : readStoredManifest(folder))
+    .filter((entry) => runsHere(entry.path))
+    .map((entry) => ({
+      filePath: path.join(folder ?? "", entry.path),
+      label: storedLabel(entry),
+      stored: entry,
+    }));
+  const storedPaths = new Set(stored.map((ref) => ref.stored.path));
+
+  const repository = fs
     .readdirSync(TESTS_DIRECTORY, { recursive: true, encoding: "utf8" })
     .filter((entry) => TEST_FILE_PATTERN.test(entry))
-    .filter((entry) =>
-      ownFolder === null
-        ? !claimedFolders.some((folder) => isInFolder(entry, folder))
-        : isInFolder(entry, ownFolder)
-    )
+    .filter(runsHere)
+    .filter((entry) => !storedPaths.has(entry.split(path.sep).join("/")))
     .sort()
-    .map((entry) => path.join(TESTS_DIRECTORY, entry));
+    .map((entry) => {
+      const filePath = path.join(TESTS_DIRECTORY, entry);
+      return {
+        filePath,
+        label: path.relative(E2E_ROOT, filePath),
+        stored: null,
+      };
+    });
+  return [...repository, ...stored];
+}
+
+/** The tier a broken stored file names, if it is one; else the run's profile's first tier. */
+function tierOfBroken(text: string): string {
+  const config = loadE2eConfig();
+  const named = /^tier:\s*([\w-]+)\s*$/m.exec(text)?.[1];
+  if (named !== undefined && named in config.tiers) {
+    return named;
+  }
+  const profile = config.profiles[selectedProfileName()];
+  return profile?.tiers[0] ?? Object.keys(config.tiers)[0] ?? "smoke";
+}
+
+/** A stored test that does not load, as one test that fails with why: the others still run. */
+function brokenStoredSuite(ref: ITestFileRef, error: unknown): ITestSuite {
+  const text = fs.existsSync(ref.filePath)
+    ? fs.readFileSync(ref.filePath, "utf8")
+    : "";
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    file: ref.label,
+    suite: `stored test ${ref.stored?.path ?? ref.label}`,
+    tier: tierOfBroken(text),
+    tags: [],
+    environments: null,
+    cases: [
+      {
+        title: "does not load",
+        file: ref.label,
+        setup: [],
+        timeoutMs: DEFAULT_TEST_TIMEOUT_MS,
+        skip: false,
+        only: false,
+        steps: [],
+        variables: {},
+      },
+    ],
+    loadError: `${ref.label} does not load: ${message}`,
+    storedVersion: ref.stored?.version ?? null,
+  };
 }
 
 function readRows(
@@ -348,6 +456,8 @@ export function parseTestSuite(
     tags: definition.tags,
     environments,
     cases,
+    loadError: null,
+    storedVersion: null,
   };
 }
 
@@ -366,13 +476,22 @@ export function forEnvironment(
 
 export function loadTestSuites(environment: IEnvironment): ITestSuite[] {
   return forEnvironment(
-    findTestFiles(environment).map((filePath) => {
-      const file = path.relative(E2E_ROOT, filePath);
-      return parseTestSuite(
-        file,
-        readYamlDocument(filePath, file),
-        environment
-      );
+    findTestFiles(environment).map((ref) => {
+      const parse = (): ITestSuite =>
+        parseTestSuite(
+          ref.label,
+          readYamlDocument(ref.filePath, ref.label),
+          environment
+        );
+      if (ref.stored === null) {
+        return parse();
+      }
+      // A stored test fails alone: one broken edit never stops the environment's runs.
+      try {
+        return { ...parse(), storedVersion: ref.stored.version };
+      } catch (error) {
+        return brokenStoredSuite(ref, error);
+      }
     }),
     environment
   );
