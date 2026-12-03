@@ -782,10 +782,36 @@ tester would, with the skill's checks, screenshots and report.
 ```yaml
 - agent: qa-landing-mobile                                  # a skill's name
 - agent: { skill: qa-landing-mobile, arguments: /pricing }  # with arguments, after the environment
+- agent:                                                    # or the agent's part, written here
+    do:                       # what to do and look at, in order: a text or a list (required)
+      - Scroll the whole page, open the menu, open Pricing
+    fail_if:                  # what fails the test: a text or a list (default below)
+      - a page scrolls sideways
+      - a price is cut off or overlaps
+    checks:                   # yes/no questions it answers on a screenshot it takes (optional)
+      - Is every price readable, with nothing cut off?
+    safety: read_only         # the default; records_activity needs side_effects, as in a skill
 ```
 
-`tests/demo/agent-landing.test.yaml` is the example: `goto: /`, then `agent: qa-landing-mobile` on
-the Pixel 7 page.
+`tests/demo/agent-landing.test.yaml` is the example of a skill by name: `goto: /`, then
+`agent: qa-landing-mobile` on the Pixel 7 page; `tests/demo/agent-inline.test.yaml` writes the
+agent's part in the test. A skill is the way to share one agent plan between tests, and to run it
+on its own as an [agent check](#agent-checks); a part only this test needs is written in it.
+
+**Written in the test.** The engine fills a skill in from it (`engine/inline-agent.ts`): `do` is
+its steps, the title and description come from the test's name, each check gets a screenshot
+`NN-check.png`, the report is the default one, and `fail_if` defaults to "the page shows an error,
+404 or 5xx, or something a user would see as broken: cut-off or overlapping text, a broken image,
+sideways scrolling". Hermes then reads the same `SKILL.md` a named skill gives it (attached, as
+below), named `qa-inline-step`. Only a `fail_if` case (`RESULT: FAIL`) fails the step: whatever
+else the agent finds, each `WARNING:` line of its report and each check not answered yes, is an
+`ai review` note on the test, never a failure. Everything else below holds for it as for a named
+skill: the tier with `agent: true`, `read_only` or `records_activity` only (`creates_data` is
+refused at its line), the write guard, the time cap, the `agent` note (which says "written in the
+test" in the console) and `ai review` when it cannot run. `arguments` is handed to the agent after
+the environment, as with a skill. `pnpm validate` and the console's check read it like any step,
+its mistakes at its line (`fail_iff` is an unknown field; a step with both `skill` and `do` is
+refused), and `pnpm schema` gives editors its fields.
 
 **Which skills.** The repo's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
 store's version for the environment's `skill_channel`, which the console writes into the run's

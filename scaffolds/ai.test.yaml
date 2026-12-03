@@ -1,6 +1,9 @@
 # yaml-language-server: $schema=__SCHEMA_PATH__
 # Tests of the app's AI features: they spend its credits, so they run only after the smoke tier
 # passes and are never retried. Give a slow generation a timeout of its own.
+# The `agent` step hands the page to an AI agent (Hermes) that looks at it as a tester would:
+# `do` is what it does and looks at, `fail_if` what fails the test (anything else it finds is a
+# warning), `checks` yes/no questions it answers on a screenshot (docs/guide.md → Agent steps).
 suite: __SUITE__
 tier: ai
 tags: []
@@ -12,4 +15,11 @@ tests:
       - goto: /
       - expect_visible: { css: h1 }
       - ai_check: Does the generated content make sense?
+      - agent:
+          do:
+            - Scroll the whole page and look at what a user would see
+          fail_if:
+            - the page shows an error, or text that is cut off or overlapping
+          checks:
+            - Is the main content readable, with nothing cut off?
       - expect_no_errors: true
