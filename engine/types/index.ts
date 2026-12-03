@@ -1,4 +1,10 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type {
+  Browser,
+  LaunchOptions,
+  Locator,
+  Page,
+  TestInfo,
+} from "@playwright/test";
 import type { z } from "zod";
 import type { ApiClient } from "../api-client";
 import type { e2eConfigSchema, SKILL_CHANNELS } from "../config";
@@ -791,6 +797,26 @@ export interface IE2eTestFixtures {
   api: ApiClient;
   resources: IResourceRegistry;
   errorMonitor: IErrorMonitor;
+  // The agent browser's remote-debugging port (a test tagged @agent-step); null for other tests.
+  cdpPort: number | null;
+}
+
+/** A Chromium of a test's own whose remote-debugging port answers for it (engine/agent-browser.ts). */
+export interface IAgentBrowser {
+  browser: Browser;
+  port: number;
+}
+
+/** How the worker's browser is launched: the agent browser is launched the same way. */
+export interface IAgentBrowserLaunch {
+  launchOptions: LaunchOptions;
+  headless: boolean;
+  channel: string | undefined;
+}
+
+/** Fixtures the engine's own fixtures share: the agent browser, launched for tagged tests only. */
+export interface IE2eAgentFixtures {
+  agentBrowser: IAgentBrowser | null;
 }
 
 export interface IE2eWorkerFixtures {

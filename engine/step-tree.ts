@@ -1,3 +1,4 @@
+import { AGENT_STEP_TAG } from "./agent-browser";
 import type { IStepNode, ITemplateDefinition } from "./types";
 
 // Walks a test's steps, into its templates and repeats.
@@ -26,4 +27,12 @@ export function stepsUse(
       }
     }
   });
+}
+
+/** A test's own tags: @agent-step when its steps use `agent` (it gets the agent browser). */
+export function caseTags(
+  steps: IStepNode[],
+  templates: ReadonlyMap<string, ITemplateDefinition>
+): string[] {
+  return stepsUse(steps, "agent", templates) ? [AGENT_STEP_TAG] : [];
 }

@@ -1,4 +1,9 @@
 import { test as base, type TestInfo } from "@playwright/test";
+import {
+  AGENT_STEP_TAG,
+  agentContextOptions,
+  launchAgentBrowser,
+} from "./agent-browser";
 import { ApiClient } from "./api-client";
 import { deleteTracked } from "./cleanup/cleaner";
 import { fetchTestUserId } from "./cleanup/test-user";
@@ -9,6 +14,7 @@ import { notifier } from "./notices";
 import { describeResource, ResourceRegistry } from "./resources";
 import type {
   ICleanupPolicy,
+  IE2eAgentFixtures,
   IE2eTestFixtures,
   IE2eWorkerFixtures,
   IQaUser,
@@ -72,7 +78,80 @@ async function finishResources(
 }
 
 /** The YAML tests' `test`: an API client and a cleanup registry per test, the test user per worker (asked for when needed). */
-export const test = base.extend<IE2eTestFixtures, IE2eWorkerFixtures>({
+export const test = base.extend<
+  IE2eTestFixtures & IE2eAgentFixtures,
+  IE2eWorkerFixtures
+>({
+  // Only a test tagged @agent-step (its steps use `agent`) launches it; any other pays nothing.
+  agentBrowser: async (
+    { playwright, launchOptions, headless, channel },
+    use,
+    testInfo
+  ) => {
+    if (!testInfo.tags.includes(AGENT_STEP_TAG)) {
+      await use(null);
+      return;
+    }
+    const agentBrowser = await launchAgentBrowser(playwright.chromium, {
+      launchOptions,
+      headless,
+      channel,
+    });
+    await use(agentBrowser);
+    await agentBrowser.browser.close();
+  },
+
+  cdpPort: async ({ agentBrowser }, use) => {
+    await use(agentBrowser === null ? null : agentBrowser.port);
+  },
+
+  // A tagged test's page lives in the agent browser, set up as Playwright sets up its own context;
+  // the context closes before the agent browser does (it depends on it).
+  context: async (
+    {
+      context,
+      agentBrowser,
+      contextOptions,
+      viewport,
+      userAgent,
+      deviceScaleFactor,
+      isMobile,
+      hasTouch,
+      screen,
+      storageState,
+      baseURL,
+      locale,
+      timezoneId,
+      actionTimeout,
+      navigationTimeout,
+    },
+    use
+  ) => {
+    if (agentBrowser === null) {
+      await use(context);
+      return;
+    }
+    const agentContext = await agentBrowser.browser.newContext(
+      agentContextOptions({
+        contextOptions,
+        viewport,
+        userAgent,
+        deviceScaleFactor,
+        isMobile,
+        hasTouch,
+        screen,
+        storageState,
+        baseURL,
+        locale,
+        timezoneId,
+      })
+    );
+    agentContext.setDefaultTimeout(actionTimeout);
+    agentContext.setDefaultNavigationTimeout(navigationTimeout);
+    await use(agentContext);
+    await agentContext.close();
+  },
+
   qaUser: [
     async ({}, use) => {
       let user: Promise<IQaUser> | null = null;

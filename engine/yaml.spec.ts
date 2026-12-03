@@ -6,7 +6,9 @@ import { loadTestSuites } from "./loader";
 import { withRateLimitNote } from "./rate-limit";
 import { runTestCase } from "./runner";
 import { runVariables, testVariables } from "./run-info";
+import { caseTags } from "./step-tree";
 import { assertNoErrors } from "./steps/assertions";
+import { loadTemplates } from "./templates";
 import type { ITestBody, ITestCase } from "./types";
 
 // The only Playwright spec: it turns every tests/**/*.test.yaml into Playwright tests.
@@ -58,6 +60,8 @@ for (const suite of loadTestSuites(environment)) {
     () => {
       for (const testCase of suite.cases) {
         const details = {
+          // @agent-step: the test gets a browser Hermes can attach to (engine/agent-browser.ts).
+          tag: caseTags(testCase.steps, loadTemplates()),
           annotation: { type: "file", description: suite.file },
         };
         const { loadError } = suite;
