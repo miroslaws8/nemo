@@ -14,6 +14,13 @@ import type {
   diffLineSchema,
   replaceSkillRequestSchema,
   promoteSkillRequestSchema,
+  storedTestSchema,
+  testListSchema,
+  testProblemSchema,
+  testCheckSchema,
+  testCheckRequestSchema,
+  replaceTestRequestSchema,
+  promoteTestRequestSchema,
   SKILL_ORIGINS,
   SKILL_STORE_KINDS,
   skillDeletedSchema,
@@ -157,6 +164,13 @@ export type ISkillVersion = z.infer<typeof skillVersionSchema>;
 export type ISkillPromotion = z.infer<typeof skillPromotionSchema>;
 export type ISkillDeleted = z.infer<typeof skillDeletedSchema>;
 export type IPromoteSkillRequest = z.infer<typeof promoteSkillRequestSchema>;
+export type IStoredTest = z.infer<typeof storedTestSchema>;
+export type ITestList = z.infer<typeof testListSchema>;
+export type ITestProblem = z.infer<typeof testProblemSchema>;
+export type ITestCheck = z.infer<typeof testCheckSchema>;
+export type ITestCheckRequest = z.infer<typeof testCheckRequestSchema>;
+export type IReplaceTestRequest = z.infer<typeof replaceTestRequestSchema>;
+export type IPromoteTestRequest = z.infer<typeof promoteTestRequestSchema>;
 export type ISkillStoreKind = (typeof SKILL_STORE_KINDS)[number];
 export type ISkillStoreInfo = z.infer<typeof skillStoreInfoSchema>;
 export type ISkillSummary = z.infer<typeof skillSummarySchema>;

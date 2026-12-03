@@ -442,6 +442,51 @@ export const skillPromotionSchema = z.object({
   at: z.string(),
 });
 
+/** A test of the console's store (console/server/tests/), by its path under tests/. */
+export const storedTestSchema = z.object({
+  path: z.string(),
+  yaml: z.string(),
+  hash: z.string(),
+  version: z.number().int().positive().nullable(),
+  versions: z.array(skillVersionSchema),
+  prod: skillPromotionSchema.nullable(),
+  // Whether this console may delete it (the store, git and the role decide).
+  removable: z.boolean(),
+});
+
+/** GET /api/tests?env=: the branch's own tests and the store's, and which stored ones replace a file. */
+export const testListSchema = z.object({
+  repo: z.array(z.string()),
+  stored: z.array(storedTestSchema),
+  shadowed: z.array(z.string()),
+});
+
+export const testProblemSchema = z.object({
+  severity: z.enum(["error", "warning"]),
+  message: z.string(),
+  line: z.number().int().positive().nullable(),
+});
+
+export const testCheckSchema = z.object({
+  problems: z.array(testProblemSchema),
+});
+
+export const testCheckRequestSchema = z.strictObject({
+  path: z.string().min(1).max(300),
+  yaml: z.string().max(200_000),
+});
+
+export const addTestRequestSchema = testCheckRequestSchema;
+
+export const replaceTestRequestSchema = z.strictObject({
+  yaml: z.string().max(200_000),
+  basedOn: z.string().min(1),
+});
+
+export const promoteTestRequestSchema = z.strictObject({
+  version: z.number().int().positive(),
+});
+
 export const promoteSkillRequestSchema = z.strictObject({
   version: z.number().int().positive(),
 });

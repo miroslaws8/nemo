@@ -19,6 +19,12 @@ const NEEDS: Record<IEnvironmentUse, { open: IRole; guarded: IRole }> = {
 /** Who may add a skill to the console (or the working copy) and give one a new version. */
 export const SKILL_EDITOR: IRole = "operator";
 
+/** Who may write a test in the console's store and give one a new version (and try it). */
+export const TEST_EDITOR: IRole = "runner";
+
+/** Who may promote a stored test's version to prod, and delete a stored test. */
+export const TEST_PROMOTER: IRole = "operator";
+
 /** Who may change an issue template (and draft issues with one not saved yet). */
 export const TRACKER_EDITOR: IRole = "operator";
 

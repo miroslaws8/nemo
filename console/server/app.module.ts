@@ -21,6 +21,7 @@ import { createRunFiles } from "./files/run-files";
 import { IngestModule } from "./ingest/ingest.module";
 import { RunsModule } from "./runs/runs.module";
 import { SkillsModule } from "./skills/skills.module";
+import { TestsModule } from "./tests/tests.module";
 import { SystemModule } from "./system/system.module";
 import { TrackersModule } from "./trackers/trackers.module";
 import type { IConsoleSettings, IRunners } from "./types";
@@ -49,6 +50,7 @@ export class AppModule implements NestModule {
         AgentsModule,
         AuthoringModule,
         SkillsModule,
+        TestsModule,
         CiModule,
         IngestModule,
         EventsModule,
