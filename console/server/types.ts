@@ -240,7 +240,6 @@ export interface IWorkspace {
   // Writing tests with AI here (New run → Write a test), or why not.
   readonly authoring: { available: boolean; reason: string | null };
   // A verified draft, into the environment's tests folder; an existing file is refused (409).
-  saveTest(env: string, name: string, yaml: string): string;
   // The commit a new run or a listing uses: the branch asked for, else the environment's own.
   // `profile` null: an agent check (no profile of tests to check the commit for).
   resolve(

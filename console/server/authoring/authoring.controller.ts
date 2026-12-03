@@ -9,11 +9,13 @@ import { isGuarded, requireOnEnvironment } from "../auth/permissions";
 import { Access } from "../common/access.decorator";
 import { Actor } from "../common/request-params";
 import { ZodBodyPipe } from "../common/zod-body.pipe";
-import { WORKSPACE } from "../core/tokens";
+import { TEST_STORE } from "../core/tokens";
+import { buildEnvironment } from "../../../engine/environment";
+import { saveAuthoredTest } from "./save-authored";
 import { HttpError } from "../http-error";
 import { RunManager } from "../run-manager";
 import { runIdFrom } from "../run-store";
-import type { IActor, IWorkspace } from "../types";
+import type { IActor, ITestStore } from "../types";
 import { AuthorRuns } from "./author-runs";
 
 // Writing a test with AI: start one (a run like the others from then on), read what it wrote,
@@ -24,7 +26,7 @@ export class AuthoringController {
   constructor(
     private readonly authors: AuthorRuns,
     private readonly manager: RunManager,
-    @Inject(WORKSPACE) private readonly workspace: IWorkspace
+    @Inject(TEST_STORE) private readonly tests: ITestStore
   ) {}
 
   @Post("author-runs")
@@ -60,7 +62,10 @@ export class AuthoringController {
 
   @Post("runs/:id/author/save")
   @Access("runner")
-  save(@Param("id") id: string, @Actor() actor: IActor): { file: string } {
+  async save(
+    @Param("id") id: string,
+    @Actor() actor: IActor
+  ): Promise<{ file: string }> {
     const runId = this.authorRun(id);
     const env = this.manager.environmentOf(runId);
     requireOnEnvironment(
@@ -77,7 +82,14 @@ export class AuthoringController {
     ) {
       throw new HttpError(409, "only a verified draft is added to the tests");
     }
-    return { file: this.workspace.saveTest(env, draft.file, draft.yaml) };
+    const saved = await saveAuthoredTest(
+      this.tests,
+      buildEnvironment(env).testsFolder,
+      draft.file,
+      draft.yaml,
+      actor.email
+    );
+    return { file: `tests/${saved}` };
   }
 
   // Only a run this console started as an author run: another run's folder is written by branch
