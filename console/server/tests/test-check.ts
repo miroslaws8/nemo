@@ -45,11 +45,23 @@ export function checkTest(testPath: string, yaml: string): ITestCheck {
     };
   }
   try {
-    parseTestSuite(
+    const suite = parseTestSuite(
       label,
       source.document,
       buildEnvironment(environmentFor(testPath))
     );
+    if (suite.cases.some((testCase) => testCase.only)) {
+      return {
+        problems: [
+          {
+            severity: "error",
+            message:
+              "only: is not allowed in a stored test: it would narrow every run to it",
+            line: null,
+          },
+        ],
+      };
+    }
     return { problems: [] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

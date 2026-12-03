@@ -23,11 +23,17 @@ function memoryBucket(): IBucket & { objects: Map<string, string> } {
     async read(key) {
       return objects.get(key) ?? "";
     },
-    async write(key, text, onlyIfNew) {
+    async write(key, text, onlyIfNew, ifMatch) {
       if (onlyIfNew && objects.has(key)) {
         throw new HttpError(
           409,
           "Another console wrote this version first: open it again"
+        );
+      }
+      if (ifMatch !== undefined && etags.get(key) !== ifMatch) {
+        throw new HttpError(
+          409,
+          "Another console changed it first: open it again"
         );
       }
       objects.set(key, text);
@@ -86,5 +92,37 @@ describe("BucketMirror", () => {
     await skills.publish("qa-landing", [], null, "name: qa-landing\n", null);
     assert.ok(bucket.objects.has("team/skills/qa-landing/v1/skill.yaml"));
     assert.ok(bucket.objects.has("team/skills/qa-landing/meta.json"));
+  });
+});
+
+describe("meta.json races", () => {
+  it("a promote and a new version on two consoles: the later one is refused, no version is lost", async () => {
+    const bucket = memoryBucket();
+    const one = mirror(bucket, "team/tests/");
+    const two = mirror(bucket, "team/tests/");
+    await one.publish(NESTED, [], null, "suite: one\n", "ann");
+    await two.sync();
+    const seenByTwo = two.local.entry(NESTED);
+    assert.ok(seenByTwo !== null);
+    // One adds v2; two, still on what it saw, promotes v1.
+    const seenByOne = one.local.entry(NESTED);
+    assert.ok(seenByOne !== null);
+    await one.publish(
+      NESTED,
+      seenByOne.versions,
+      seenByOne.prod,
+      "suite: two\n",
+      "ann"
+    );
+    await assert.rejects(
+      two.writeMeta(NESTED, seenByTwo.versions, {
+        version: 1,
+        by: "op",
+        at: "t",
+      }),
+      /changed it first/
+    );
+    await two.sync();
+    assert.equal(two.local.entry(NESTED)?.version, 2);
   });
 });

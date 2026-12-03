@@ -174,6 +174,16 @@ function readRows(
   file: string
 ): Record<string, unknown>[] {
   const rowsPath = path.join(E2E_ROOT, relativePath);
+  // Rows come from the repository only: never a file elsewhere (the console checks tests too).
+  const root = fs.realpathSync(E2E_ROOT);
+  const real = fs.existsSync(rowsPath)
+    ? fs.realpathSync(rowsPath)
+    : path.resolve(rowsPath);
+  if (!real.startsWith(`${root}${path.sep}`)) {
+    throw new Error(
+      `${file}: each.from "${relativePath}" is outside the repository (paths are relative to its root)`
+    );
+  }
   if (!fs.existsSync(rowsPath)) {
     throw new Error(
       `${file}: each.from "${relativePath}" does not exist (paths are relative to the repo root)`
@@ -474,25 +484,76 @@ export function forEnvironment(
   );
 }
 
+/**
+ * A stored test that would stop the whole run fails alone instead: its suite and a test title the
+ * same as another's (Playwright refuses duplicate titles in one file), or `only:` (it would narrow
+ * every run to it, and CI forbids it).
+ */
+function isolateStored(
+  suites: ITestSuite[],
+  refs: ITestFileRef[]
+): ITestSuite[] {
+  const titles = new Map<string, string>();
+  return suites.map((suite, index) => {
+    const ref = refs[index];
+    const keys = suite.cases.map(
+      (testCase) => `${suite.suite}\u0000${testCase.title}`
+    );
+    if (ref === undefined || ref.stored === null || suite.loadError !== null) {
+      for (const key of keys) {
+        titles.set(key, suite.file);
+      }
+      return suite;
+    }
+    const clash = keys
+      .map((key) => titles.get(key))
+      .find((file) => file !== undefined);
+    if (clash !== undefined) {
+      return brokenStoredSuite(
+        ref,
+        new Error(
+          `it has the same suite and test title as ${clash}: rename one`
+        )
+      );
+    }
+    if (suite.cases.some((testCase) => testCase.only)) {
+      return brokenStoredSuite(
+        ref,
+        new Error(
+          "only: is not allowed in a stored test (it would narrow every run to it)"
+        )
+      );
+    }
+    for (const key of keys) {
+      titles.set(key, suite.file);
+    }
+    return suite;
+  });
+}
+
 export function loadTestSuites(environment: IEnvironment): ITestSuite[] {
+  const refs = findTestFiles(environment);
   return forEnvironment(
-    findTestFiles(environment).map((ref) => {
-      const parse = (): ITestSuite =>
-        parseTestSuite(
-          ref.label,
-          readYamlDocument(ref.filePath, ref.label),
-          environment
-        );
-      if (ref.stored === null) {
-        return parse();
-      }
-      // A stored test fails alone: one broken edit never stops the environment's runs.
-      try {
-        return { ...parse(), storedVersion: ref.stored.version };
-      } catch (error) {
-        return brokenStoredSuite(ref, error);
-      }
-    }),
+    isolateStored(
+      refs.map((ref) => {
+        const parse = (): ITestSuite =>
+          parseTestSuite(
+            ref.label,
+            readYamlDocument(ref.filePath, ref.label),
+            environment
+          );
+        if (ref.stored === null) {
+          return parse();
+        }
+        // A stored test fails alone: one broken edit never stops the environment's runs.
+        try {
+          return { ...parse(), storedVersion: ref.stored.version };
+        } catch (error) {
+          return brokenStoredSuite(ref, error);
+        }
+      }),
+      refs
+    ),
     environment
   );
 }

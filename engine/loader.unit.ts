@@ -170,3 +170,85 @@ test("without E2E_STORED_TESTS nothing changes", () => {
   const suites = loadTestSuites(buildEnvironment("demo"));
   assert.ok(suites.every((suite) => !suite.file.startsWith("store:")));
 });
+
+test("a stored test whose suite and test title clash with another test fails alone", () => {
+  const folder = storedFolder(
+    {
+      "demo/copy.test.yaml": [
+        "suite: Landing on a phone",
+        "tier: smoke",
+        "tests:",
+        "  - name: opens with its headline and a way to book a demo",
+        "    steps:",
+        "      - goto: /",
+      ].join("\n"),
+    },
+    { "demo/copy.test.yaml": 1 }
+  );
+  const suites = withStored(folder, () =>
+    loadTestSuites(buildEnvironment("demo"))
+  );
+  const copy = suites.find(
+    (suite) => suite.file === "store:demo/copy.test.yaml@v1"
+  );
+  assert.match(
+    copy?.loadError ?? "",
+    /same suite and test title as tests\/demo\/landing\.test\.yaml/
+  );
+  assert.equal(copy?.suite, "stored test demo/copy.test.yaml");
+});
+
+test("a stored test with only: fails alone", () => {
+  const folder = storedFolder(
+    {
+      "demo/focus.test.yaml": [
+        "suite: Focused",
+        "tier: smoke",
+        "tests:",
+        "  - name: opens",
+        "    only: true",
+        "    steps:",
+        "      - goto: /",
+      ].join("\n"),
+    },
+    { "demo/focus.test.yaml": 1 }
+  );
+  const suites = withStored(folder, () =>
+    loadTestSuites(buildEnvironment("demo"))
+  );
+  const focus = suites.find(
+    (suite) => suite.file === "store:demo/focus.test.yaml@v1"
+  );
+  assert.match(focus?.loadError ?? "", /only/);
+  assert.ok(
+    suites.every((suite) => suite.cases.every((testCase) => !testCase.only))
+  );
+});
+
+test("each.from outside the repository is refused", () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "rows-"));
+  const file = path.join(folder, "rows.test.yaml");
+  fs.writeFileSync(
+    file,
+    [
+      "suite: Rows",
+      "tier: smoke",
+      "each:",
+      "  as: row",
+      "  from: ../../../../../../etc/hosts",
+      "tests:",
+      "  - name: opens ${row.name}",
+      "    steps:",
+      "      - goto: /",
+    ].join("\n")
+  );
+  try {
+    process.env.E2E_TEST_FILE = file;
+    assert.throws(
+      () => loadTestSuites(buildEnvironment("demo")),
+      /outside the repository/
+    );
+  } finally {
+    delete process.env.E2E_TEST_FILE;
+  }
+});

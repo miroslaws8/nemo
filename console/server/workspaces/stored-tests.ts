@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 import { STORED_TESTS_MANIFEST } from "../../../engine/paths";
 import type { IResolvedStoredTest } from "../types";
 
@@ -12,12 +11,13 @@ import type { IResolvedStoredTest } from "../types";
 
 export const STORED_TESTS_DIR = "stored-tests";
 
-const manifestSchema = z.array(
-  z.object({
-    path: z.string(),
-    version: z.number().int().positive().nullable(),
-  })
-);
+function isLink(file: string): boolean {
+  try {
+    return fs.lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
 
 /** Writes the tests into <runDir>/stored-tests (with the manifest); the folder. */
 export function placeStoredTests(
@@ -25,6 +25,13 @@ export function placeStoredTests(
   tests: IResolvedStoredTest[]
 ): string {
   const folder = path.join(runDir, STORED_TESTS_DIR);
+  // Only into a folder made here: never through one a branch put there (a link elsewhere).
+  if (fs.existsSync(folder) || isLink(folder)) {
+    throw new Error(
+      `${folder} is there already: stored tests go into a new folder only`
+    );
+  }
+  fs.mkdirSync(folder, { recursive: true });
   for (const test of tests) {
     const file = path.resolve(folder, test.path);
     if (!file.startsWith(`${folder}${path.sep}`)) {
@@ -43,35 +50,44 @@ export function placeStoredTests(
   return folder;
 }
 
-/** The tests a run's folder holds (its stored-tests/); [] when it has none. */
-export function readPlacedStoredTests(runDir: string): IResolvedStoredTest[] {
-  const folder = path.join(runDir, STORED_TESTS_DIR);
-  const manifest = path.join(folder, STORED_TESTS_MANIFEST);
-  if (!fs.existsSync(manifest)) {
-    return [];
-  }
-  const parsed = manifestSchema.safeParse(
-    JSON.parse(fs.readFileSync(manifest, "utf8"))
-  );
-  if (!parsed.success) {
-    return [];
-  }
-  return parsed.data.flatMap((entry) => {
-    const file = path.join(folder, entry.path);
-    return fs.existsSync(file)
-      ? [{ ...entry, yaml: fs.readFileSync(file, "utf8") }]
-      : [];
-  });
-}
+// A stored test's path under tests/ (as the store checks it): nothing that climbs out.
+const STORED_TEST_PATH =
+  /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*\.test\.yaml$/;
 
-/** What the run takes: its parent's (a retry), none (a commit before the store), or the store's. */
+/**
+ * What the run takes: its parent's versions (a retry), read from the store — never from the
+ * parent's run folder, which branch code may have changed — none (a commit before the store), or
+ * what the store resolves.
+ */
 export function storedTestsOfRun(input: {
-  parentRunDir: string | null;
+  parentTests: { path: string; version: number | null }[] | null;
   supportsStored: boolean;
   resolve: () => IResolvedStoredTest[];
+  yamlOf: (testPath: string, version: number) => string | null;
 }): { tests: IResolvedStoredTest[]; skipped: string | null } {
-  if (input.parentRunDir !== null) {
-    return { tests: readPlacedStoredTests(input.parentRunDir), skipped: null };
+  if (input.parentTests !== null) {
+    const tests: IResolvedStoredTest[] = [];
+    const gone: string[] = [];
+    for (const entry of input.parentTests) {
+      const yaml =
+        entry.version === null || !STORED_TEST_PATH.test(entry.path)
+          ? null
+          : input.yamlOf(entry.path, entry.version);
+      if (yaml === null || entry.version === null) {
+        gone.push(`${entry.path} v${entry.version ?? "-"}`);
+      } else {
+        tests.push({ path: entry.path, version: entry.version, yaml });
+      }
+    }
+    return {
+      tests,
+      skipped:
+        gone.length === 0
+          ? null
+          : `these stored tests of the run it retries are no longer in the store: ${gone.join(
+              ", "
+            )}`,
+    };
   }
   if (!input.supportsStored) {
     return {

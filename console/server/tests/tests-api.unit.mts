@@ -42,6 +42,14 @@ describe("checking a test", () => {
     assert.match(check.problems[0]?.message ?? "", /does not allow explore/);
   });
 
+  it("only: is refused: it would narrow every run to one test", () => {
+    const check = checkTest(
+      "demo/x.test.yaml",
+      GOOD.replace("  - name: opens\n", "  - name: opens\n    only: true\n")
+    );
+    assert.match(check.problems[0]?.message ?? "", /only/);
+  });
+
   it("a good test has no problems", () => {
     assert.deepEqual(checkTest("demo/x.test.yaml", GOOD).problems, []);
   });

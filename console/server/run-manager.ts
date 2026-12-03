@@ -1092,10 +1092,13 @@ export class RunManager implements ISweeper {
     // A run of tests takes the store's tests (a retry its parent's), written into its folder.
     if (plan.agent === null && plan.author === null) {
       const decided = storedTestsOfRun({
-        parentRunDir:
-          plan.parentId === null ? null : runDirectory(plan.parentId),
+        parentTests:
+          plan.parentId === null
+            ? null
+            : this.recordOf(plan.parentId).storedTests ?? [],
         supportsStored: await this.workspace.storedTestsSupported(plan.source),
         resolve: () => this.storedFor(plan.env),
+        yamlOf: (testPath, version) => this.tests.yamlOf(testPath, version),
       });
       fs.mkdirSync(runDirectory(id), { recursive: true });
       placeStoredTests(runDirectory(id), decided.tests);

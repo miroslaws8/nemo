@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -156,10 +157,10 @@ class WorkingTree implements IWorkspace {
     profile: string,
     _source: IRunSource,
     refresh: boolean,
-    // The working tree's store is tests/ itself: a listing has them already.
-    _stored: IResolvedStoredTest[]
+    // The working tree's store is tests/ itself ([]); a shared store's (s3) are listed too.
+    stored: IResolvedStoredTest[]
   ): Promise<ICatalogTest[]> {
-    const key = `${env}|${profile}`;
+    const key = `${env}|${profile}|${storedListHash(stored)}`;
     const kept = this.listings.get(key);
     if (
       !refresh &&
@@ -168,13 +169,25 @@ class WorkingTree implements IWorkspace {
     ) {
       return kept.tests;
     }
-    const tests = await listTests({
-      cwd: E2E_ROOT,
-      env: { ...this.ownEnvironment(), E2E_ENV: env, E2E_PROFILE: profile },
-      playwright: ownPlaywright,
-    });
-    this.listings.set(key, { at: Date.now(), tests });
-    return tests;
+    const listing = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-listing-"));
+    try {
+      const storedFolder =
+        stored.length === 0 ? null : placeStoredTests(listing, stored);
+      const tests = await listTests({
+        cwd: E2E_ROOT,
+        env: {
+          ...this.ownEnvironment(),
+          E2E_ENV: env,
+          E2E_PROFILE: profile,
+          ...(storedFolder === null ? {} : { E2E_STORED_TESTS: storedFolder }),
+        },
+        playwright: ownPlaywright,
+      });
+      this.listings.set(key, { at: Date.now(), tests });
+      return tests;
+    } finally {
+      fs.rmSync(listing, { recursive: true, force: true });
+    }
   }
 
   async storedTestsSupported(): Promise<boolean> {

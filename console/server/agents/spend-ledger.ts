@@ -20,76 +20,76 @@ function dayOf(moment: Date): string {
 
 export class SpendLedger {
   private readonly file: string;
+  // What each run spent each day (the last line for a run and day), read once, then kept.
+  private byDay: Map<string, Map<string, number>> | null = null;
 
   constructor(stateDir: string) {
     this.file = path.join(stateDir, "agent-spend.ndjson");
   }
 
+  /** A run's total for `at`'s day (an agent check writes its total once it ends). */
   add(runId: string, usd: number, at: Date = new Date()): void {
+    const day = dayOf(at);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.appendFileSync(
-      this.file,
-      `${JSON.stringify({ day: dayOf(at), runId, usd })}\n`
+    fs.appendFileSync(this.file, `${JSON.stringify({ day, runId, usd })}\n`);
+    this.days().set(day, this.dayMap(day).set(runId, usd));
+  }
+
+  /** Adds `usd` to what a run spent on `at`'s day; the run's new total, every day. */
+  addTo(runId: string, usd: number, at: Date = new Date()): number {
+    const day = dayOf(at);
+    this.add(runId, (this.dayMap(day).get(runId) ?? 0) + usd, at);
+    return this.spentBy(runId);
+  }
+
+  /** What a run spent so far, every day together. */
+  spentBy(runId: string): number {
+    let total = 0;
+    for (const runs of this.days().values()) {
+      total += runs.get(runId) ?? 0;
+    }
+    return total;
+  }
+
+  /** Dollars spent on `at`'s UTC day (each run counted once for that day). */
+  spentOn(at: Date = new Date()): number {
+    return [...this.dayMap(dayOf(at)).values()].reduce(
+      (total, usd) => total + usd,
+      0
     );
   }
 
-  /** Adds `usd` to what a run spent; its new total. */
-  addTo(runId: string, usd: number, at: Date = new Date()): number {
-    const total = this.spentBy(runId) + usd;
-    this.add(runId, total, at);
-    return total;
+  private dayMap(day: string): Map<string, number> {
+    const days = this.days();
+    const runs = days.get(day) ?? new Map<string, number>();
+    days.set(day, runs);
+    return runs;
   }
 
-  /** What a run spent so far (its last line), any day. */
-  spentBy(runId: string): number {
-    let total = 0;
-    for (const entry of this.entries()) {
-      if (entry.runId === runId) {
-        total = entry.usd;
-      }
+  private days(): Map<string, Map<string, number>> {
+    if (this.byDay !== null) {
+      return this.byDay;
     }
-    return total;
-  }
-
-  private entries(): z.infer<typeof lineSchema>[] {
-    let text: string;
+    const days = new Map<string, Map<string, number>>();
+    let text = "";
     try {
       text = fs.readFileSync(this.file, "utf8");
     } catch {
-      return [];
+      text = "";
     }
-    return text.split("\n").flatMap((line) => {
+    for (const line of text.split("\n")) {
       try {
         const entry = lineSchema.safeParse(JSON.parse(line));
-        return entry.success ? [entry.data] : [];
-      } catch {
-        return [];
-      }
-    });
-  }
-
-  /** Dollars spent on `at`'s UTC day (a check counted once, whatever its lines). */
-  spentOn(at: Date = new Date()): number {
-    let text: string;
-    try {
-      text = fs.readFileSync(this.file, "utf8");
-    } catch {
-      return 0;
-    }
-    const day = dayOf(at);
-    const byRun = new Map<string, number>();
-    for (const line of text.split("\n")) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(line);
+        if (entry.success) {
+          const runs = days.get(entry.data.day) ?? new Map<string, number>();
+          runs.set(entry.data.runId, entry.data.usd);
+          days.set(entry.data.day, runs);
+        }
       } catch {
         continue;
       }
-      const entry = lineSchema.safeParse(parsed);
-      if (entry.success && entry.data.day === day) {
-        byRun.set(entry.data.runId, entry.data.usd);
-      }
     }
-    return [...byRun.values()].reduce((total, usd) => total + usd, 0);
+    this.byDay = days;
+    return days;
   }
 }

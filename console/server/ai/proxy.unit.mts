@@ -146,3 +146,44 @@ describe("run tokens", () => {
     assert.equal(tokens.runOf(token), null);
   });
 });
+
+describe("provider errors", () => {
+  it("come back without the console's key", async () => {
+    const protocol: IModelProtocol = {
+      async complete() {
+        throw new Error("401: invalid key console-secret for this project");
+      },
+    };
+    const proxy = new ModelProxy({
+      settingsFor: () => SETTINGS,
+      keyOf: () => "console-secret",
+      ledger: new SpendLedger(
+        fs.mkdtempSync(path.join(os.tmpdir(), "ledger-"))
+      ),
+      dailyUsd: () => 20,
+      protocols: { openai: protocol, anthropic: protocol },
+    });
+    await assert.rejects(
+      proxy.complete({ runId: "r9", env: "s", profile: "p" }, "tools", REQUEST),
+      (error: unknown) =>
+        error instanceof Error &&
+        !error.message.includes("console-secret") &&
+        error.message.includes("***") &&
+        "status" in error &&
+        error.status === 502
+    );
+  });
+});
+
+describe("the spend ledger", () => {
+  it("counts a run that spans midnight once per day", () => {
+    const ledger = new SpendLedger(
+      fs.mkdtempSync(path.join(os.tmpdir(), "ledger-"))
+    );
+    ledger.addTo("long", 1, new Date("2026-12-03T23:59:00Z"));
+    ledger.addTo("long", 2, new Date("2026-12-04T00:01:00Z"));
+    assert.equal(ledger.spentOn(new Date("2026-12-03T12:00:00Z")), 1);
+    assert.equal(ledger.spentOn(new Date("2026-12-04T12:00:00Z")), 2);
+    assert.equal(ledger.spentBy("long"), 3);
+  });
+});

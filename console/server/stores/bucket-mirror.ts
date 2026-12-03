@@ -97,15 +97,19 @@ export class BucketMirror {
     );
   }
 
+  // Only over the meta.json this console last saw (its ETag): a change another console made in
+  // between is refused (409), never lost.
   async writeMeta(
     name: string,
     versions: ISkillVersion[],
     prod: ISkillPromotion | null
   ): Promise<void> {
+    const seen = this.readIndex()[`${name}/${META}`];
     await this.bucket.write(
       `${this.folder}${name}/${META}`,
       metaText(versions, prod),
-      false
+      seen === undefined,
+      seen
     );
     await this.sync();
   }

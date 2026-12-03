@@ -486,8 +486,14 @@ export interface IBucketObject {
 export interface IBucket {
   list(folder: string): Promise<IBucketObject[]>;
   read(key: string): Promise<string>;
-  // `onlyIfNew`: refused (409) when the key is there already.
-  write(key: string, text: string, onlyIfNew: boolean): Promise<void>;
+  // `onlyIfNew`: refused (409) when the key is there already; `ifMatch`: refused (409) when the
+  // object is no longer at that ETag (another console changed it).
+  write(
+    key: string,
+    text: string,
+    onlyIfNew: boolean,
+    ifMatch?: string
+  ): Promise<void>;
   remove(key: string): Promise<void>;
 }
 

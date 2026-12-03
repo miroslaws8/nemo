@@ -99,7 +99,12 @@ export class SkillBucket implements IBucket {
   }
 
   /** Writes one object; `onlyIfNew`: refused (409) when the key is there already. */
-  async write(key: string, text: string, onlyIfNew: boolean): Promise<void> {
+  async write(
+    key: string,
+    text: string,
+    onlyIfNew: boolean,
+    ifMatch?: string
+  ): Promise<void> {
     await this.client
       .send(
         new PutObjectCommand({
@@ -110,10 +115,18 @@ export class SkillBucket implements IBucket {
             ? "application/json"
             : "application/yaml",
           IfNoneMatch: onlyIfNew ? "*" : undefined,
+          IfMatch: ifMatch,
         }),
         { abortSignal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) }
       )
-      .catch((error: unknown) => this.failed(error));
+      .catch((error: unknown) =>
+        this.failed(
+          error,
+          ifMatch === undefined
+            ? "Another console wrote this version first: open it again"
+            : "Another console changed it first: open it again"
+        )
+      );
   }
 
   async remove(key: string): Promise<void> {
@@ -125,15 +138,15 @@ export class SkillBucket implements IBucket {
       .catch((error: unknown) => this.failed(error));
   }
 
-  private failed(error: unknown): never {
+  private failed(
+    error: unknown,
+    conflict = "Another console wrote this version first: open it again"
+  ): never {
     if (
       error instanceof S3ServiceException &&
       error.$metadata.httpStatusCode === 412
     ) {
-      throw new HttpError(
-        409,
-        "Another console wrote this version first: open the skill again"
-      );
+      throw new HttpError(409, conflict);
     }
     throw new HttpError(
       502,

@@ -5,7 +5,6 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   placeStoredTests,
-  readPlacedStoredTests,
   storedListHash,
   storedTestsOfRun,
 } from "./stored-tests.ts";
@@ -40,27 +39,40 @@ describe("stored tests of a run", () => {
         { path: "regression/quizzes/b.test.yaml", version: 1 },
       ]
     );
-    assert.deepEqual(readPlacedStoredTests(dir), TESTS);
   });
 
-  it("a retry takes its parent's tests, not the store's newer ones", () => {
-    const parent = runDir();
-    placeStoredTests(parent, TESTS);
+  it("a retry takes its parent's versions from the store, never from the run folder", () => {
     const decided = storedTestsOfRun({
-      parentRunDir: parent,
+      parentTests: [
+        { path: "demo/a.test.yaml", version: 2 },
+        { path: "../escape.test.yaml", version: 1 },
+        { path: "demo/gone.test.yaml", version: 4 },
+      ],
       supportsStored: true,
       resolve: () => [
         { path: "demo/a.test.yaml", version: 3, yaml: "suite: newer\n" },
       ],
+      yamlOf: (testPath, version) =>
+        testPath === "demo/a.test.yaml" && version === 2 ? "suite: a\n" : null,
     });
-    assert.deepEqual(decided, { tests: TESTS, skipped: null });
+    assert.deepEqual(decided.tests, [
+      { path: "demo/a.test.yaml", version: 2, yaml: "suite: a\n" },
+    ]);
+    assert.match(decided.skipped ?? "", /demo\/gone\.test\.yaml v4/);
+  });
+
+  it("placing refuses a folder that is there already (a branch's own stored-tests entry)", () => {
+    const dir = runDir();
+    fs.symlinkSync(os.tmpdir(), path.join(dir, "stored-tests"));
+    assert.throws(() => placeStoredTests(dir, TESTS), /already/);
   });
 
   it("a commit that predates the store gets none, and says so", () => {
     const decided = storedTestsOfRun({
-      parentRunDir: null,
+      parentTests: null,
       supportsStored: false,
       resolve: () => TESTS,
+      yamlOf: () => null,
     });
     assert.deepEqual(decided.tests, []);
     assert.match(decided.skipped ?? "", /older than the test store/);
@@ -68,9 +80,10 @@ describe("stored tests of a run", () => {
 
   it("a new run takes what the store resolves", () => {
     const decided = storedTestsOfRun({
-      parentRunDir: null,
+      parentTests: null,
       supportsStored: true,
       resolve: () => TESTS,
+      yamlOf: () => null,
     });
     assert.deepEqual(decided, { tests: TESTS, skipped: null });
   });

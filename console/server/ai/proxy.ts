@@ -103,11 +103,21 @@ export class ModelProxy {
         )} (QA_CONSOLE_AI_DAILY_USD): it starts again tomorrow (UTC)`
       );
     }
-    const reply = await this.deps.protocols[model.protocol].complete(
-      model,
-      key,
-      request
-    );
+    let reply: IModelReply;
+    try {
+      reply = await this.deps.protocols[model.protocol].complete(
+        model,
+        key,
+        request
+      );
+    } catch (error) {
+      // A provider's error goes back to branch code: never with the console's key in it.
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpError(
+        502,
+        key === null || key === "" ? message : message.split(key).join("***")
+      );
+    }
     this.deps.ledger.addTo(
       run.runId,
       (reply.usage.inputTokens * model.usdPerMillion.input +

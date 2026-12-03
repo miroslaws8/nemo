@@ -4,6 +4,8 @@ import type { Request, Response } from "express";
 import { ACCESS, SETTINGS } from "../core/tokens";
 import { HttpError } from "../http-error";
 import type { IAccessControl, IConsoleSettings } from "../types";
+import { RunTokens } from "../ai/run-tokens";
+import { AI_COMPLETE_PATH, aiProxyCaller, shouldAudit } from "./request-rules";
 import { auditDetail } from "./audit-details";
 import { requestState, setRequestState } from "./request-state";
 
@@ -19,14 +21,6 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const PROBE_PATHS: ReadonlySet<string> = new Set(["/api/health", "/api/ready"]);
 // CI sends its runs with a token, not a session cookie: no browser, no Origin to check.
 const INGEST_PATH = /^\/api\/ingest\//;
-// The events of a CI run come in many small batches: only opening its stream is audited.
-const INGEST_EVENTS_PATH = /^\/api\/ingest\/streams\/[^/]+\/events$/;
-// Checks a skill.yaml and changes nothing; the Skills page asks at every pause in typing.
-const SKILL_CHECK_PATH = "/api/skills/check";
-// A run's model calls (the model proxy): authorised by the run's token, from the run's process —
-// no browser, no Origin, the console's own loopback Host; many calls, none audited. Screenshots
-// make them large.
-const AI_COMPLETE_PATH = "/api/ai/complete";
 const MAX_AI_BODY_BYTES = 25 * 1024 * 1024;
 const FILES_ORIGIN_PATH = /^\/t\//;
 
@@ -71,26 +65,13 @@ function readJsonBody(
 }
 
 // Every change (or attempt) and every refusal; the sign-in routes write their own.
-function shouldAudit(
-  method: string,
-  pathname: string,
-  status: number
-): boolean {
-  return (
-    (method === "POST" &&
-      !pathname.startsWith("/auth/") &&
-      !INGEST_EVENTS_PATH.test(pathname) &&
-      pathname !== SKILL_CHECK_PATH &&
-      pathname !== AI_COMPLETE_PATH) ||
-    status === 403
-  );
-}
 
 @Injectable()
 export class RequestMiddleware implements NestMiddleware {
   constructor(
     @Inject(SETTINGS) private readonly settings: IConsoleSettings,
-    @Inject(ACCESS) private readonly access: IAccessControl
+    @Inject(ACCESS) private readonly access: IAccessControl,
+    private readonly tokens: RunTokens
   ) {}
 
   use(
@@ -149,6 +130,13 @@ export class RequestMiddleware implements NestMiddleware {
       }
       // Nothing of the console's may be framed by another origin (the files origin above all).
       response.setHeader("x-frame-options", "SAMEORIGIN");
+    }
+    // A model call's token is checked before its large body is read.
+    if (
+      pathname === AI_COMPLETE_PATH &&
+      aiProxyCaller(request.headers.authorization, this.tokens) === null
+    ) {
+      throw new HttpError(401, "not a token of a run that is going");
     }
     if (request.method === "POST") {
       request.body = await readJsonBody(
