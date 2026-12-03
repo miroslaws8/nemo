@@ -6,6 +6,7 @@ import { E2E_ROOT } from "./paths";
 import { describeRateLimitHits, pauseForHits, sleep } from "./rate-limit";
 import { PARAMS_VARIABLE, targetSchema } from "./schema";
 import { SETUPS_BY_NAME } from "./setups";
+import { holdStepRunner } from "./step-runner";
 import { STEPS_BY_KEYWORD } from "./steps";
 import { getTemplate, resolveTemplateParams } from "./templates";
 import type {
@@ -449,3 +450,6 @@ export async function runTestCase(
 
   await runSteps(testCase.steps, context, TEST_FRAME);
 }
+
+// The explore step runs nemo's steps through this (engine/step-runner.ts).
+holdStepRunner(runSteps, TEST_FRAME);

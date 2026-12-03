@@ -1,3 +1,4 @@
+import { runNestedSteps } from "../../step-runner";
 import type {
   IExploreDeps,
   IExploreSettings,
@@ -67,11 +68,9 @@ export async function createExploreActor(
     }
     const before = page.url();
     position += 1;
-    // Loaded when a step runs: the runner imports the steps, this step among them.
-    const { runSteps, TEST_FRAME } = await import("../../runner");
     let error: string | null = null;
     try {
-      await runSteps(
+      await runNestedSteps(
         [
           {
             kind: "action",
@@ -85,8 +84,7 @@ export async function createExploreActor(
             },
           },
         ],
-        context,
-        TEST_FRAME
+        context
       );
     } catch (thrown) {
       error = firstLine(thrown);
