@@ -285,6 +285,13 @@ pnpm skills:pull                            # the store's skills for Hermes run 
   let a runner replace the console's folders: the console does not start on it and says so.
 - **The files host** (`qa-files.example.com`, `QA_CONSOLE_FILES_URL`) reaches the same Service; the
   console answers it with run files only (`/t/…`).
+- **A known risk: debugging ports on loopback.** A test with an `agent` step runs a Chromium with a
+  remote-debugging port on 127.0.0.1 (no password), signed in as the test; an agent check's Hermes
+  browser has one too. Every process in the pod may attach to it, so the branch code of another
+  run going at the same time (another runner user) could drive a signed-in browser of this one.
+  Accepted for now (docs/guide.md → Agent steps). Where it matters, keep one run at a time
+  (`QA_CONSOLE_MAX_ACTIVE_RUNS: "1"`, as the reference sets) on the console that tests guarded
+  environments, or give each runner a network namespace of its own.
 
 ## Checked on k3s with this reference
 

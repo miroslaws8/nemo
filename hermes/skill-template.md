@@ -48,6 +48,7 @@ Any other words are a note from whoever started the skill: follow it within this
 **You are attached to a test's browser.** It is open on the app, on the page the test left, signed in as the test account (or on a public site that needs none). This replaces the shared contract's Credentials section and its Browser resilience retry:
 - Start from the current page: do not open `<base>` first, do not log in, never use the vault.
 - Use this tab only: never call `new_tab()`, never pass a session name to `browser_exec`, never start a new browser session. Navigate with `goto_url(url)`.
+- Keep the page's size and device as they are (the test set them): never resize the viewport (`set_viewport_size`), even where a rule below asks for a window size.
 - On a timeout or a blank page, wait and retry once in this tab.
 - If a page asks you to sign in, stop: `RESULT: FAIL — the test's session was lost`.
 {{/attached}}

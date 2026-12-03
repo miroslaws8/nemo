@@ -791,7 +791,10 @@ store's version for the environment's `skill_channel`, which the console writes 
 folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs the versions
 its parent ran, taken from the store again (never from the parent's folder), and is refused when
 the store no longer has one.
-Of two skills with one name, the step runs the one an agent check would. Only `read_only` and `records_activity`
+Of two skills with one name, the step runs the store's where the store wins (the skill store) and
+it has a version on the environment's channel, else the repo's: unlike an agent check, which
+offers no skill of that name until a version is promoted to prod, a step on prod then runs the
+repo's. Only `read_only` and `records_activity`
 skills: one that creates data is refused, since the test's cleanup could not find what Hermes
 made. A `read_only` skill runs behind the engine's guard, not only its prompt: while Hermes runs,
 every request of the test's browser context that is not a read (GET, HEAD, OPTIONS) is aborted
@@ -838,6 +841,15 @@ another browser holds it, and the launch tries another port (three tries). Befor
 the step checks that the test's page is listed at the port, so Hermes never attaches to another
 run's browser. Every other test runs in the worker's browser as before, with no port.
 
+**A known risk: the port is open to the machine.** The remote-debugging port listens on
+127.0.0.1 without a password, and the agent browser is signed in as the test (on prod too). Any
+process of the machine may attach to it while the test runs, other users' included: on a server
+console, the branch code of another run going at the same time (another runner user) could drive
+this run's signed-in browser. It is accepted for now, as for agent checks, whose Hermes browser
+has a debugging port too. Where that matters, run one run at a time on the console that tests a
+guarded environment (`QA_CONSOLE_MAX_ACTIVE_RUNS: 1`), or give each runner a network namespace
+of its own.
+
 **The skill, attached.** The step fills the skill in for a test's browser
 (`renderSkill(…, "attached")`: the same `skill.yaml` and `hermes/skill-template.md` as
 `pnpm skills`). Hermes starts from the current page, does not log in or open the vault, uses this
@@ -852,10 +864,14 @@ port (`browser.cdp_url`), names the model and the tools (`browser`, `terminal`, 
 token, is in the home's `.hermes/.env` (readable by its owner only) while the chat runs, and
 nowhere else: not in `config.yaml`, the command line or Hermes's environment. The step exports
 Hermes's session only to read what it spent and deletes it at once (it holds the whole
-transcript); Hermes's stream is what it keeps and attaches. Hermes prepares a
-runtime of its own in every new home before the chat starts: about 380 MB and 14 s. A console's
-run pays that for each agent step; under `reports/agent-steps` a home is kept and used again by
-the next local run of the same test (its old screenshots and stream are removed first).
+transcript); Hermes's stream is what it keeps and attaches. Run through Hermes's launcher script
+(`~/.hermes/hermes-agent/.hermes/bin/hermes`), Hermes prepared a runtime of its own in every new
+home before the chat started: about 380 MB and 14 s, which a console's run would pay for each
+agent step. The installed venv's `hermes` (what the Dockerfile and `ci/install-hermes.sh` link,
+and what [Agent tests](#agent-tests) points `QA_CONSOLE_HERMES` at on a Mac) is expected not to
+prepare one per home; that is not measured yet. Point `QA_HERMES` and `QA_CONSOLE_HERMES` at the
+venv's `bin/hermes`. Under `reports/agent-steps` a home is kept and used again by the next local
+run of the same test (its old screenshots and stream are removed first).
 
 **The result.** `RESULT: PASS` passes the step; `RESULT: FAIL` fails it with that line. Past
 `time_cap_s` and a minute's grace the step stops Hermes (its processes, then its gateway; the key
