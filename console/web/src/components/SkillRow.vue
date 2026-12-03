@@ -7,32 +7,28 @@ import {
   formatUsd,
   formatWhen,
 } from "@/lib/format";
-import { runPath, skillPath } from "@/lib/paths";
+import { agentTestPath, runPath } from "@/lib/paths";
 import { linkOrigin, SAFETY_WORDS } from "@/lib/skills";
 import { RUN_STATUS_LOOKS, TONE_CLASSES } from "@/lib/status";
+import { KIND_WORDS, TEST_ROW_COLUMNS } from "@/lib/test-list";
 import { toneOfEnvironment } from "@/state/runs";
 import SkillChips from "./SkillChips.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StatusIcon from "./StatusIcon.vue";
 
-// One skill in the list: its safety as a dot · title · name · description · its markers (where it
-// comes from, what prod runs, a problem, why the console cannot run it, where CI runs it) · its
-// last check. The title is the row's link and stretches over it; what has a title of its own (the
-// dot, the markers, the last check, a link to its run) sits above that. Below `lg` the name and
-// CI's environments go, the description below `md`, the chips below `sm`, where the last check
-// also keeps only its own width: the title stays readable. Every column template is a whole class
-// name, so Tailwind finds it.
+// An agent test in the Tests page's list: its safety as a dot · title · kind · name · description ·
+// its markers (where it comes from, what prod runs, a problem, why the console cannot run it, where
+// CI runs it) · its last check. The title is the row's link and stretches over it; what has a title
+// of its own (the dot, the markers, the last check, a link to its run) sits above that. Below `lg`
+// the name and CI's environments go, the description below `md`, the chips below `sm`, where the
+// last check also keeps only its own width: the title stays readable. The grid is the one every
+// row of the list shares (TEST_ROW_COLUMNS).
 
 const props = defineProps<{
   skill: ISkillSummary;
   branch: string | null;
   now: number;
 }>();
-
-// From `sm` no track depends on a row's own content (the markers' least of all), so the name,
-// the description, the markers and the last check start at the same place in every row.
-const COLUMNS =
-  "grid-cols-[6px_minmax(0,1fr)_minmax(0,auto)_auto] sm:grid-cols-[6px_minmax(8rem,1fr)_minmax(0,12rem)_9rem] md:grid-cols-[6px_minmax(8rem,2fr)_minmax(0,3fr)_minmax(0,10rem)_9rem] lg:grid-cols-[6px_minmax(8rem,2fr)_10rem_minmax(0,3fr)_minmax(0,10rem)_9rem] xl:grid-cols-[6px_minmax(8rem,2fr)_10rem_minmax(0,3fr)_minmax(0,12rem)_9rem]";
 
 const safety = computed(() =>
   props.skill.safety === null ? null : SAFETY_WORDS[props.skill.safety]
@@ -63,7 +59,7 @@ const lastRun = computed(() => {
 <template>
   <div
     class="relative grid h-[38px] items-center gap-3 border-b border-border/60 px-4 text-sm transition-colors hover:bg-muted has-[a:focus-visible]:bg-muted"
-    :class="COLUMNS"
+    :class="TEST_ROW_COLUMNS"
   >
     <span
       class="relative z-1 size-1.5 rounded-full"
@@ -73,9 +69,14 @@ const lastRun = computed(() => {
       <span v-if="safety !== null" class="sr-only">{{ safety.label }}</span>
     </span>
     <RouterLink
-      :to="skillPath(skill.name, linkOrigin(skill), branch)"
+      :to="agentTestPath(skill.name, linkOrigin(skill), branch)"
       class="truncate font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
       >{{ skill.title ?? skill.name }}</RouterLink
+    >
+    <span
+      class="relative z-1 text-xs text-muted-foreground"
+      :title="KIND_WORDS.agent.title"
+      >{{ KIND_WORDS.agent.label }}</span
     >
     <span class="truncate font-mono text-xs text-faint max-lg:hidden">{{
       skill.name

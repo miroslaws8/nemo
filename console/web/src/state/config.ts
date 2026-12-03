@@ -44,13 +44,13 @@ const STORE_WORDS: Record<ISkillStoreKind, IStoreWords> = {
   },
   registry: {
     addSkill:
-      "Adding saves it in the skill store, which every console shares: it runs at once on local and staging, and on prod once a version is promoted.",
+      "Adding saves it in the shared store, which every console shares: it runs at once on local and staging, and on prod once a version is promoted.",
     replaceSkill:
-      "Saving makes it version {version} in the skill store: local and staging run it at once, prod keeps its promoted version; a check that ran an earlier version keeps it when run again.",
+      "Saving makes it version {version} in the shared store: local and staging run it at once, prod keeps its promoted version; a check that ran an earlier version keeps it when run again.",
   },
 };
 
-/** What this console's skill store means for the Skills pages. */
+/** What this console's skill store means for the agent test pages. */
 export const storeWords = computed(
   () => STORE_WORDS[consoleConfig.value?.skillStore.kind ?? "working-tree"]
 );

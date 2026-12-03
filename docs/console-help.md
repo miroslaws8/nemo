@@ -25,7 +25,8 @@ console on a server: you sign in with your app account, the sidebar shows the lo
 - **New run** (or the **C** key) starts something.
 - **Runs** is the home page: every run, the newest on top.
 - **CI** lists the pipelines that test each deploy (only when the console is connected to them).
-- **Skills** lists what agent checks can do.
+- **Tests** lists the tests of two kinds: YAML tests (Playwright runs them) and agent tests (an
+  AI agent follows them; an agent check runs one).
 - **Trackers** shows whether Jira and ClickUp are connected (see
   [File an issue in Jira or ClickUp](#file-an-issue-in-jira-or-clickup)).
 - **Environments**: one line per website. The dot shows how its current or last run is going, a

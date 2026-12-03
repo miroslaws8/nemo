@@ -16,7 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useSkillEditor } from "@/composables/useSkillEditor";
 import { skillStart } from "@/state/dialogs";
 import { useSkillDetail, useSkillTemplates } from "@/composables/useSkills";
-import { newSkillPath, skillsPath } from "@/lib/paths";
+import { agentTestsPath, newAgentTestPath } from "@/lib/paths";
 import {
   draftFromFields,
   draftFromYaml,
@@ -27,7 +27,7 @@ import {
 import { skillNameHint } from "@/lib/skills";
 import type { ISkillDraft } from "@/types";
 
-// A new skill made in a form: from a template (`template`), from a copy of a skill (`from`), or
+// A new agent test made in a form: from a template (`template`), from a copy of one (`from`), or
 // blank. The form makes the skill.yaml the console checks at every pause; "YAML" shows that file
 // to edit by hand, and back. The template's [[…]] places must be filled in before it can be added.
 
@@ -85,7 +85,7 @@ if (ready.value) {
   startYaml.value = draftToYaml(draft.value);
 }
 
-// A skill AI wrote from a description: the form opens on it, as unsaved work.
+// An agent test AI wrote from a description: the form opens on it, as unsaved work.
 const written = skillStart.value;
 skillStart.value = null;
 if (written !== null && ready.value) {
@@ -133,17 +133,17 @@ const crumb = computed(() =>
 
 const pageTitle = computed(() =>
   props.from !== null
-    ? `A new skill from ${props.from}`
+    ? `A new agent test from ${props.from}`
     : chosenTemplate.value !== null
     ? chosenTemplate.value.label
-    : "A new skill"
+    : "A new agent test"
 );
 
 useTitle(
   computed(() =>
     props.from !== null
-      ? `A copy of ${props.from} · Skills · Nemo`
-      : "A new skill · Skills · Nemo"
+      ? `A copy of ${props.from} · Tests · Nemo`
+      : "A new agent test · Tests · Nemo"
   )
 );
 
@@ -168,7 +168,7 @@ function chooseMode(value: unknown): void {
     const read = draftFromYaml(yamlText.value);
     if (read === null) {
       yamlProblem.value =
-        "This YAML does not read as a skill's fields: fix it to go back to the form.";
+        "This YAML does not read as an agent test's fields: fix it to go back to the form.";
       return;
     }
     draft.value = read;
@@ -201,8 +201,8 @@ async function showProblem(problem: ISkillProblem): Promise<void> {
 <template>
   <PageBar
     :crumbs="[
-      { label: 'Skills', to: skillsPath() },
-      { label: 'New skill', to: newSkillPath() },
+      { label: 'Tests', to: agentTestsPath() },
+      { label: 'New agent test', to: newAgentTestPath() },
     ]"
     :title="pageTitle"
   >
@@ -224,7 +224,7 @@ async function showProblem(problem: ISkillProblem): Promise<void> {
           aria-labelledby="compose-skill"
           class="min-w-0 space-y-6"
         >
-          <h2 id="compose-skill" class="sr-only">The skill</h2>
+          <h2 id="compose-skill" class="sr-only">The agent test</h2>
           <div class="grid gap-1.5">
             <Label :for="ids.name">Name</Label>
             <Input
@@ -309,7 +309,7 @@ async function showProblem(problem: ISkillProblem): Promise<void> {
           </p>
           <div class="ml-auto flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" size="sm" as-child>
-              <RouterLink :to="newSkillPath()">Cancel</RouterLink>
+              <RouterLink :to="newAgentTestPath()">Cancel</RouterLink>
             </Button>
             <Button size="sm" :disabled="!canSave" @click="save()">{{
               saveLabel

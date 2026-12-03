@@ -17,7 +17,7 @@ const RESULT_LINE = /^[ \t]*RESULT:[ \t]*(PASS|FAIL)\b[ \t:,.—–-]*(.*)$/m;
 
 // What a finished check says when neither its errors nor its report do.
 const ENDINGS: Partial<Record<IRunStatus, string>> = {
-  passed: "The skill's checks passed.",
+  passed: "The agent test's checks passed.",
   interrupted: "Stopped before the agent reported.",
   timedout: "It ran past its time and was stopped.",
   killed: "Force-stopped: the agent did not report.",
@@ -60,7 +60,7 @@ export function verdictLine(
     return (
       ownWords(error) ??
       (RESULT_LINE.test(error)
-        ? "The skill found a problem: its report says what."
+        ? "The agent test found a problem: its report says what."
         : error)
     );
   }

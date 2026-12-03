@@ -21,7 +21,7 @@ import { refusalOf } from "@/state/access";
 import type { IPermission } from "@/types";
 import DisabledReason from "./DisabledReason.vue";
 
-// Makes one version of a stored skill the one prod runs (its skill_channel), after a question:
+// Makes one version of a stored agent test the one prod runs (its skill_channel), after a question:
 // prod's checks, CI's after a deploy among them, run it from the next one on. Below `sm` its
 // button keeps only its icon (the word stays for screen readers), so a version's row keeps one line.
 

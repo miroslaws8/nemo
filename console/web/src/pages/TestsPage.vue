@@ -3,8 +3,10 @@ import { PlusIcon } from "@lucide/vue";
 import { useTitle } from "@vueuse/core";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
-import NoteBanner from "@/components/NoteBanner.vue";
+import DisabledReason from "@/components/DisabledReason.vue";
 import PageBar from "@/components/PageBar.vue";
+import SkillChip from "@/components/SkillChip.vue";
+import SkillRow from "@/components/SkillRow.vue";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -13,17 +15,33 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useClock } from "@/composables/useClock";
+import { useSkillList } from "@/composables/useSkills";
 import { useTestList } from "@/composables/useTests";
-import { editTestPath, testPath, testsPath } from "@/lib/paths";
-import { mayEditTests } from "@/state/access";
-import { consoleConfig } from "@/state/config";
+import { newTestPath, testPath, testsPath } from "@/lib/paths";
+import { sourceWords, STORE_WORDS } from "@/lib/skills";
+import { TONE_CLASSES } from "@/lib/status";
+import { KIND_WORDS, TEST_ROW_COLUMNS, testListGroups } from "@/lib/test-list";
+import { mayEditSkills, mayEditTests } from "@/state/access";
+import { consoleConfig, environmentNamed } from "@/state/config";
+import type { IPermission, ITestKind } from "@/types";
 
-// The tests of an environment (docs/console-help.md → Tests): its branch's own (read-only: they
-// change in git) and the console's stored ones, which a person writes here. A stored test with the
-// path of a branch's file replaces it in runs (shadowed).
+// The tests of an environment (docs/console-help.md → Tests), of two kinds: YAML tests (Playwright
+// runs them) and agent tests (Hermes follows them). Each kind comes from the branch (read-only:
+// they change in git) and from the console's store, where a person writes them; `kind` shows one
+// kind only. A stored YAML test with the path of a branch's file replaces it in runs; of two agent
+// tests of one name, the row says which runs. `branch` (the old Skills page's ref) picks the
+// branch of the agent tests; by default it is the environment's.
 
-const props = defineProps<{ env: string | null }>();
+const props = defineProps<{
+  env: string | null;
+  kind: ITestKind | null;
+  branch: string | null;
+}>();
 const router = useRouter();
+const now = useClock();
 useTitle("Tests · Nemo");
 
 const environments = computed(
@@ -38,14 +56,114 @@ const shownEnv = computed(
     environments.value[0] ??
     null
 );
-const { value: list, loading, error } = useTestList(shownEnv);
-const writing = computed(() => mayEditTests());
-const shadowed = computed(() => new Set(list.value?.shadowed ?? []));
+
+// The branch of the agent tests: the one asked for, else the environment's on a console that
+// tests branches (null: the default environment's, or the working tree).
+const agentBranch = computed((): string | null => {
+  if (props.branch !== null) {
+    return props.branch;
+  }
+  const config = consoleConfig.value;
+  if (
+    config === null ||
+    config.testsFrom !== "git" ||
+    shownEnv.value === null
+  ) {
+    return null;
+  }
+  const branch = environmentNamed(shownEnv.value)?.branch ?? null;
+  const defaultBranch =
+    environmentNamed(config.defaultEnvironment)?.branch ?? null;
+  return branch === defaultBranch ? null : branch;
+});
+
+// Each list loads on its own: one that fails leaves the other shown.
+const {
+  value: yamlList,
+  loading: yamlLoading,
+  error: yamlError,
+  reload: reloadYaml,
+} = useTestList(shownEnv);
+const {
+  list: agentList,
+  loading: agentLoading,
+  error: agentError,
+  reload: reloadAgent,
+} = useSkillList(agentBranch);
+
+const loading = computed(() => yamlLoading.value || agentLoading.value);
+const groups = computed(() =>
+  testListGroups(
+    yamlList.value,
+    agentList.value,
+    props.kind,
+    agentList.value === null ? null : sourceWords(agentList.value.source)
+  )
+);
+// The lists the page shows that failed, each with its Try again.
+const failures = computed(() =>
+  [
+    {
+      key: "yaml",
+      error: props.kind === "agent" ? null : yamlError.value,
+      retry: reloadYaml,
+    },
+    {
+      key: "agent",
+      error: props.kind === "yaml" ? null : agentError.value,
+      retry: reloadAgent,
+    },
+  ].filter((failure) => failure.error !== null)
+);
+// Nothing to show yet: a list the page shows has neither answered nor failed.
+const reading = computed(
+  () =>
+    (props.kind !== "agent" &&
+      yamlList.value === null &&
+      yamlError.value === null) ||
+    (props.kind !== "yaml" &&
+      agentList.value === null &&
+      agentError.value === null)
+);
+
+const testStore = computed(
+  () =>
+    consoleConfig.value?.testStore ?? {
+      kind: "working-tree" as const,
+      channels: false,
+    }
+);
+const storeWords = computed(() => STORE_WORDS[testStore.value.kind]);
+
+// New test opens the chooser while either kind may be added (it greys the other, saying why).
+const writing = computed((): IPermission => {
+  const permissions = [mayEditTests(), mayEditSkills()];
+  if (permissions.some((permission) => permission.allowed)) {
+    return { allowed: true, reason: null };
+  }
+  const reasons = [
+    ...new Set(permissions.map((permission) => permission.reason ?? "")),
+  ].filter((reason) => reason !== "");
+  return { allowed: false, reason: reasons.join(" ") };
+});
+
+const KIND_FILTERS: { value: "all" | ITestKind; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "yaml", label: KIND_WORDS.yaml.label },
+  { value: "agent", label: KIND_WORDS.agent.label },
+];
+const SKELETON_ROWS = 6;
 
 function pickEnv(value: unknown): void {
   if (typeof value === "string") {
-    void router.replace(testsPath(value));
+    void router.replace(testsPath({ env: value, kind: props.kind }));
   }
+}
+
+function pickKind(value: unknown): void {
+  // A second click on the kind shown clears it: both kinds again.
+  const kind = value === "yaml" || value === "agent" ? value : null;
+  void router.replace(testsPath({ env: props.env, kind, ref: props.branch }));
 }
 </script>
 
@@ -53,11 +171,32 @@ function pickEnv(value: unknown): void {
   <PageBar>
     Tests
     <template #actions>
+      <ToggleGroup
+        type="single"
+        size="sm"
+        :spacing="0.5"
+        :model-value="kind ?? 'all'"
+        aria-label="Kind of test"
+        @update:model-value="pickKind"
+      >
+        <ToggleGroupItem
+          v-for="filter in KIND_FILTERS"
+          :key="filter.value"
+          :value="filter.value"
+          class="h-7 px-2 text-xs max-sm:px-1.5 data-[state=on]:bg-muted data-[state=on]:text-foreground data-[state=off]:text-muted-foreground"
+        >
+          {{ filter.label }}
+        </ToggleGroupItem>
+      </ToggleGroup>
       <Select
         :model-value="shownEnv ?? undefined"
         @update:model-value="pickEnv"
       >
-        <SelectTrigger size="sm" class="w-40" aria-label="Environment">
+        <SelectTrigger
+          size="sm"
+          class="w-40 max-sm:w-24"
+          aria-label="Environment"
+        >
           <SelectValue placeholder="An environment" />
         </SelectTrigger>
         <SelectContent>
@@ -66,68 +205,163 @@ function pickEnv(value: unknown): void {
           </SelectItem>
         </SelectContent>
       </Select>
-      <Button v-if="writing.allowed" size="sm" as-child>
-        <RouterLink :to="editTestPath(null)">
+      <DisabledReason
+        v-slot="{ describedBy }"
+        :reason="writing.allowed ? null : writing.reason"
+      >
+        <Button v-if="writing.allowed" size="sm" as-child>
+          <RouterLink :to="newTestPath(kind)">
+            <PlusIcon aria-hidden="true" />
+            <span class="max-sm:sr-only">New test</span>
+          </RouterLink>
+        </Button>
+        <Button v-else size="sm" disabled :aria-describedby="describedBy">
           <PlusIcon aria-hidden="true" />
-          New test
-        </RouterLink>
-      </Button>
+          <span class="max-sm:sr-only">New test</span>
+        </Button>
+      </DisabledReason>
     </template>
   </PageBar>
 
-  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-6">
-    <NoteBanner v-if="error !== null" tone="fail">{{ error }}</NoteBanner>
-    <p v-if="loading && list === null" class="text-sm text-muted-foreground">
-      Reading the tests…
+  <div
+    v-for="failure in failures"
+    :key="failure.key"
+    class="flex min-h-[38px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 px-4 py-1.5 text-sm"
+    :class="TONE_CLASSES.fail.soft"
+    role="alert"
+  >
+    <p class="min-w-0 flex-1" :class="TONE_CLASSES.fail.text">
+      {{ failure.error }}
     </p>
+    <Button size="sm" variant="outline" @click="failure.retry()"
+      >Try again</Button
+    >
+  </div>
 
-    <section v-if="list !== null" aria-labelledby="stored-tests">
-      <h2 id="stored-tests" class="text-sm font-medium">
-        Written in the console
-      </h2>
-      <p
-        v-if="list.stored.length === 0"
-        class="mt-2 text-sm text-muted-foreground"
+  <div v-if="reading" aria-label="Reading the tests">
+    <div
+      v-for="index in SKELETON_ROWS"
+      :key="index"
+      class="flex h-[38px] items-center gap-3 border-b border-border/60 px-4"
+      aria-hidden="true"
+    >
+      <Skeleton class="size-1.5 rounded-full" />
+      <Skeleton class="h-3 w-1/4" />
+      <Skeleton class="h-3 w-2/5 max-md:hidden" />
+      <Skeleton class="ml-auto h-3 w-20" />
+    </div>
+  </div>
+
+  <p
+    v-else-if="groups.length === 0 && failures.length === 0"
+    class="py-16 text-center text-sm text-faint"
+  >
+    No tests here.
+  </p>
+
+  <div v-else :aria-busy="loading">
+    <section v-for="group in groups" :key="group.key">
+      <h2
+        class="sticky top-11 z-2 flex h-8 items-center gap-2 border-b bg-paper px-4 text-sm font-medium"
       >
-        None yet. <span v-if="writing.allowed">New test writes one.</span>
-      </p>
-      <ul v-else class="mt-2 divide-y divide-border border-y border-border">
-        <li v-for="test in list.stored" :key="test.path">
-          <RouterLink
-            :to="testPath(test.path)"
-            class="flex items-center gap-3 px-1 py-2 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+        <span class="truncate">
+          {{ group.title }}
+          <span v-if="group.detail !== null" class="font-normal text-faint"
+            >· {{ group.detail }}</span
           >
-            <span class="flex-1 truncate font-mono">{{ test.path }}</span>
-            <span v-if="shadowed.has(test.path)" class="text-xs text-flaky">
-              replaces the branch's file
-            </span>
-            <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
-              <template v-if="test.version !== null"
-                >v{{ test.version }}</template
-              >
-              <template v-if="test.prod !== null">
-                · prod v{{ test.prod.version }}</template
-              >
-            </span>
-          </RouterLink>
-        </li>
-      </ul>
-    </section>
-
-    <section v-if="list !== null" aria-labelledby="repo-tests">
-      <h2 id="repo-tests" class="text-sm font-medium">In the branch (git)</h2>
-      <ul class="mt-2 divide-y divide-border border-y border-border">
-        <li
-          v-for="file in list.repo"
-          :key="file"
-          class="flex items-center gap-3 px-1 py-2 text-sm"
-          :class="
-            shadowed.has(file) ? 'text-muted-foreground line-through' : ''
-          "
+        </span>
+        <span class="font-normal text-faint tabular-nums">{{
+          group.rows.length
+        }}</span>
+      </h2>
+      <template v-for="row in group.rows" :key="row.key">
+        <SkillRow
+          v-if="row.kind === 'agent'"
+          :skill="row.skill"
+          :branch="branch"
+          :now="now"
+        />
+        <!-- A YAML test, on the same grid: its path · kind · where it comes from. -->
+        <div
+          v-else
+          class="relative grid h-[38px] items-center gap-3 border-b border-border/60 px-4 text-sm transition-colors hover:bg-muted has-[a:focus-visible]:bg-muted"
+          :class="TEST_ROW_COLUMNS"
         >
-          <span class="flex-1 truncate font-mono">{{ file }}</span>
-        </li>
-      </ul>
+          <span
+            class="size-1.5 rounded-full"
+            :class="TONE_CLASSES.idle.bar"
+            aria-hidden="true"
+          />
+          <RouterLink
+            v-if="row.stored !== null"
+            :to="testPath(row.path)"
+            class="truncate font-mono text-xs font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+            :title="row.path"
+            >{{ row.path }}</RouterLink
+          >
+          <span
+            v-else
+            class="truncate font-mono text-xs"
+            :class="row.shadowed ? 'text-muted-foreground line-through' : ''"
+            :title="row.path"
+            >{{ row.path }}</span
+          >
+          <span
+            class="relative z-1 text-xs text-muted-foreground"
+            :title="KIND_WORDS.yaml.title"
+            >{{ KIND_WORDS.yaml.label }}</span
+          >
+          <span class="max-lg:hidden" />
+          <span class="max-md:hidden" />
+          <span
+            class="relative z-1 flex h-5 min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-4 overflow-hidden text-xs whitespace-nowrap max-sm:hidden"
+          >
+            <template v-if="row.stored !== null">
+              <SkillChip
+                tone="run"
+                :label="
+                  row.stored.version === null
+                    ? storeWords.chip
+                    : `${storeWords.chip} v${row.stored.version}`
+                "
+                :title="
+                  row.replaces
+                    ? `${storeWords.origin}: it replaces the branch's file of its path in runs`
+                    : `${storeWords.origin}, not in the repo`
+                "
+              />
+              <SkillChip
+                v-if="testStore.channels"
+                :tone="row.stored.prod === null ? 'idle' : 'pass'"
+                :label="
+                  row.stored.prod === null
+                    ? 'Not on prod yet'
+                    : `Prod v${row.stored.prod.version}`
+                "
+                :title="
+                  row.stored.prod === null
+                    ? 'No version is promoted to prod: prod does not run it'
+                    : `Prod runs v${row.stored.prod.version}; staging and local the newest`
+                "
+              />
+            </template>
+            <template v-else>
+              <SkillChip
+                tone="idle"
+                label="Repo"
+                title="From the repo, on this branch"
+              />
+              <SkillChip
+                v-if="row.shadowed"
+                tone="idle"
+                label="Replaced"
+                title="A test written in the console with its path runs instead"
+              />
+            </template>
+          </span>
+          <span />
+        </div>
+      </template>
     </section>
   </div>
 </template>

@@ -60,24 +60,24 @@ export function mayReadFilesOf(environment: string): IPermission {
   );
 }
 
-/** Adding a skill, and giving one a new version. */
+/** Adding an agent test (a skill), and giving one a new version. */
 export function mayEditSkills(): IPermission {
-  return skillStorePermits("Adding and replacing skills");
+  return skillStorePermits("Adding and replacing agent tests");
 }
 
-/** Making a stored skill's version the one prod runs. */
+/** Making a stored agent test's version the one prod runs. */
 export function mayPromoteSkills(): IPermission {
-  return skillStorePermits("Promoting a version to prod");
+  return skillStorePermits("Promoting an agent test to prod");
 }
 
-// The skill editor's role, where this console writes its skills (a local console reading the skill
-// store does not).
+// The skill editor's role, where this console writes its agent tests (a local console reading the
+// skill store does not).
 function skillStorePermits(what: string): IPermission {
   const store = consoleConfig.value?.skillStore;
   if (store !== undefined && !store.editable) {
     return {
       allowed: false,
-      reason: `${store.reason ?? "This console does not write skills"}.`,
+      reason: `${store.reason ?? "This console does not write agent tests"}.`,
     };
   }
   return permits(SKILL_EDITOR, what);

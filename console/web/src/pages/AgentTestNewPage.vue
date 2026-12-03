@@ -29,24 +29,25 @@ import { messageOf, postJson } from "@/lib/api";
 import { skillStart } from "@/state/dialogs";
 import { useSkillList, useSkillTemplates } from "@/composables/useSkills";
 import {
-  composeSkillPath,
-  skillsPath,
-  uploadSkillPath,
-  writtenSkillPath,
+  agentTestsPath,
+  composeAgentTestPath,
+  newTestPath,
+  uploadAgentTestPath,
+  writtenAgentTestPath,
 } from "@/lib/paths";
 import { SAFETY_WORDS } from "@/lib/skills";
 import { mayEditSkills } from "@/state/access";
 import { consoleConfig, storeWords } from "@/state/config";
 
-// Where a new skill starts: a description AI turns into a skill.yaml, a template
-// (hermes/skill-templates), a copy of a skill, or a skill.yaml brought in. All but the last open
-// the skill's form.
+// Where a new agent test starts: a description AI turns into a skill.yaml, a template
+// (hermes/skill-templates), a copy of an agent test, or a skill.yaml brought in. All but the last
+// open the agent test's form.
 
-useTitle("Add a skill · Skills · Nemo");
+useTitle("New agent test · Tests · Nemo");
 const router = useRouter();
 const copyId = useId();
 const describeId = useId();
-// What the skill should check, in plain words (POST /api/skills/write).
+// What the agent test should check, in plain words (POST /api/skills/write).
 const description = ref("");
 const writing = ref(false);
 const writer = computed(() => consoleConfig.value?.skillWriting ?? null);
@@ -76,8 +77,8 @@ async function write(): Promise<void> {
       return;
     }
     skillStart.value = { name: written.name, yaml: written.yaml };
-    if ((await router.push(writtenSkillPath())) !== undefined) {
-      // The form did not open: no later blank form may open on this skill.
+    if ((await router.push(writtenAgentTestPath())) !== undefined) {
+      // The form did not open: no later blank form may open on this one.
       skillStart.value = null;
     }
   } catch (failure) {
@@ -91,7 +92,7 @@ const editing = computed(() => mayEditSkills());
 // the console gave one).
 const writerWords = computed(() => {
   if (writer.value === null || writer.value.available) {
-    return "AI writes the skill and opens it in the form, checked.";
+    return "AI writes the agent test and opens it in the form, checked.";
   }
   const reason = writer.value.reason;
   return typeof reason === "string" && reason !== ""
@@ -146,7 +147,7 @@ function copy(): void {
     return;
   }
   void router.push(
-    composeSkillPath({
+    composeAgentTestPath({
       from: name,
       origin: origin === "console" ? "console" : null,
     })
@@ -155,8 +156,13 @@ function copy(): void {
 </script>
 
 <template>
-  <PageBar :crumbs="[{ label: 'Skills', to: skillsPath() }]">
-    New skill
+  <PageBar
+    :crumbs="[
+      { label: 'Tests', to: agentTestsPath() },
+      { label: 'New test', to: newTestPath('agent') },
+    ]"
+  >
+    New agent test
   </PageBar>
 
   <div class="mx-auto w-full max-w-2xl px-6 py-10">
@@ -166,7 +172,9 @@ function copy(): void {
       class="overflow-hidden rounded-lg bg-background ring-1 ring-border transition-shadow focus-within:ring-ring/50"
       :class="{ 'opacity-60': composerOff }"
     >
-      <Label :for="describeId" class="sr-only">What the skill checks</Label>
+      <Label :for="describeId" class="sr-only"
+        >What the agent test checks</Label
+      >
       <Textarea
         :id="describeId"
         v-model="description"
@@ -182,7 +190,7 @@ function copy(): void {
         </p>
         <Button size="sm" class="shrink-0" :disabled="!canWrite" @click="write">
           <SparklesIcon aria-hidden="true" />
-          {{ writing ? "Writing…" : "Write the skill" }}
+          {{ writing ? "Writing…" : "Write the test" }}
           <kbd
             class="ml-1 font-sans text-xs opacity-70 max-sm:hidden"
             aria-hidden="true"
@@ -203,7 +211,7 @@ function copy(): void {
         <template v-for="template in templates.templates" :key="template.id">
           <RouterLink
             v-if="editing.allowed"
-            :to="composeSkillPath({ template: template.id })"
+            :to="composeAgentTestPath({ template: template.id })"
             :class="[ROW, ROW_LIVE]"
           >
             <span
@@ -262,7 +270,7 @@ function copy(): void {
           <CopyIcon class="size-4 shrink-0" aria-hidden="true" />
           <span
             class="max-w-[60%] shrink-0 truncate font-medium max-sm:max-w-none max-sm:min-w-0 max-sm:flex-1 max-sm:shrink"
-            >Copy an existing skill</span
+            >Copy an existing agent test</span
           >
           <span
             class="min-w-0 flex-1 truncate text-muted-foreground max-sm:hidden"
@@ -280,12 +288,12 @@ function copy(): void {
         >
           <div class="grid min-w-0 flex-1 grid-cols-1 gap-1.5 sm:min-w-56">
             <Label :for="copyId" class="text-xs text-muted-foreground"
-              >The skill to start from</Label
+              >The agent test to start from</Label
             >
             <Select v-model="copied">
               <SelectTrigger :id="copyId" class="w-full">
                 <!-- Its own markup: the select would show the option's text run together, uncut. -->
-                <SelectValue placeholder="Pick a skill">
+                <SelectValue placeholder="Pick an agent test">
                   <template v-if="chosen !== null">
                     <span class="truncate">{{
                       chosen.title ?? chosen.name
@@ -295,7 +303,7 @@ function copy(): void {
                       >{{ chosen.name }}</span
                     >
                   </template>
-                  <template v-else>Pick a skill</template>
+                  <template v-else>Pick an agent test</template>
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -322,7 +330,7 @@ function copy(): void {
 
       <RouterLink
         v-if="editing.allowed"
-        :to="uploadSkillPath()"
+        :to="uploadAgentTestPath()"
         :class="[ROW, ROW_LIVE]"
       >
         <FileUpIcon class="size-4 shrink-0" aria-hidden="true" />

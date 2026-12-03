@@ -9,7 +9,7 @@ import SkillOverview from "./SkillOverview.vue";
 import SkillProblems from "./SkillProblems.vue";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
-// Beside a skill being made: where the console's check stands, its problems (each taking you to
+// Beside an agent test being made: where the console's check stands, its problems (each taking you to
 // its place), and the result — the changes (a new version), a summary, the SKILL.md Hermes will
 // read and, for a form, the skill.yaml it makes.
 
@@ -99,8 +99,8 @@ defineExpose({ showLine });
       <TabsContent value="skill-md" class="mt-4 space-y-2">
         <template v-if="result?.preview">
           <p class="text-xs text-muted-foreground">
-            What Hermes will read: the base every skill shares, filled in with
-            this skill.yaml.
+            What Hermes will read: the base every agent test shares, filled in
+            with this skill.yaml.
           </p>
           <CodeView :text="result.preview.skillMd" label="SKILL.md" />
         </template>

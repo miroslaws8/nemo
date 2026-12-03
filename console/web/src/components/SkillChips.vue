@@ -5,8 +5,8 @@ import { SHADOWED_WORDS, STORE_WORDS } from "@/lib/skills";
 import { consoleConfig } from "@/state/config";
 import SkillChip from "./SkillChip.vue";
 
-// Where a skill comes from (and which of two of a name runs), what prod runs of a stored one and
-// the AI credits, as items of a skills-list row's own flex box (which drops a chip that does not
+// Where an agent test comes from (and which of two of a name runs), what prod runs of a stored one
+// and the AI credits, as items of a Tests-list row's own flex box (which drops a chip that does not
 // fit); the row shows the rest its own way.
 
 const props = defineProps<{ skill: ISkillSummary }>();
@@ -29,9 +29,17 @@ const shadowed = computed(() =>
 <template>
   <span class="contents">
     <SkillChip
+      v-if="skill.origin === 'repo'"
+      tone="idle"
+      label="Repo"
+      title="From the repo, on this branch"
+    />
+    <SkillChip
       v-if="skill.origin === 'console'"
       :tone="skill.shadowed ? 'idle' : 'run'"
-      :label="`${words.chip} v${skill.version ?? '?'}`"
+      :label="
+        skill.version === null ? words.chip : `${words.chip} v${skill.version}`
+      "
       :title="
         shadowed === null
           ? `${words.origin}, not in the repo`

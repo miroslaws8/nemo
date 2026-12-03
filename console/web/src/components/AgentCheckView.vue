@@ -319,7 +319,7 @@ const files = computed(() =>
           v-else
           class="grid aspect-[16/10] place-items-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground"
         >
-          The skill's screenshots show here as it saves them.
+          The agent test's screenshots show here as it saves them.
         </p>
         <ul v-if="shots.length > 1" class="grid grid-cols-4 gap-2">
           <li v-for="shot in shots" :key="shot.path">

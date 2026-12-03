@@ -8,7 +8,8 @@ import type {
 } from "@shared/types";
 import type { IShadowedWords, ITone } from "@/types";
 
-// How the Skills pages word a skill: what it changes, where it comes from.
+// How the agent test pages word an agent test (a skill underneath): what it changes, where it
+// comes from.
 
 export const SAFETY_WORDS: Record<
   ISkillSafety,
@@ -31,7 +32,7 @@ export const SAFETY_WORDS: Record<
   },
 };
 
-/** What is wrong with a new skill's name as typed, or null (the console checks it too). */
+/** What is wrong with a new agent test's name as typed, or null (the console checks it too). */
 export function skillNameHint(name: string): string | null {
   const trimmed = name.trim();
   if (trimmed === "") {
@@ -42,7 +43,8 @@ export function skillNameHint(name: string): string | null {
     : "A name starts with qa- and goes on in lowercase letters, digits and single hyphens.";
 }
 
-// Where a console keeps the skills added in it, in words (a stored skill's origin is "console").
+// Where a console keeps the tests added in it, in words (a stored agent test's origin is
+// "console"); the test store and the skill store share the kinds.
 export const STORE_WORDS: Record<
   ISkillStoreKind,
   { origin: string; chip: string; place: string; heading: string }
@@ -60,16 +62,16 @@ export const STORE_WORDS: Record<
     heading: "This console",
   },
   registry: {
-    origin: "In the skill store",
+    origin: "In the shared store",
     chip: "Store",
-    place: "the skill store",
-    heading: "Skill store",
+    place: "the shared store",
+    heading: "Shared store",
   },
 };
 
 /**
- * Which of two skills of one name runs, said by the one that does not (the shadowed one): the
- * repo's runs over a stored one on its branch, the store's over the repo's.
+ * Which of two agent tests of one name runs, said by the one that does not (the shadowed one):
+ * the repo's runs over a stored one on its branch, the store's over the repo's.
  */
 export const SHADOWED_WORDS: Record<
   ISkillOrigin,
@@ -78,7 +80,7 @@ export const SHADOWED_WORDS: Record<
   console: () => ({
     label: "Shadowed by the repo",
     words:
-      "The repo has a skill of this name on this branch, and that one runs.",
+      "The repo has an agent test of this name on this branch, and that one runs.",
     link: "Open the repo's",
     origin: null,
   }),
@@ -88,14 +90,14 @@ export const SHADOWED_WORDS: Record<
       label: `Shadowed by ${place}`,
       words: `${place.charAt(0).toUpperCase()}${place.slice(
         1
-      )} has a skill of this name, and that one runs.`,
+      )} has an agent test of this name, and that one runs.`,
       link: `Open ${place}'s`,
       origin: "console",
     };
   },
 };
 
-/** Where a skill comes from, in a few words. */
+/** Where an agent test comes from, in a few words. */
 export function originWords(
   skill: Pick<ISkillSummary, "origin" | "version">,
   store: ISkillStoreKind
@@ -105,14 +107,14 @@ export function originWords(
     : "From the repo";
 }
 
-/** The commit the repo's skills come from: "develop at 1a2b3c4", or the working copy. */
+/** The commit the repo's tests come from: "develop at 1a2b3c4", or the working copy. */
 export function sourceWords(source: IRunSource): string {
   return source.ref === null || source.sha === null
     ? "this working copy"
     : `${source.ref} at ${source.sha.slice(0, 7)}`;
 }
 
-/** The skill a link should open: the console's copy only when the repo's one shadows it. */
+/** The agent test a link should open: the console's copy only when the repo's one shadows it. */
 export function linkOrigin(skill: ISkillSummary): ISkillOrigin | null {
   return skill.origin === "console" && skill.shadowed ? "console" : null;
 }

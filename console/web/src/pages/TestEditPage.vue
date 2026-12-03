@@ -17,7 +17,11 @@ import {
   useStoredTest,
 } from "@/composables/useTests";
 import { messageOf } from "@/lib/api";
-import { testPath as storedTestPath, testsPath } from "@/lib/paths";
+import {
+  newTestPath,
+  testPath as storedTestPath,
+  testsPath,
+} from "@/lib/paths";
 import { mayEditTests } from "@/state/access";
 import { openNewRun } from "@/state/dialogs";
 import type { ICrumb } from "@/types";
@@ -46,7 +50,7 @@ const editing = computed(() => mayEditTests());
 useTitle(
   computed(() =>
     props.path === null
-      ? "New test · Tests · Nemo"
+      ? "New YAML test · Tests · Nemo"
       : `New version of ${props.path} · Tests · Nemo`
   )
 );
@@ -60,9 +64,9 @@ watch(current, (test) => {
 
 const crumbs = computed((): ICrumb[] => [
   { label: "Tests", to: testsPath() },
-  ...(props.path === null
-    ? []
-    : [{ label: props.path, to: storedTestPath(props.path), mono: true }]),
+  props.path === null
+    ? { label: "New test", to: newTestPath("yaml") }
+    : { label: props.path, to: storedTestPath(props.path), mono: true },
 ]);
 
 /** The suite name a scaffold gets: the test file's name in words. */
@@ -142,7 +146,7 @@ onBeforeRouteLeave(
 
 <template>
   <PageBar :crumbs="crumbs">
-    {{ path === null ? "New test" : "New version" }}
+    {{ path === null ? "New YAML test" : "New version" }}
   </PageBar>
 
   <div class="mx-auto w-full max-w-4xl space-y-5 px-4 py-6">

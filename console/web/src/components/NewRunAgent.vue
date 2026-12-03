@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatUsd } from "@/lib/format";
 import AgentSkillPicker from "./AgentSkillPicker.vue";
 
-// The New run dialog's body for an agent check: the skill Hermes runs, the line it gets after the
+// The New run dialog's body for an agent check: the agent test Hermes runs, the line it gets after the
 // environment, and what checks spent today against the console's daily limit.
 
 const props = defineProps<{
@@ -59,12 +59,12 @@ const spendWords = computed(() => {
         autocomplete="off"
         spellcheck="false"
         class="min-h-0 resize-none rounded-none border-0 bg-transparent px-0 py-1 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
-        placeholder="Arguments for the skill (optional), e.g. hero"
+        placeholder="Arguments for the agent test (optional), e.g. hero"
         @update:model-value="setArguments"
         @keydown.enter.exact.prevent
       />
       <p class="truncate font-mono text-xs text-faint">
-        /{{ skill || "skill" }} {{ environment }}
+        /{{ skill || "name" }} {{ environment }}
         {{ skillArguments.trim() || "…" }}
       </p>
     </div>

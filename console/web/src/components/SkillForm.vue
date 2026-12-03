@@ -116,8 +116,8 @@ function setSection(
       <div class="grid gap-1.5">
         <Label :for="fieldId(['description'])">Description</Label>
         <p class="-mt-1 text-xs text-muted-foreground">
-          What it checks and when to use it: Hermes's list of skills and New run
-          show it.
+          What it checks and when to use it: New run shows it, and so does the
+          agent's own list.
         </p>
         <Textarea
           :id="fieldId(['description'])"

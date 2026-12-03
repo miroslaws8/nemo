@@ -15,14 +15,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSkillEditor } from "@/composables/useSkillEditor";
-import { newSkillPath, skillPath, skillsPath } from "@/lib/paths";
+import { agentTestPath, agentTestsPath, newAgentTestPath } from "@/lib/paths";
 import { skillNameHint } from "@/lib/skills";
 import type { ICrumb, ITone } from "@/types";
 
-// A skill.yaml becomes a skill (`name` null), or a skill's new version: dropped or pasted, checked
-// by the console at every pause (its problems, what Hermes will read, the changes), then added or
-// saved in one click — the console writes the rest (SKILL.md included). Nothing is left to run by
-// hand. Leaving with a file that is not saved asks first.
+// A skill.yaml becomes an agent test (`name` null), or an agent test's new version: dropped or
+// pasted, checked by the console at every pause (its problems, what Hermes will read, the
+// changes), then added or saved in one click — the console writes the rest (SKILL.md included).
+// Nothing is left to run by hand. Leaving with a file that is not saved asks first.
 
 const props = defineProps<{ name: string | null }>();
 
@@ -38,8 +38,8 @@ const sourceView = ref<InstanceType<typeof CodeView> | null>(null);
 useTitle(
   computed(() =>
     props.name !== null
-      ? `New version of ${props.name} · Skills · Nemo`
-      : "Add a skill · Skills · Nemo"
+      ? `New version of ${props.name} · Tests · Nemo`
+      : "New agent test · Tests · Nemo"
   )
 );
 
@@ -76,22 +76,22 @@ const marks = computed(() => {
 
 const nameHint = computed(() => skillNameHint(skillName.value));
 
-// Back to the list, then to New skill or to the skill a new version replaces.
+// Back to the list, then to New agent test or to the one a new version replaces.
 const crumbs = computed((): ICrumb[] => [
-  { label: "Skills", to: skillsPath() },
+  { label: "Tests", to: agentTestsPath() },
   props.name === null
-    ? { label: "New skill", to: newSkillPath() }
+    ? { label: "New agent test", to: newAgentTestPath() }
     : {
         label: props.name,
-        to: skillPath(props.name, replacedOrigin.value),
+        to: agentTestPath(props.name, replacedOrigin.value),
         mono: true,
       },
 ]);
 
 const cancelTo = computed(() =>
   props.name === null
-    ? skillsPath()
-    : skillPath(props.name, replacedOrigin.value)
+    ? agentTestsPath()
+    : agentTestPath(props.name, replacedOrigin.value)
 );
 
 // skill.yaml, qa-x.yaml or qa-x.skill.yaml: the name it suggests ("" for skill.yaml).
@@ -148,7 +148,7 @@ async function showProblem(problem: ISkillProblem): Promise<void> {
       name === null ? "Upload" : "New version"
     }}</span>
     <span class="sr-only">{{
-      name === null ? "Add a skill" : `A new version of ${name}`
+      name === null ? "Add an agent test" : `A new version of ${name}`
     }}</span>
   </PageBar>
 

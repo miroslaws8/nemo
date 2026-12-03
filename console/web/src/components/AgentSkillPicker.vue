@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// The skill an agent check runs (hermes/skills of the branch it tests), one dense row each with
-// what it does. A skill the console cannot run yet is listed greyed out, with why.
+// The agent test an agent check runs (hermes/skills of the branch it tests, and the store's), one
+// dense row each with what it does. One the console cannot run yet is listed greyed out, with why.
 
 const props = defineProps<{
   skills: IAgentSkills["skills"];
@@ -36,7 +36,7 @@ function choose(value: unknown): void {
       v-if="loading"
       class="grid gap-1 rounded-md p-2 ring-1 ring-border"
       aria-busy="true"
-      aria-label="Reading the skills"
+      aria-label="Reading the agent tests"
     >
       <Skeleton v-for="row in 3" :key="row" class="h-6 w-full" />
     </div>
@@ -50,12 +50,12 @@ function choose(value: unknown): void {
       </Button>
     </div>
     <p v-else-if="skills.length === 0" class="text-sm text-muted-foreground">
-      This branch has no skills to run.
+      This branch has no agent tests to run.
     </p>
     <template v-else>
       <RadioGroup
         :model-value="skill"
-        aria-label="Skill"
+        aria-label="Agent test"
         class="max-h-72 grid-cols-[minmax(0,1fr)] gap-0 overflow-y-auto overscroll-contain rounded-md py-1 ring-1 ring-border"
         @update:model-value="choose"
       >

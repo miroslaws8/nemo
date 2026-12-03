@@ -45,10 +45,10 @@ import { useSkillDetail } from "@/composables/useSkills";
 import { formatWhen } from "@/lib/format";
 import { groupByDay } from "@/lib/groups";
 import {
-  composeSkillPath,
-  replaceSkillPath,
-  skillPath,
-  skillsPath,
+  agentTestPath,
+  agentTestsPath,
+  composeAgentTestPath,
+  replaceAgentTestPath,
   skillYamlUrl,
 } from "@/lib/paths";
 import { SHADOWED_WORDS } from "@/lib/skills";
@@ -65,10 +65,11 @@ import { runs } from "@/state/runs";
 import { modeWords } from "@/state/session";
 import type { IPermission, ISkillLinkAction } from "@/types";
 
-// One skill: what it does as its skill.yaml says, what Hermes reads (SKILL.md), the file itself,
-// its checks among the console's runs and, for one added in the console, its versions. Like the
-// run page: its actions in the title bar ("Run…" opens New run as an agent check of it; below
-// `md` the outlined ones fold into a "⋯" menu), its properties in a right column from `lg`.
+// One agent test (a skill underneath): what it does as its skill.yaml says, what Hermes reads
+// (SKILL.md), the file itself, its checks among the console's runs and, for one added in the
+// console, its versions. Like the run page: its actions in the title bar ("Run…" opens New run as
+// an agent check of it; below `md` the outlined ones fold into a "⋯" menu), its properties in a
+// right column from `lg`.
 
 const props = defineProps<{
   name: string;
@@ -90,7 +91,7 @@ const { detail, error, reload } = useSkillDetail(
 );
 const skill = computed(() => detail.value?.skill ?? null);
 const title = computed(() => detail.value?.fields?.title ?? props.name);
-useTitle(computed(() => `${title.value} · Skills · Nemo`));
+useTitle(computed(() => `${title.value} · Tests · Nemo`));
 watch(
   () => [props.name, props.origin],
   () => {
@@ -131,7 +132,7 @@ const running = computed((): IPermission => {
     return {
       allowed: false,
       reason:
-        "On this branch the repo's skill of this name runs: open that one to run it.",
+        "On this branch the repo's agent test of this name runs: open that one to run it.",
     };
   }
   if (shown !== null && shown.unavailable !== null) {
@@ -153,9 +154,9 @@ const channels = computed(
   () => consoleConfig.value?.skillStore.channels === true
 );
 
-// The pages the title bar leads to, each with the role `replacing` asks for: a new skill that
-// starts as this one's copy (it has a skill.yaml here), a new version (only of a skill this
-// console keeps: hash is null for a repo skill on a server).
+// The pages the title bar leads to, each with the role `replacing` asks for: a new agent test that
+// starts as this one's copy (it has a skill.yaml here), a new version (only of one this console
+// keeps: hash is null for a repo one on a server).
 const linkActions = computed((): ISkillLinkAction[] => {
   const shown = detail.value;
   if (shown === null) {
@@ -166,7 +167,7 @@ const linkActions = computed((): ISkillLinkAction[] => {
     actions.push({
       label: "Use as template",
       icon: CopyPlusIcon,
-      to: composeSkillPath({
+      to: composeAgentTestPath({
         from: props.name,
         origin: shown.skill.origin === "console" ? "console" : null,
       }),
@@ -176,7 +177,7 @@ const linkActions = computed((): ISkillLinkAction[] => {
     actions.push({
       label: "New version…",
       icon: FileUpIcon,
-      to: replaceSkillPath(props.name),
+      to: replaceAgentTestPath(props.name),
     });
   }
   return actions;
@@ -204,7 +205,7 @@ const menuReason = computed(() =>
     : null
 );
 
-// Which of two skills of this name runs, and the link to it.
+// Which of two agent tests of this name runs, and the link to it.
 const shadowed = computed(() =>
   skill.value === null || !skill.value.shadowed
     ? null
@@ -218,7 +219,7 @@ function run(): void {
 
 <template>
   <PageBar
-    :crumbs="[{ label: 'Skills', to: skillsPath(branch) }]"
+    :crumbs="[{ label: 'Tests', to: agentTestsPath(branch) }]"
     :title="title"
   >
     {{ title }}
@@ -369,7 +370,7 @@ function run(): void {
         >
           <span class="min-w-0">{{ shadowed.words }}</span>
           <RouterLink
-            :to="skillPath(name, shadowed.origin, branch)"
+            :to="agentTestPath(name, shadowed.origin, branch)"
             class="shrink-0"
             :class="LINK"
             >{{ shadowed.link }}</RouterLink
@@ -412,7 +413,7 @@ function run(): void {
         </p>
       </div>
 
-      <!-- Why New version… and Promote to prod are greyed, for a stored skill. -->
+      <!-- Why New version… and Promote to prod are greyed, for a stored agent test. -->
       <PermissionNote
         v-if="skill.origin === 'console'"
         :permission="replacing"
@@ -461,7 +462,7 @@ function run(): void {
 
         <TabsContent value="skill-md" class="mt-3 space-y-2">
           <p class="text-xs text-muted-foreground">
-            What Hermes reads: the base every skill shares
+            What Hermes reads: the base every agent test shares
             (hermes/skill-template.md) filled in with its skill.yaml.
           </p>
           <CodeView
@@ -604,9 +605,9 @@ function run(): void {
     <p class="text-base font-medium text-foreground">{{ error }}</p>
     <p>
       <RouterLink
-        :to="skillsPath(branch)"
+        :to="agentTestsPath(branch)"
         class="text-run underline-offset-2 hover:underline"
-        >See every skill</RouterLink
+        >See every agent test</RouterLink
       >
       or
       <button
@@ -619,7 +620,7 @@ function run(): void {
     </p>
   </div>
 
-  <div v-else class="space-y-4 px-6 py-5" aria-label="Reading the skill">
+  <div v-else class="space-y-4 px-6 py-5" aria-label="Reading the agent test">
     <Skeleton class="h-4 w-full max-w-prose" />
     <Skeleton class="h-4 w-80" />
     <Skeleton class="h-9 w-72" />

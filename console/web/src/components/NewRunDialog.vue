@@ -380,7 +380,7 @@ const SUMMARIES: Record<IRunKindChoice, () => string> = {
     `AI walks it on ${environment.value}, writes the YAML test and runs it once on its own`,
   agent: () =>
     skill.value === ""
-      ? "Pick the skill the agent runs"
+      ? "Pick the agent test to run"
       : `Hermes runs ${[`/${skill.value}`, skillArguments.value.trim()]
           .filter((part) => part !== "")
           .join(" ")} with ${

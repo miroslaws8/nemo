@@ -2,6 +2,8 @@ import type {
   ISkillDetail,
   ISkillOrigin,
   ISkillSafety,
+  ISkillSummary,
+  IStoredTest,
   INoticeSummary,
   IRetryScope,
   IRunCounts,
@@ -163,7 +165,7 @@ export interface IModeWords {
   showsPerson: boolean;
 }
 
-/** What a console's skill store means for its Skills pages (by where it keeps skills). */
+/** What a console's skill store means for its agent test pages (by where it keeps them). */
 export interface IStoreWords {
   // What adding a skill, and giving one a new version, does ({name}, {version} filled in).
   addSkill: string;
@@ -196,14 +198,13 @@ export interface ISkillDraft {
   not_a_failure: string[];
 }
 
-/** A page of the console a skill's title bar leads to: Use as template, New version…. */
+/** A page of the console an agent test's title bar leads to: Use as template, New version…. */
 export interface ISkillLinkAction {
   label: string;
   to: string;
   icon: Component;
 }
 
-/** A place the sidebar leads to: Runs, CI, Skills. */
 /** How a skill that another of its name shadows says so: the other one runs. */
 export interface IShadowedWords {
   // Its chip and its Source line: "Shadowed by the repo".
@@ -227,6 +228,35 @@ export type ICiNoteState =
   | "empty"
   | "none";
 
+/** The two kinds of test: YAML (Playwright runs it) and agent (Hermes runs a skill). */
+export const TEST_KINDS = ["yaml", "agent"] as const;
+export type ITestKind = (typeof TEST_KINDS)[number];
+
+/** A row of the Tests page's list (lib/test-list.ts): a YAML test or an agent test. */
+export type ITestListRow =
+  | {
+      kind: "yaml";
+      key: string;
+      // Its path under tests/.
+      path: string;
+      // The stored test (null: the branch's file).
+      stored: IStoredTest | null;
+      // A branch's file that a stored test of its path replaces in runs.
+      shadowed: boolean;
+      // A stored test that replaces the branch's file of its path.
+      replaces: boolean;
+    }
+  | { kind: "agent"; key: string; skill: ISkillSummary };
+
+/** A heading of the Tests page's list and its rows: the console's stores, or the repo. */
+export interface ITestListGroup {
+  key: "store" | "repo";
+  title: string;
+  // The commit the repo's come from, in words (null: none to say).
+  detail: string | null;
+  rows: ITestListRow[];
+}
+
 /** A crumb of a page's title bar that leads back: its words and where it goes. */
 export interface ICrumb {
   label: string;
@@ -235,6 +265,7 @@ export interface ICrumb {
   mono?: boolean;
 }
 
+/** A place the sidebar leads to: Runs, CI, Tests, Trackers. */
 export interface ISidebarNavItem {
   label: string;
   to: string;

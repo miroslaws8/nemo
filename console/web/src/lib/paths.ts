@@ -1,4 +1,5 @@
 import type { ISkillOrigin } from "@shared/types";
+import type { ITestKind } from "@/types";
 
 // URLs of the console's pages and of a run's files, report and traces (served by console/server).
 
@@ -16,16 +17,16 @@ export function commitUrl(template: string | null, sha: string): string | null {
   return template === null ? null : template.replace("{sha}", sha);
 }
 
-/** The Skills page, on a branch (null: the default environment's). */
-export function skillsPath(ref: string | null = null): string {
-  return ref === null ? "/skills" : `/skills?${new URLSearchParams({ ref })}`;
+/** The Tests page's agent tests, on a branch (null: the environment's). */
+export function agentTestsPath(ref: string | null = null): string {
+  return testsPath({ kind: "agent", ref });
 }
 
 /**
- * A skill's page. `origin` "console" picks a console skill that a repo skill of the same name
- * shadows on that branch; `ref` the branch its repo skills come from.
+ * An agent test's page. `origin` "console" picks a stored one that a repo one of the same name
+ * shadows on that branch; `ref` the branch its repo agent tests come from.
  */
-export function skillPath(
+export function agentTestPath(
   name: string,
   origin: ISkillOrigin | null = null,
   ref: string | null = null
@@ -38,23 +39,30 @@ export function skillPath(
     query.set("ref", ref);
   }
   const search = query.toString();
-  return `/skills/${encodeURIComponent(name)}${
+  return `/tests/agent/${encodeURIComponent(name)}${
     search === "" ? "" : `?${search}`
   }`;
 }
 
-/** Where a skill.yaml becomes a new skill. */
-export function newSkillPath(): string {
-  return "/skills/new";
+/** Where a new test starts: YAML or agent (`kind` puts that one first). */
+export function newTestPath(kind: ITestKind | null = null): string {
+  return kind === null
+    ? "/tests/new"
+    : `/tests/new?${new URLSearchParams({ kind })}`;
 }
 
-/** Where a skill.yaml file becomes a new skill. */
-export function uploadSkillPath(): string {
-  return "/skills/new/upload";
+/** Where a new agent test starts: a description, a template, a copy or a file. */
+export function newAgentTestPath(): string {
+  return "/tests/new/agent";
 }
 
-/** The form a new skill is made in: from a template, from a copy of a skill, or blank. */
-export function composeSkillPath(
+/** Where a skill.yaml file becomes a new agent test. */
+export function uploadAgentTestPath(): string {
+  return "/tests/new/agent/upload";
+}
+
+/** The form a new agent test is made in: from a template, from a copy of one, or blank. */
+export function composeAgentTestPath(
   start: { template: string } | { from: string; origin: ISkillOrigin | null }
 ): string {
   const query = new URLSearchParams(
@@ -64,20 +72,19 @@ export function composeSkillPath(
       ? { from: start.from }
       : { from: start.from, origin: start.origin }
   );
-  return `/skills/new/form?${query}`;
+  return `/tests/new/agent/form?${query}`;
 }
 
-/** The skill form opening on a skill AI wrote (state/dialogs.ts skillStart carries it). */
-export function writtenSkillPath(): string {
-  return "/skills/new/form";
+/** The agent test form opening on one AI wrote (state/dialogs.ts skillStart carries it). */
+export function writtenAgentTestPath(): string {
+  return "/tests/new/agent/form";
 }
 
-/** Where a skill gets a new version. */
-export function replaceSkillPath(name: string): string {
-  return `/skills/${encodeURIComponent(name)}/replace`;
+/** Where an agent test gets a new version. */
+export function replaceAgentTestPath(name: string): string {
+  return `/tests/agent/${encodeURIComponent(name)}/replace`;
 }
 
-/** A skill's skill.yaml to download: of a branch, or one version of a console skill. */
 /** POST: deletes a skill from where this console keeps them. */
 export function deleteSkillUrl(name: string): string {
   return `/api/skills/${encodeURIComponent(name)}/delete`;
@@ -88,6 +95,7 @@ export function promoteSkillUrl(name: string): string {
   return `/api/skills/${encodeURIComponent(name)}/promote`;
 }
 
+/** A skill's skill.yaml to download: of a branch, or one version of a console skill. */
 export function skillYamlUrl(
   name: string,
   options: {
@@ -112,10 +120,26 @@ export function skillYamlUrl(
   }`;
 }
 
-/** The CI pipelines' list. */
-/** The Tests page, on an environment (null: the remembered one). */
-export function testsPath(env: string | null = null): string {
-  return env === null ? "/tests" : `/tests?${new URLSearchParams({ env })}`;
+/** The Tests page: an environment (null: the remembered one), one kind or both, a branch's agent tests. */
+export function testsPath(
+  options: {
+    env?: string | null;
+    kind?: ITestKind | null;
+    ref?: string | null;
+  } = {}
+): string {
+  const query = new URLSearchParams();
+  if (options.env !== undefined && options.env !== null) {
+    query.set("env", options.env);
+  }
+  if (options.kind !== undefined && options.kind !== null) {
+    query.set("kind", options.kind);
+  }
+  if (options.ref !== undefined && options.ref !== null) {
+    query.set("ref", options.ref);
+  }
+  const search = query.toString();
+  return search === "" ? "/tests" : `/tests?${search}`;
 }
 
 /** A stored test's page: its path under tests/ is one URL segment. */
@@ -126,7 +150,7 @@ export function testPath(testPath: string): string {
 /** The editor: a new test (null), or a new version of a stored one. */
 export function editTestPath(testPath: string | null): string {
   return testPath === null
-    ? "/tests/new"
+    ? "/tests/new/yaml"
     : `/tests/edit/${encodeURIComponent(testPath)}`;
 }
 
@@ -135,6 +159,7 @@ export function testApiUrl(testPath: string, rest = ""): string {
   return `/api/tests/${encodeURIComponent(testPath)}${rest}`;
 }
 
+/** The CI pipelines' list. */
 export function ciListPath(): string {
   return "/ci";
 }

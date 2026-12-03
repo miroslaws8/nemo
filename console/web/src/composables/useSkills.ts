@@ -13,8 +13,9 @@ import type { MaybeRefOrGetter, Ref } from "vue";
 import { ref, toValue, watch } from "vue";
 import { getJson, messageOf } from "@/lib/api";
 
-// The Skills page's list (a branch's repo skills and the console's), and one skill's detail. Each
-// loads when what it is about changes (a null path: nothing to load); only the newest answer counts.
+// The Tests page's agent tests (a branch's repo skills and the console's), and one skill's detail.
+// Each loads when what it is about changes (a null path: nothing to load); only the newest answer
+// counts.
 
 function useLoad<TValue>(
   path: () => string | null,

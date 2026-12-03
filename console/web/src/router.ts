@@ -5,22 +5,29 @@ import HelpPage from "@/pages/HelpPage.vue";
 import RunPage from "@/pages/RunPage.vue";
 import RunsPage from "@/pages/RunsPage.vue";
 import SignInPage from "@/pages/SignInPage.vue";
-import SkillComposePage from "@/pages/SkillComposePage.vue";
-import SkillNewPage from "@/pages/SkillNewPage.vue";
-import SkillPage from "@/pages/SkillPage.vue";
+import AgentTestComposePage from "@/pages/AgentTestComposePage.vue";
+import AgentTestNewPage from "@/pages/AgentTestNewPage.vue";
+import AgentTestPage from "@/pages/AgentTestPage.vue";
+import AgentTestUploadPage from "@/pages/AgentTestUploadPage.vue";
 import TestEditPage from "@/pages/TestEditPage.vue";
+import TestNewPage from "@/pages/TestNewPage.vue";
 import TestPage from "@/pages/TestPage.vue";
 import TestsPage from "@/pages/TestsPage.vue";
-import SkillsPage from "@/pages/SkillsPage.vue";
-import SkillUploadPage from "@/pages/SkillUploadPage.vue";
 import TrackerPage from "@/pages/TrackerPage.vue";
 import TrackersPage from "@/pages/TrackersPage.vue";
+import { LEGACY_SKILL_ROUTES } from "@/lib/legacy-routes";
 import { trackerKindOf } from "@/lib/trackers";
+import type { ITestKind } from "@/types";
 import { parseNotice } from "@/state/session";
 
 // A query value as text, or null.
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
+}
+
+// A kind of test the query names, or null (both).
+function kindOf(value: unknown): ITestKind | null {
+  return value === "yaml" || value === "agent" ? value : null;
 }
 
 // The console serves index.html for every path that is not a file, so these are real URLs.
@@ -38,24 +45,50 @@ export const router = createRouter({
       component: CiPage,
       props: (route) => ({ number: Number(route.params.number) }),
     },
-    {
-      path: "/skills",
-      name: "skills",
-      component: SkillsPage,
-      props: (route) => ({ branch: textOf(route.query.ref) }),
-    },
     { path: "/help", name: "help", component: HelpPage },
     {
+      // Both kinds of test, or the one `kind` names; `ref` the branch of the agent tests.
       path: "/tests",
       name: "tests",
       component: TestsPage,
-      props: (route) => ({ env: textOf(route.query.env) }),
+      props: (route) => ({
+        env: textOf(route.query.env),
+        kind: kindOf(route.query.kind),
+        branch: textOf(route.query.ref),
+      }),
     },
     {
       path: "/tests/new",
       name: "new-test",
+      component: TestNewPage,
+      props: (route) => ({ kind: kindOf(route.query.kind) }),
+    },
+    {
+      path: "/tests/new/yaml",
+      name: "new-yaml-test",
       component: TestEditPage,
       props: { path: null },
+    },
+    {
+      path: "/tests/new/agent",
+      name: "new-agent-test",
+      component: AgentTestNewPage,
+    },
+    {
+      path: "/tests/new/agent/upload",
+      name: "upload-agent-test",
+      component: AgentTestUploadPage,
+      props: { name: null },
+    },
+    {
+      path: "/tests/new/agent/form",
+      name: "compose-agent-test",
+      component: AgentTestComposePage,
+      props: (route) => ({
+        template: textOf(route.query.template),
+        from: textOf(route.query.from),
+        origin: route.query.origin === "console" ? "console" : null,
+      }),
     },
     {
       path: "/tests/edit/:path",
@@ -69,33 +102,16 @@ export const router = createRouter({
       component: TestPage,
       props: (route) => ({ path: textOf(route.params.path) ?? "" }),
     },
-    { path: "/skills/new", name: "new-skill", component: SkillNewPage },
     {
-      path: "/skills/new/upload",
-      name: "upload-skill",
-      component: SkillUploadPage,
-      props: { name: null },
-    },
-    {
-      path: "/skills/new/form",
-      name: "compose-skill",
-      component: SkillComposePage,
-      props: (route) => ({
-        template: textOf(route.query.template),
-        from: textOf(route.query.from),
-        origin: route.query.origin === "console" ? "console" : null,
-      }),
-    },
-    {
-      path: "/skills/:name/replace",
-      name: "replace-skill",
-      component: SkillUploadPage,
+      path: "/tests/agent/:name/replace",
+      name: "replace-agent-test",
+      component: AgentTestUploadPage,
       props: (route) => ({ name: String(route.params.name) }),
     },
     {
-      path: "/skills/:name",
-      name: "skill",
-      component: SkillPage,
+      path: "/tests/agent/:name",
+      name: "agent-test",
+      component: AgentTestPage,
       props: (route) => ({
         name: String(route.params.name),
         origin:
@@ -105,6 +121,7 @@ export const router = createRouter({
         branch: textOf(route.query.ref),
       }),
     },
+    ...LEGACY_SKILL_ROUTES,
     { path: "/trackers", name: "trackers", component: TrackersPage },
     {
       path: "/trackers/:kind(jira|clickup)",

@@ -15,7 +15,7 @@ import { useSkillCheck } from "@/composables/useSkillCheck";
 import { useSkillDetail } from "@/composables/useSkills";
 import { messageOf, postJson } from "@/lib/api";
 import { plural } from "@/lib/format";
-import { skillPath } from "@/lib/paths";
+import { agentTestPath } from "@/lib/paths";
 import { mayEditSkills } from "@/state/access";
 import { openNewRun } from "@/state/dialogs";
 import { storeWords } from "@/state/config";
@@ -163,7 +163,7 @@ export function useSkillEditor(options: ISkillEditorOptions): ISkillEditor {
       return replacing.value ? "Saving…" : "Adding…";
     }
     if (!replacing.value) {
-      return "Add skill";
+      return "Add agent test";
     }
     return nextVersion.value === null
       ? "Save"
@@ -219,7 +219,7 @@ export function useSkillEditor(options: ISkillEditorOptions): ISkillEditor {
         }
       );
       await router.push(
-        skillPath(name, detail.skill.shadowed ? "console" : null)
+        agentTestPath(name, detail.skill.shadowed ? "console" : null)
       );
     } catch (failure) {
       toast.error(messageOf(failure));

@@ -9,7 +9,7 @@ import {
   formatUsd,
   formatWhen,
 } from "@/lib/format";
-import { ciPath, commitUrl, runPath, skillPath } from "@/lib/paths";
+import { agentTestPath, ciPath, commitUrl, runPath } from "@/lib/paths";
 import { runKindOf } from "@/lib/run-facts";
 import { STORE_WORDS } from "@/lib/skills";
 import { isActiveStatus, RUN_STATUS_LOOKS, TONE_CLASSES } from "@/lib/status";
@@ -79,7 +79,7 @@ const duration = computed(() =>
     ? null
     : formatDuration(elapsed(props.run.startedAt, props.run.endedAt, props.now))
 );
-// Where a check's stored skill came from, in words: this console's, or the skill store's.
+// Where a check's stored agent test came from, in words: this console's, or the shared store's.
 const storePlace = computed(
   () => STORE_WORDS[consoleConfig.value?.skillStore.kind ?? "console"].place
 );
@@ -112,11 +112,11 @@ const storePlace = computed(
       <dd :title="agent.model">{{ agent.model }}</dd>
     </template>
     <template v-if="run.agent !== null">
-      <dt>Skill</dt>
+      <dt>Agent test</dt>
       <dd>
         <RouterLink
           :to="
-            skillPath(
+            agentTestPath(
               run.agent.skill,
               run.agent.skillOrigin === 'console' ? 'console' : null,
               run.ref

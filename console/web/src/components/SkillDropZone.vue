@@ -47,7 +47,7 @@ onChange((files) => {
       aria-hidden="true"
     />
     <p class="text-sm font-medium">
-      {{ isOverDropZone ? "Drop it here" : "Drop the skill's skill.yaml here" }}
+      {{ isOverDropZone ? "Drop it here" : "Drop its skill.yaml here" }}
     </p>
     <Button variant="outline" size="sm" @click="open()">Choose a file</Button>
   </div>

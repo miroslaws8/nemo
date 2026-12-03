@@ -4,7 +4,6 @@ import {
   ListIcon,
   PlusIcon,
   FileCheckIcon,
-  ScrollTextIcon,
   TicketIcon,
   WorkflowIcon,
 } from "@lucide/vue";
@@ -68,14 +67,6 @@ const navItems = computed<ISidebarNavItem[]>(() => {
       count: null,
       shown: true,
       matches: (path) => path.startsWith("/tests"),
-    },
-    {
-      label: "Skills",
-      to: "/skills",
-      icon: ScrollTextIcon,
-      count: null,
-      shown: true,
-      matches: (path) => path.startsWith("/skills"),
     },
     {
       label: "Trackers",

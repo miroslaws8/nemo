@@ -18,13 +18,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { messageOf, postJson } from "@/lib/api";
-import { deleteSkillUrl, skillsPath } from "@/lib/paths";
+import { agentTestsPath, deleteSkillUrl } from "@/lib/paths";
 import { refusalOf } from "@/state/access";
 import type { IPermission } from "@/types";
 import DisabledReason from "./DisabledReason.vue";
 
-// Deletes a skill from where this console keeps them, after a question that says what goes: from
-// the skill store for every console, from this console, or (a working copy) its folder git does
+// Deletes an agent test from where this console keeps them, after a question that says what goes:
+// from the skill store for every console, from this console, or (a working copy) its folder git does
 // not keep. Runs that used it keep their reports; CI's checks of it fail until it is back. Its
 // trigger is the title bar's icon button (its reason, or what it does, as a tooltip). A page whose
 // "⋯" menu opens it below `md` (the trigger hidden there) holds `open` and takes `closeAutoFocus`
@@ -50,10 +50,10 @@ const busy = ref(false);
 
 const WHAT_GOES: Record<ISkillStoreKind, (count: string) => string> = {
   registry: (count) =>
-    `It leaves the skill store for every console, with ${count}`,
+    `It leaves the shared store for every console, with ${count}`,
   console: (count) => `It leaves this console, with ${count}`,
   "working-tree": () =>
-    "Its folder hermes/skills goes from this working copy (git does not keep it)",
+    "Its folder in hermes/ goes from this working copy (git does not keep it)",
 };
 
 const whatGoes = computed(() =>
@@ -69,7 +69,7 @@ async function remove(): Promise<void> {
   try {
     await postJson(deleteSkillUrl(props.name), {}, skillDeletedSchema);
     toast.success(`Deleted ${props.name}`);
-    await router.push(skillsPath());
+    await router.push(agentTestsPath());
   } catch (error) {
     toast.error(`${props.name} is not deleted: ${messageOf(error)}`);
   } finally {
