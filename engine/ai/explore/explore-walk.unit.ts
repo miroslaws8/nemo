@@ -87,7 +87,7 @@ function deps(
         focus: null,
       };
     },
-    act: async () => ({ error: null, stop: null }),
+    act: async () => ({ error: null, stop: null, blocked: [] }),
     rateLimitedSince: () => null,
     networkErrorsSince: () => [],
     now: () => {
@@ -192,10 +192,104 @@ describe("exploreWalk", () => {
     ]);
     const walk = await exploreWalk(
       deps(client, {
-        act: async () => ({ error: null, stop: "it left the site" }),
+        act: async () => ({
+          error: null,
+          stop: "it left the site",
+          blocked: [],
+        }),
       })
     );
     assert.equal(walk.stoppedBecause, "it left the site");
+  });
+
+  test("a report made once a 429 is known is not kept", async () => {
+    const client = stubClient([
+      [call("report_finding", FINDING)],
+      [call("finish", { covered: "never reached" })],
+    ]);
+    // The 429 was noticed before the report; its time is later than the fake clock's.
+    const walk = await exploreWalk(
+      deps(client, { rateLimitedSince: () => 999_999 })
+    );
+    assert.equal(walk.stoppedBecause, "rate limited");
+    assert.deepEqual(walk.findings, []);
+  });
+
+  test("a look that fails ends the walk and keeps what was found", async () => {
+    let looks = 0;
+    const client = stubClient([
+      [call("report_finding", FINDING)],
+      [call("click", { args: { button: "Yearly" } })],
+    ]);
+    const walk = await exploreWalk(
+      deps(client, {
+        observe: async () => {
+          looks += 1;
+          if (looks === 3) {
+            throw new Error("Execution context was destroyed");
+          }
+          return {
+            png: Buffer.from([looks]),
+            aria: "- main",
+            url: `https://example.com/page-${looks}`,
+            top: 0,
+            focus: null,
+          };
+        },
+      })
+    );
+    assert.equal(walk.findings.length, 1);
+    assert.match(
+      walk.stoppedBecause ?? "",
+      /could not look at the page: Execution context was destroyed/
+    );
+  });
+
+  test("a mark that fails keeps the finding with its plain screenshot", async () => {
+    const client = stubClient([
+      [call("report_finding", FINDING)],
+      [call("finish", { covered: "the page" })],
+    ]);
+    const walk = await exploreWalk(
+      deps(client, {
+        mark: async () => {
+          throw new Error("Execution context was destroyed");
+        },
+      })
+    );
+    assert.equal(walk.findings.length, 1);
+    assert.deepEqual([...walk.findings[0].markedPng], [1]);
+  });
+
+  test("the requests a step had blocked reach the finding's evidence", async () => {
+    const client = stubClient([
+      [call("click", { args: { button: "Start" } })],
+      [call("report_finding", { ...FINDING, title: "An error toast" })],
+      [call("finish", { covered: "the page" })],
+    ]);
+    const walk = await exploreWalk(
+      deps(client, {
+        act: async () => ({
+          error: "this sends data (POST /api/plans): it was blocked",
+          stop: null,
+          blocked: ["POST /api/plans"],
+        }),
+      })
+    );
+    assert.deepEqual(walk.findings[0].evidence.blockedWrites, [
+      "POST /api/plans",
+    ]);
+  });
+
+  test("a finding may name the fail_if line it matches", async () => {
+    const client = stubClient([
+      [call("report_finding", { ...FINDING, fail_if: 1 })],
+      [call("finish", { covered: "the page" })],
+    ]);
+    const walk = await exploreWalk(
+      deps(client, { failIf: ["a plan shows no price"] })
+    );
+    assert.equal(walk.findings[0].input.fail_if, 1);
   });
 
   test("the system prompt carries every checklist line and each fail_if as critical", () => {

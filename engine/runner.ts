@@ -210,7 +210,9 @@ async function runAction(
     return resolved;
   });
   await definition.run(args, context);
-  context.stepLog.push(stepLogLine(step));
+  if (frame.inner !== true) {
+    context.stepLog.push(stepLogLine(step));
+  }
   await attachScreenshot(context, `step-${number}`);
 }
 
@@ -410,6 +412,7 @@ export async function runSteps(
     } catch (error) {
       const floorMs = RATE_LIMIT_REPLAY_FLOORS_MS.at(replays);
       if (
+        frame.inner === true ||
         floorMs === undefined ||
         gotoIndex === null ||
         context.errorMonitor.rateLimitHits().length === 0 ||
@@ -452,4 +455,4 @@ export async function runTestCase(
 }
 
 // The explore step runs nemo's steps through this (engine/step-runner.ts).
-holdStepRunner(runSteps, TEST_FRAME);
+holdStepRunner(runSteps);

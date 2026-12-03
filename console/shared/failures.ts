@@ -106,16 +106,37 @@ export function causeKey(cause: string, locator: string | null = null): string {
     : `${key} @ ${normalised(locator, LOCATOR_NORMALISERS)}`;
 }
 
-/** The deepest step that failed (the first of them at that depth). */
-function failingStep(test: ITestState): IStepState | null {
-  return test.steps.reduce<IStepState | null>(
+/**
+ * The deepest step that failed (the first of them at that depth), leaving out one that failed
+ * inside a step that passed: an explorer's misclick, which its explore step got past.
+ */
+export function failingStepOf<
+  TStep extends Pick<IStepState, "stepId" | "parentId" | "depth" | "status">
+>(steps: readonly TStep[]): TStep | null {
+  const byId = new Map(steps.map((step) => [step.stepId, step]));
+  const underPassed = (step: TStep): boolean => {
+    let parent = step.parentId === null ? undefined : byId.get(step.parentId);
+    while (parent !== undefined) {
+      if (parent.status === "passed") {
+        return true;
+      }
+      parent = parent.parentId === null ? undefined : byId.get(parent.parentId);
+    }
+    return false;
+  };
+  return steps.reduce<TStep | null>(
     (deepest, step) =>
       step.status === "failed" &&
+      !underPassed(step) &&
       (deepest === null || step.depth > deepest.depth)
         ? step
         : deepest,
     null
   );
+}
+
+function failingStep(test: ITestState): IStepState | null {
+  return failingStepOf(test.steps);
 }
 
 function failedTest(test: ITestState): IFailedTest {

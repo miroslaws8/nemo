@@ -77,6 +77,15 @@ export function excuseUiRecords(
   return { kept, dropped: records.length - kept.length };
 }
 
+/** When the first 429 at or after `since` came (epoch ms), or null. */
+export function firstHitSince(
+  hits: readonly IRateLimitHit[],
+  since: number
+): number | null {
+  const times = hits.map((hit) => hit.at).filter((at) => at >= since);
+  return times.length === 0 ? null : Math.min(...times);
+}
+
 export class ErrorMonitor implements IErrorMonitor {
   private records: IMonitorRecord[] = [];
   private readonly rateLimited: IRateLimitHit[] = [];
@@ -151,6 +160,7 @@ export class ErrorMonitor implements IErrorMonitor {
       this.rateLimited.push({
         request,
         retryAt: Date.now() + rateLimitPauseMs(response.headers(), 0),
+        at: Date.now(),
       });
       return;
     }

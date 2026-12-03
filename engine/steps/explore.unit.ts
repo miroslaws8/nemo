@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { exploreNoteSchema } from "../ai/explore/note";
-import { criticalsMessage, exploreOptionsOf, exploreSetup } from "./explore";
+import {
+  criticalsMessage,
+  exploreOptionsOf,
+  exploreSetup,
+  extendedTimeout,
+  partialWalkReview,
+} from "./explore";
 import type {
   IAiRunContext,
   IEnvironment,
@@ -131,6 +137,7 @@ describe("the explore step", () => {
           after: { png: Buffer.from([1]), aria: "", url, top: 0, focus: null },
           action: null,
           networkErrors: [],
+          blockedWrites: [],
         },
         markedPng: Buffer.from([1]),
       },
@@ -145,6 +152,27 @@ describe("the explore step", () => {
       /- Start does nothing \(https:\/\/example\.com\/pricing\)/
     );
     assert.match(message, /- No price on Pro/);
+  });
+
+  test("a walk cut short is marked for review; a finished one or the action limit is not", () => {
+    assert.equal(partialWalkReview(null), null);
+    assert.equal(
+      partialWalkReview("reached 30 tool calls without finishing"),
+      null
+    );
+    assert.equal(
+      partialWalkReview("the run's AI budget is spent"),
+      "explored partly: the run's AI budget is spent"
+    );
+    assert.equal(
+      partialWalkReview("rate limited"),
+      "explored partly: rate limited"
+    );
+  });
+
+  test("the test's timeout grows by the walk and the judging, unless it has none", () => {
+    assert.equal(extendedTimeout(300_000, 600_000, 180_000), 1_080_000);
+    assert.equal(extendedTimeout(0, 600_000, 180_000), 0);
   });
 
   test("the note's shape round-trips", () => {

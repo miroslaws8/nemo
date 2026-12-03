@@ -30,9 +30,11 @@ export async function watchWrites(
   const handler = async (route: Route): Promise<void> => {
     const request = route.request();
     const url = new URL(request.url());
+    // A POST that only reads (search, GraphQL queries) goes out; never another method there.
     if (
       READS.has(request.method()) ||
-      letThrough.some((pattern) => pattern.test(url.pathname))
+      (request.method() === "POST" &&
+        letThrough.some((pattern) => pattern.test(url.pathname)))
     ) {
       await route.fallback();
       return;
@@ -41,13 +43,18 @@ export async function watchWrites(
     const toTheApp =
       type === "document" ||
       (WRITE_TYPES.has(type) && appOrigins.includes(url.origin));
-    if (toTheApp && !ignore.some((pattern) => pattern.test(url.pathname))) {
+    const isWrite =
+      toTheApp && !ignore.some((pattern) => pattern.test(url.pathname));
+    if (isWrite) {
       seen.push(`${request.method()} ${url.pathname}`);
     }
     if (allowed) {
       await route.fallback();
     } else {
-      blocked.push(now());
+      // Telemetry is aborted silently: only a blocked write of the app may make it show an error.
+      if (isWrite) {
+        blocked.push(now());
+      }
       await route.abort("blockedbyclient");
     }
   };

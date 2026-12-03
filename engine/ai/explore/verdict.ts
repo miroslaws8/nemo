@@ -40,7 +40,11 @@ async function judgeOne(
   minConfidence: number,
   confirm: (finding: IRawFinding) => Promise<IConfirmAnswer | null>
 ): Promise<IJudgedFinding> {
-  if (finding.input.severity === "warning") {
+  // A finding on one of the step's fail_if lines is critical, whatever severity it was given.
+  const critical =
+    finding.input.severity === "critical" ||
+    finding.input.fail_if !== undefined;
+  if (!critical) {
     return { finding, outcome: "warning", secondLook: null };
   }
   if (finding.input.confidence < minConfidence) {

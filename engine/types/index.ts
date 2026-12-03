@@ -242,6 +242,9 @@ export interface IStepFrame {
   params: IVariables | null;
   numberPrefix: string;
   callChain: string[];
+  // Steps another step runs (the explorer's): not the test's own, so they are not in its step log
+  // and never replayed after a rate limit.
+  inner?: boolean;
 }
 
 export type IYamlNodePath = (string | number)[];
@@ -585,6 +588,9 @@ export interface IFindingEvidence {
   // The last step the explorer took, "click {…}"; null: none yet.
   action: string | null;
   networkErrors: string[];
+  // The requests the guard blocked at that action ("POST /api/plans"): what the page shows next
+  // may be its reaction to the block, not a bug.
+  blockedWrites: string[];
 }
 
 /** A finding as reported, with its evidence and its screenshot marked where it is. */
@@ -638,10 +644,12 @@ export interface IExploreDeps {
   failIf: string[];
   observe: () => Promise<IEvidence>;
   // Runs one step (guards first): its error, or `stop` when the walk cannot go on.
-  act: (step: {
-    keyword: string;
-    args: unknown;
-  }) => Promise<{ error: string | null; stop: string | null }>;
+  act: (step: { keyword: string; args: unknown }) => Promise<{
+    error: string | null;
+    stop: string | null;
+    // The writes the guard blocked during the step.
+    blocked: string[];
+  }>;
   // When the API first rate-limited this walk (epoch ms); null: it has not.
   rateLimitedSince: () => number | null;
   networkErrorsSince: (at: number) => string[];
@@ -819,6 +827,8 @@ export interface IRateLimitHit {
   request: string;
   /** When the API takes requests again (epoch ms). */
   retryAt: number;
+  /** When the 429 came (epoch ms). */
+  at: number;
 }
 
 /** What went wrong during a test from a user's point of view (see engine/error-monitor.ts). */

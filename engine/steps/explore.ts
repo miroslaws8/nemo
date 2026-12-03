@@ -4,7 +4,8 @@ import { confirmFinding } from "../ai/explore/confirm";
 import { EXPLORE_NOTE } from "../ai/explore/note";
 import { judgeFindings } from "../ai/explore/verdict";
 import { exploreWalk } from "../ai/explore/walk";
-import { captureViewport, markRegions } from "../ai/evidence";
+import { captureViewport, markRegions, settlePage } from "../ai/evidence";
+import { firstHitSince } from "../error-monitor";
 import type {
   IAiRunContext,
   IEnvironment,
@@ -28,6 +29,10 @@ import { defineStep } from "./define-step";
 // A UI error this soon after a request the explorer's guard blocked is the app reacting to the
 // block, not a bug.
 const BLOCKED_REQUEST_ECHO_MS = 3000;
+// The second looks at critical findings, after the walk: time on top of the walk's cap.
+const JUDGING_ALLOWANCE_MS = 180_000;
+// Why a walk may end that says nothing is missing: the model finished, or used its actions.
+const ACTION_LIMIT = /^reached \d+ tool calls without finishing$/;
 
 const regexSource = z.string().refine((source) => {
   try {
@@ -116,16 +121,38 @@ export function criticalsMessage(criticals: IJudgedFinding[]): string {
   ].join("\n");
 }
 
-/** The model, refusing new calls once the walk's time is up. */
+/** The `ai review` line for a walk that stopped early, or null when nothing is missing. */
+export function partialWalkReview(
+  stoppedBecause: string | null
+): string | null {
+  return stoppedBecause === null || ACTION_LIMIT.test(stoppedBecause)
+    ? null
+    : `explored partly: ${stoppedBecause}`;
+}
+
+/** The test's timeout with the walk and the judging added; a test without one keeps none. */
+export function extendedTimeout(
+  currentMs: number,
+  walkMs: number,
+  judgingMs: number
+): number {
+  return currentMs === 0 ? 0 : currentMs + walkMs + judgingMs;
+}
+
+/** The model, refusing new calls once the time is up and never waiting past it. */
 function withDeadline(client: IModelClient, deadlineAt: number): IModelClient {
   return {
     role: client.role,
     model: client.model,
     complete: async (request: IModelRequest): Promise<IModelReply> => {
-      if (Date.now() > deadlineAt) {
+      const left = deadlineAt - Date.now();
+      if (left <= 0) {
         throw new Error("reached the explore time cap");
       }
-      return client.complete(request);
+      return client.complete({
+        ...request,
+        timeoutMs: Math.min(request.timeoutMs, left),
+      });
     },
   };
 }
@@ -146,10 +173,13 @@ async function explore(
 ): Promise<void> {
   const { settings } = setup;
   const { page, errorMonitor, testInfo } = context;
-  // The walk's time on top of the test's own.
-  testInfo.setTimeout(testInfo.timeout + settings.timeCapMs);
-  const deadlineAt = Date.now() + settings.timeCapMs;
-  const hitsBefore = errorMonitor.rateLimitHits().length;
+  // The walk's time and the judging on top of the test's own.
+  testInfo.setTimeout(
+    extendedTimeout(testInfo.timeout, settings.timeCapMs, JUDGING_ALLOWANCE_MS)
+  );
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + settings.timeCapMs;
+  // The first 429 of the walk, by when it came; kept once seen (a goto clears the monitor's list).
   let limitedAt: number | null = null;
   let errorsAtAction = errorMonitor.errors().length;
   let last: IEvidence | null = null;
@@ -157,7 +187,8 @@ async function explore(
   const { act, watch } = await createExploreActor(
     context,
     settings,
-    options.stayUnder
+    options.stayUnder,
+    `explore-${number}`
   );
   let walk;
   try {
@@ -167,6 +198,7 @@ async function explore(
       focus: options.focus,
       failIf: options.failIf,
       observe: async () => {
+        await settlePage(page);
         last = await captureViewport(page);
         return last;
       },
@@ -175,12 +207,7 @@ async function explore(
         return act(step);
       },
       rateLimitedSince: () => {
-        if (
-          limitedAt === null &&
-          errorMonitor.rateLimitHits().length > hitsBefore
-        ) {
-          limitedAt = Date.now();
-        }
+        limitedAt ??= firstHitSince(errorMonitor.rateLimitHits(), startedAt);
         return limitedAt;
       },
       networkErrorsSince: () => errorMonitor.errors().slice(errorsAtAction),
@@ -198,7 +225,11 @@ async function explore(
   }
   errorMonitor.excuseUiErrorsAfter(watch.blockedAt(), BLOCKED_REQUEST_ECHO_MS);
 
-  if (walk.turns.length === 0 && walk.stoppedBecause !== null) {
+  if (
+    walk.turns.length === 0 &&
+    walk.findings.length === 0 &&
+    walk.stoppedBecause !== null
+  ) {
     note(context, {
       focus: options.focus,
       outcome: "not_explored",
@@ -217,7 +248,12 @@ async function explore(
     walk.findings,
     options.accept,
     settings.minConfidence,
-    (finding) => confirmFinding(finding, setup.confirmClient)
+    (finding) =>
+      confirmFinding(
+        finding,
+        setup.confirmClient,
+        Math.max(1000, deadlineAt + JUDGING_ALLOWANCE_MS - Date.now())
+      )
   );
   const findings = [];
   for (const [index, judged] of verdict.judged.entries()) {
@@ -248,6 +284,10 @@ async function explore(
     findings,
   });
 
+  const partly = partialWalkReview(walk.stoppedBecause);
+  if (partly !== null) {
+    annotate(context, "ai review", `${partly} (${options.focus})`);
+  }
   const others = verdict.judged.length - verdict.criticals.length;
   if (others > 0) {
     annotate(

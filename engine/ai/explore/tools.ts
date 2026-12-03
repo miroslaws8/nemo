@@ -60,6 +60,8 @@ export const findingInputSchema = z.strictObject({
   title: z.string().min(3).max(120),
   details: z.string().max(1000),
   regions: z.array(regionSchema).max(5).default([]),
+  // The number of the step's fail_if line this finding is (1 for the first): it is critical.
+  fail_if: z.number().int().min(1).optional(),
 });
 
 export const exploreFinishSchema = z.strictObject({

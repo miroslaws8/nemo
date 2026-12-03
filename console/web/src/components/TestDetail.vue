@@ -90,7 +90,12 @@ const explores = computed(() => exploresByStep(props.test));
 
 // What the engine noted on the test (cleanup, kept data, rate-limit waits); "file" is its YAML
 // file and "ai_check" an AI's decision, which the console shows elsewhere (the latter on its step).
-const HIDDEN_NOTES: ReadonlySet<string> = new Set(["file", "ai_check"]);
+// Notes shown in their own place: the file, and what ai_check and explore steps decided.
+const HIDDEN_NOTES: ReadonlySet<string> = new Set([
+  "file",
+  "ai_check",
+  "explore",
+]);
 const NOTE_TONES: ReadonlyMap<string, string> = new Map([
   ["cleanup warning", "text-flaky"],
   ["rate limited", "text-flaky"],

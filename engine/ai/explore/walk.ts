@@ -2,6 +2,7 @@ import { z } from "zod";
 import { runAgentLoop } from "../agent/loop";
 import type {
   IAgentToolAnswer,
+  IAuthorTurn,
   IEvidence,
   IExploreDeps,
   IExploreSettings,
@@ -38,7 +39,10 @@ export function explorerSystemPrompt(
     "Hunt for these, and report each one with report_finding the moment you see it:",
     ...settings.checklist.map((line) => `- ${line.category}: ${line.hunt}`),
     settings.critical,
-    ...failIf.map((line) => `- critical: ${line}`),
+    ...failIf.map(
+      (line, index) =>
+        `- critical: ${line} (report it with fail_if: ${index + 1})`
+    ),
     "Mark where each problem is with regions on the current screenshot. Report what you see, not what you guess; say how sure you are.",
     "Forms are never sent and nothing may be saved, bought, published or deleted: such steps are refused. Never type credentials.",
     "When you have covered what the user asks you to look at, call finish with what you covered.",
@@ -58,6 +62,9 @@ export async function exploreWalk(deps: IExploreDeps): Promise<IExploreWalk> {
   let before: IEvidence | null = null;
   let action: string | null = null;
   let actionAt = deps.now();
+  let blockedWrites: string[] = [];
+  // Every tool call and what came of it, kept here too: a look that fails ends the walk early.
+  const turns: IAuthorTurn[] = [];
 
   const error = (text: string): IAgentToolAnswer<IWalkEnd> => ({
     ok: false,
@@ -81,7 +88,18 @@ export async function exploreWalk(deps: IExploreDeps): Promise<IExploreWalk> {
     if (current === null) {
       return error("there is no page to report on yet");
     }
-    const markedPng = await deps.mark(parsed.data.regions);
+    // A rate-limited app shows errors and empty lists that are not bugs.
+    if (deps.rateLimitedSince() !== null) {
+      return {
+        ok: false,
+        text: "not kept: the API is rate-limiting the walk",
+        end: { covered: null, stoppedBecause: RATE_LIMITED },
+      };
+    }
+    const shown = current;
+    const markedPng = await deps
+      .mark(parsed.data.regions)
+      .catch(() => shown.png);
     findings.push({
       input: parsed.data,
       url: current.url,
@@ -91,6 +109,7 @@ export async function exploreWalk(deps: IExploreDeps): Promise<IExploreWalk> {
         after: current,
         action,
         networkErrors: deps.networkErrorsSince(actionAt),
+        blockedWrites,
       },
       markedPng,
     });
@@ -113,6 +132,7 @@ export async function exploreWalk(deps: IExploreDeps): Promise<IExploreWalk> {
       keyword: toolCall.name,
       args: parsed.data.args,
     });
+    blockedWrites = outcome.blocked;
     if (outcome.stop !== null) {
       return {
         ok: false,
@@ -126,6 +146,19 @@ export async function exploreWalk(deps: IExploreDeps): Promise<IExploreWalk> {
   };
 
   const handle = async (
+    toolCall: IModelToolCall
+  ): Promise<IAgentToolAnswer<IWalkEnd>> => {
+    const answer = await handleCall(toolCall);
+    turns.push({
+      tool: toolCall.name,
+      input: toolCall.input,
+      ok: answer.ok,
+      result: answer.text,
+    });
+    return answer;
+  };
+
+  const handleCall = async (
     toolCall: IModelToolCall
   ): Promise<IAgentToolAnswer<IWalkEnd>> => {
     if (toolCall.name === "finish") {
@@ -147,26 +180,39 @@ export async function exploreWalk(deps: IExploreDeps): Promise<IExploreWalk> {
     return stillGoing(await step(toolCall));
   };
 
-  const result = await runAgentLoop<IWalkEnd>({
-    client: deps.client,
-    system: explorerSystemPrompt(deps.settings, deps.failIf),
-    tools: exploreTools(),
-    firstIntro: `What to look at: ${deps.focus}`,
-    observe: deps.observe,
-    handle,
-    maxActions: deps.maxActions,
-    endWith: (reason) => ({ covered: null, stoppedBecause: reason }),
-    afterObserve: (evidence) => {
-      current = evidence;
-    },
-  });
+  let end: IWalkEnd;
+  try {
+    end = (
+      await runAgentLoop<IWalkEnd>({
+        client: deps.client,
+        system: explorerSystemPrompt(deps.settings, deps.failIf),
+        tools: exploreTools(),
+        firstIntro: `What to look at: ${deps.focus}`,
+        observe: deps.observe,
+        handle,
+        maxActions: deps.maxActions,
+        endWith: (reason) => ({ covered: null, stoppedBecause: reason }),
+        afterObserve: (evidence) => {
+          current = evidence;
+        },
+      })
+    ).end;
+  } catch (thrown) {
+    // A screenshot or the page failing mid-navigation: what was found so far still counts.
+    end = {
+      covered: null,
+      stoppedBecause: `could not look at the page: ${
+        thrown instanceof Error ? thrown.message : String(thrown)
+      }`,
+    };
+  }
   const limitedAt = deps.rateLimitedSince();
   return {
-    ...result.end,
+    ...end,
     findings:
       limitedAt === null
         ? findings
         : findings.filter((finding) => finding.at < limitedAt),
-    turns: result.turns,
+    turns,
   };
 }

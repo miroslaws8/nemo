@@ -37,6 +37,7 @@ function finding(
       after: evidence,
       action: 'click {"button":"Start"}',
       networkErrors: ["500 POST /api/plans"],
+      blockedWrites: [],
     },
     markedPng: Buffer.from("marked"),
   };
@@ -129,6 +130,22 @@ describe("judgeFindings", () => {
     }
   });
 
+  test("a sure finding on a fail_if line gets the second look as critical", async () => {
+    const { confirm, asked } = confirming({
+      verdict: "yes",
+      reason: "no price",
+    });
+    const raw = finding("Plan selector shows no price", "warning", 0.96);
+    const verdict = await judgeFindings(
+      [{ ...raw, input: { ...raw.input, fail_if: 1 } }],
+      [],
+      0.7,
+      confirm
+    );
+    assert.deepEqual(asked, ["Plan selector shows no price"]);
+    assert.equal(verdict.judged[0].outcome, "critical");
+  });
+
   test("accept drops a finding by its title and counts it", async () => {
     const { confirm } = confirming({ verdict: "yes", reason: "r" });
     const verdict = await judgeFindings(
@@ -194,17 +211,37 @@ describe("confirmFinding", () => {
     assert.equal(images.length, 2);
   });
 
-  test("no answer on garbage or an error", async () => {
-    assert.equal(
+  test("garbage or an error is an unsure answer that says why", async () => {
+    assert.deepEqual(
       await confirmFinding(finding("x y z", "critical", 0.9), client("maybe")),
-      null
+      { verdict: "unsure", reason: "the second look gave no answer" }
     );
-    assert.equal(
+    assert.deepEqual(
       await confirmFinding(
         finding("x y z", "critical", 0.9),
         client(new Error("budget spent"))
       ),
-      null
+      { verdict: "unsure", reason: "second look unavailable: budget spent" }
     );
+  });
+
+  test("the second look is told which requests were blocked, and its time is bounded", async () => {
+    const model = client(
+      '{"verdict":"no","reason":"the toast echoes the block"}'
+    );
+    const raw = finding("An error toast", "critical", 0.9);
+    await confirmFinding(
+      {
+        ...raw,
+        evidence: { ...raw.evidence, blockedWrites: ["POST /api/plans"] },
+      },
+      model,
+      5000
+    );
+    assert.match(
+      JSON.stringify(model.requests[0].messages),
+      /blocked.*POST \/api\/plans/
+    );
+    assert.equal(model.requests[0].timeoutMs, 5000);
   });
 });

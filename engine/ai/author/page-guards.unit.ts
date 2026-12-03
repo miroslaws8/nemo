@@ -30,6 +30,11 @@ const PAGE = `
     fetch("${APP}/__l5e/trackevents", { method: "POST", body: "{}" }).catch(() => {});
   });
 </script>
+<button type="button" id="js-put">Rename draft</button>
+<script>
+  document.getElementById("js-put").addEventListener("click", () =>
+    fetch("${APP}/api/drafts", { method: "PUT", body: "{}" }).catch(() => {}));
+</script>
 <form action="https://forms.other.test/submit" method="post" id="external">
   <button>Join the list</button>
 </form>`;
@@ -145,6 +150,28 @@ describe("page guards", () => {
     assert.deepEqual(watch.end(), []);
     assert.deepEqual(posts, ["POST /api/drafts"]);
     assert.deepEqual(watch.blockedAt(), []);
+    await page.close();
+  });
+
+  test("blockedAt leaves out the telemetry it aborts", async () => {
+    await open();
+    const watch = await watchWrites(page, false, [APP], IGNORE);
+    await page.locator("#telemetry").click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(watch.blockedAt(), []);
+    await page.close();
+  });
+
+  test("letThrough lets POSTs through, never a PUT on the same path", async () => {
+    await open();
+    const watch = await watchWrites(page, false, [APP], IGNORE, {
+      letThrough: [/\/api\/drafts$/],
+    });
+    watch.begin();
+    await page.locator("#js-put").click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(watch.end(), ["PUT /api/drafts"]);
+    assert.deepEqual(posts, []);
     await page.close();
   });
 

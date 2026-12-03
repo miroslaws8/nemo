@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { excuseUiRecords } from "./error-monitor";
+import { excuseUiRecords, firstHitSince } from "./error-monitor";
 import type { IMonitorRecord } from "./types";
 
 const TOAST: IMonitorRecord = {
@@ -38,5 +38,17 @@ describe("excuseUiRecords", () => {
       },
     ];
     assert.deepEqual(excuseUiRecords(records, [1000], 3000).kept, records);
+  });
+});
+
+describe("firstHitSince", () => {
+  test("the time of the first 429 at or after the moment", () => {
+    const hits = [
+      { request: "GET /a", retryAt: 9000, at: 1000 },
+      { request: "GET /b", retryAt: 9000, at: 3000 },
+      { request: "GET /c", retryAt: 9000, at: 2500 },
+    ];
+    assert.equal(firstHitSince(hits, 2000), 2500);
+    assert.equal(firstHitSince(hits, 4000), null);
   });
 });
