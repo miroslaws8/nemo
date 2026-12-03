@@ -4,7 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { buildEnvironment } from "./environment";
-import { loadTestSuites } from "./loader";
+import { loadTestSuites, parseTestSuite } from "./loader";
+import { E2E_ROOT } from "./paths";
+import type { IAgentSkillLookup } from "./types";
+import { parseYamlText } from "./yaml-document";
 
 test("E2E_TEST_FILE loads only that file, wherever it is", () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "draft-"));
@@ -224,4 +227,77 @@ test("each.from outside the repository is refused", () => {
   } finally {
     delete process.env.E2E_TEST_FILE;
   }
+});
+
+const AGENT_SUITE = (tier: string, skill = "qa-landing-mobile"): string =>
+  [
+    "suite: Agent",
+    `tier: ${tier}`,
+    "tests:",
+    "  - name: looks around",
+    "    steps:",
+    "      - goto: /",
+    `      - agent: ${skill}`,
+  ].join("\n");
+
+const REPO_SKILL = fs.readFileSync(
+  path.join(E2E_ROOT, "hermes", "skills", "qa-landing-mobile", "skill.yaml"),
+  "utf8"
+);
+
+function lookupOf(yaml: string): IAgentSkillLookup {
+  return (name) =>
+    name === "qa-writer"
+      ? { name, origin: "store", version: 1, yaml, folder: null }
+      : null;
+}
+
+test("agent in a tier without agent: true is refused naming the tier", () => {
+  assert.throws(
+    () =>
+      parseTestSuite(
+        "tests/demo/agent.test.yaml",
+        parseYamlText(AGENT_SUITE("smoke"), "agent"),
+        buildEnvironment("demo")
+      ),
+    /tests\/demo\/agent\.test\.yaml: tier "smoke" does not allow agent \(set tiers\.smoke\.agent: true\)/
+  );
+});
+
+test("an unknown skill is refused", () => {
+  assert.throws(
+    () =>
+      parseTestSuite(
+        "tests/demo/agent.test.yaml",
+        parseYamlText(AGENT_SUITE("ai", "qa-nowhere"), "agent"),
+        buildEnvironment("demo"),
+        lookupOf(REPO_SKILL)
+      ),
+    /tests\/demo\/agent\.test\.yaml:7: agent: no skill qa-nowhere/
+  );
+  assert.equal(
+    parseTestSuite(
+      "tests/demo/agent.test.yaml",
+      parseYamlText(AGENT_SUITE("ai"), "agent"),
+      buildEnvironment("demo")
+    ).cases.length,
+    1
+  );
+});
+
+test("a creates_data skill is refused", () => {
+  const writer = REPO_SKILL.replace(
+    "safety: read_only",
+    "safety: creates_data\nside_effects: a draft quiz titled with QA_DATA_PREFIX"
+  );
+  assert.throws(
+    () =>
+      parseTestSuite(
+        "tests/demo/agent.test.yaml",
+        parseYamlText(AGENT_SUITE("ai", "qa-writer"), "agent"),
+        buildEnvironment("demo"),
+        lookupOf(writer)
+      ),
+    /agent: qa-writer creates data \(safety: creates_data\)/
+  );
 });

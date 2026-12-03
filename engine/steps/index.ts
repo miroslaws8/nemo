@@ -1,4 +1,5 @@
 import type { IRegisteredStep } from "../types";
+import { agentStep } from "./agent";
 import { aiCheckStep } from "./ai-check";
 import {
   expectHiddenStep,
@@ -24,6 +25,7 @@ export const STEPS: readonly IRegisteredStep[] = [
   expectNoErrorsStep,
   expectFitsWidthStep,
   aiCheckStep,
+  agentStep,
   trackStep,
 ];
 

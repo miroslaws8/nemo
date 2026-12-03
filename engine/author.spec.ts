@@ -62,6 +62,7 @@ test(`author: ${goal}`, async ({
   resources,
   errorMonitor,
   browser,
+  hermesProcesses,
 }, testInfo) => {
   testInfo.setTimeout(AUTHOR_TIMEOUT_MS);
   if (goal === "") {
@@ -108,6 +109,10 @@ test(`author: ${goal}`, async ({
     aiCheckCount: 0,
     stepLog: [],
     ai: aiRunContext(environment),
+    // pnpm author offers no agent step (AUTHOR_STEP_KEYWORDS), and its page has no CDP port.
+    cdpPort: null,
+    agentStepCount: 0,
+    hermesProcesses,
   };
 
   let position = 0;
@@ -234,6 +239,7 @@ test(`author: ${goal}`, async ({
                 errorMonitor: monitor,
                 aiCheckCount: 0,
                 stepLog: [],
+                agentStepCount: 0,
               });
               await assertNoErrors(freshPage, monitor);
             }

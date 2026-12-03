@@ -10,6 +10,7 @@ import { fetchTestUserId } from "./cleanup/test-user";
 import { loadE2eConfig } from "./config";
 import { getEnvironment } from "./environment";
 import { ErrorMonitor } from "./error-monitor";
+import { HermesProcesses } from "./hermes/step";
 import { notifier } from "./notices";
 import { describeResource, ResourceRegistry } from "./resources";
 import type {
@@ -103,6 +104,14 @@ export const test = base.extend<
 
   cdpPort: async ({ agentBrowser }, use) => {
     await use(agentBrowser === null ? null : agentBrowser.port);
+  },
+
+  // A test that times out or is stopped while an agent step's Hermes runs: Hermes goes with it,
+  // and its key file too.
+  hermesProcesses: async ({}, use) => {
+    const processes = new HermesProcesses();
+    await use(processes);
+    processes.killAll();
   },
 
   // An agent-step test's page lives in the agent browser, set up as Playwright sets up its own context;

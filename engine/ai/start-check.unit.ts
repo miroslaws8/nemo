@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { aiStartProblem, stepsUse } from "./start-check";
+import { agentStartProblem, aiStartProblem, stepsUse } from "./start-check";
 import type { IAiSettings, IStepNode, ITemplateDefinition } from "../types";
 
 const KEY = "QA_AI_START_CHECK_KEY";
@@ -26,6 +26,7 @@ const SETTINGS: IAiSettings = {
   },
   budgetUsdPerRun: 1,
   author: null,
+  agent: null,
 };
 
 const LOCATION = { file: "t.yaml", line: 1, label: "t.yaml:1" };
@@ -87,5 +88,71 @@ describe("the AI start check", () => {
       location: LOCATION,
     };
     assert.equal(stepsUse([repeat], "ai_check", templates), true);
+  });
+});
+
+describe("the agent step's start check", () => {
+  const AGENT_KEY = "QA_AI_START_CHECK_AGENT_KEY";
+  const WITH_AGENT: IAiSettings = {
+    ...SETTINGS,
+    models: {
+      ...SETTINGS.models,
+      tools: { ...SETTINGS.models.fast, keyVariable: AGENT_KEY },
+    },
+    agent: { model: "tools", maxTurns: 60, timeCapMs: 900_000 },
+  };
+  const runnable = (command: string): boolean =>
+    command === "/opt/hermes/bin/hermes";
+
+  test("CI stops a run using agent without hermes or the role's key; not under the proxy's key", () => {
+    const withHermes = { QA_HERMES: "/opt/hermes/bin/hermes" };
+    const withKey = { ...withHermes, [AGENT_KEY]: "sk-agent" };
+    assert.match(
+      agentStartProblem(WITH_AGENT, true, true, withKey, () => false) ?? "",
+      /Hermes.*\(CI: the run's tests use agent\)$/
+    );
+    assert.match(
+      agentStartProblem(WITH_AGENT, true, true, withHermes, runnable) ?? "",
+      /ai\.models\.tools\.key: QA_AI_START_CHECK_AGENT_KEY is not set \(CI: the run's tests use agent\)$/
+    );
+    assert.equal(
+      agentStartProblem(WITH_AGENT, true, true, withKey, runnable),
+      null
+    );
+    // Through the console's proxy the run has no key of its own: the token stands for it.
+    assert.equal(
+      agentStartProblem(
+        WITH_AGENT,
+        true,
+        true,
+        {
+          ...withHermes,
+          QA_AI_PROXY_URL: "http://127.0.0.1:7357",
+          QA_AI_PROXY_TOKEN: "tok",
+        },
+        runnable
+      ),
+      null
+    );
+  });
+
+  test("lets it go outside CI, without agent steps, with AI off or without ai.agent", () => {
+    const none = {};
+    assert.equal(
+      agentStartProblem(WITH_AGENT, true, false, none, () => false),
+      null
+    );
+    assert.equal(
+      agentStartProblem(WITH_AGENT, false, true, none, () => false),
+      null
+    );
+    assert.equal(
+      agentStartProblem(null, true, true, none, () => false),
+      null
+    );
+    assert.equal(
+      agentStartProblem(SETTINGS, true, true, none, () => false),
+      null
+    );
   });
 });

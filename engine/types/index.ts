@@ -25,6 +25,10 @@ import type {
 } from "../schema";
 import type { skillFileSchema } from "../skill-schema";
 import type { aiCheckNoteSchema } from "../ai/check-note";
+import type { agentNoteSchema } from "../hermes/agent-note";
+import type { IHermesModel } from "../hermes/home.mts";
+import type { IHermesUsage } from "../hermes/spend.mts";
+import type { IEnding } from "../hermes/verdict.mts";
 import type { judgeAnswerSchema } from "../ai/json-answer";
 import type { AI_PROTOCOLS } from "../ai/settings-schema";
 
@@ -56,6 +60,9 @@ export interface IRunPaths {
   artifacts: string;
   events: string | null;
   shots: string | null;
+  // Where each agent step's Hermes home, stream and session go (never served: its .env holds a
+  // key while the step runs).
+  agentSteps: string;
 }
 
 export interface IEnvironment {
@@ -503,6 +510,13 @@ export interface IJudgeSettings {
   blocking: boolean;
 }
 
+/** The `agent` step's Hermes (ai.agent): its model's role, its turns and how long it may take. */
+export interface IAgentStepSettings {
+  model: string;
+  maxTurns: number;
+  timeCapMs: number;
+}
+
 /** The AI settings of one run (engine/ai/settings.ts); null where AI is off. */
 export interface IAiSettings {
   models: Record<string, IAiModelSettings>;
@@ -510,6 +524,66 @@ export interface IAiSettings {
   budgetUsdPerRun: number;
   // pnpm author's settings; null: no `ai.author` section.
   author: IAuthorSettings | null;
+  // The agent step's settings; null: no `ai.agent` section (agent steps do not run).
+  agent: IAgentStepSettings | null;
+}
+
+/** What an agent step notes on its test (engine/hermes/agent-note.ts). */
+export type IAgentNote = z.infer<typeof agentNoteSchema>;
+
+/** Everything one agent step's Hermes is run with (engine/hermes/step.ts). */
+export interface IAgentStepPlan {
+  // The `hermes` command (QA_HERMES, else hermes on the PATH).
+  hermes: string;
+  // The step's own folder: its Hermes home (home/), the skill it reads, its stream.
+  dir: string;
+  skill: IFoundSkill;
+  // The skill's SKILL.md as rendered for a test's own browser ("attached").
+  skillMd: string;
+  query: string;
+  model: IHermesModel;
+  // The model's key (or the console's run token): only ever in the step's .hermes/.env.
+  key: string;
+  cdpUrl: string;
+  maxTurns: number;
+  timeCapMs: number;
+  // How long past the time cap Hermes gets before it is killed.
+  graceMs: number;
+  // QA_<P>_URL and QA_DATA_PREFIX, for the skill.
+  variables: Record<string, string>;
+  // The repo's hermes/ folder: the skills and the files they share.
+  hermesSource: string;
+  usdPerMillion: { input: number; output: number };
+}
+
+/** What came of one agent step's Hermes. */
+export interface IAgentStepResult {
+  ending: IEnding;
+  // Why it did not pass, first the one the step fails with.
+  errors: string[];
+  // Hermes's answer (blanked).
+  report: string;
+  // The verdicts the agent recorded for the skill's checks (image: the check's screenshot file).
+  checks: IStepAi[];
+  // The screenshots it saved, as absolute paths.
+  screenshots: string[];
+  usage: IHermesUsage | null;
+  // The stream-json Hermes printed, blanked.
+  streamFile: string;
+}
+
+/** A running agent step's Hermes, as its test's teardown can stop it. */
+export interface IHermesHandle {
+  // Ends the chat (its process group), removes the key file, stops the home's gateway.
+  kill(): void;
+  hermesHome: string;
+}
+
+/** The agent steps' Hermes processes of one test: whatever still runs at its end is killed. */
+export interface IHermesProcesses {
+  add(handle: IHermesHandle): void;
+  forget(handle: IHermesHandle): void;
+  killAll(): void;
 }
 
 /** A step the test author kept: it worked; `submits` when it sent a form (it writes data). */
@@ -785,13 +859,21 @@ export interface IRunContext {
   stepLog: string[];
   // The run's AI (engine/ai/); null where AI is off.
   ai: IAiRunContext | null;
+  // The test's browser's remote-debugging port (a test whose steps use `agent`); null: none.
+  cdpPort: number | null;
+  // Agent steps run so far in this attempt: names their folders and attachments (agent-<n>-…).
+  agentStepCount: number;
+  // The Hermes of a running agent step, killed when the test ends (a timeout, a Stop).
+  hermesProcesses: IHermesProcesses;
 }
 
-/** The AI of one worker: the settings and the judge's models. */
+/** The AI of one worker: the settings, the judge's models and the run's spend. */
 export interface IAiRunContext {
   settings: IAiSettings;
   primary: IModelClient;
   escalation: IModelClient | null;
+  // What the run's AI spent so far (every worker's): agent steps add their Hermes's cost.
+  spend: IRunSpend;
 }
 
 export interface IE2eTestFixtures {
@@ -800,6 +882,8 @@ export interface IE2eTestFixtures {
   errorMonitor: IErrorMonitor;
   // The agent browser's remote-debugging port (a test whose steps use `agent`); null for other tests.
   cdpPort: number | null;
+  // Agent steps' Hermes processes, killed at the test's end.
+  hermesProcesses: IHermesProcesses;
 }
 
 /** A Chromium of a test's own whose remote-debugging port answers for it (engine/agent-browser.ts). */

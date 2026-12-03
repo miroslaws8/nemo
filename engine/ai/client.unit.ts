@@ -39,6 +39,7 @@ function settings(
     },
     budgetUsdPerRun: 2,
     author: null,
+    agent: null,
   };
 }
 

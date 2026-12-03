@@ -29,6 +29,7 @@ const SETTINGS: IAiSettings = {
   },
   budgetUsdPerRun: 2,
   author: null,
+  agent: null,
 };
 
 const REQUEST = {

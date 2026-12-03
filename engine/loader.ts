@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { agentSkillProblem, findAgentSkill } from "./agent-skills";
 import { loadE2eConfig } from "./config";
 import { environmentVariables } from "./environment";
-import { normalizeSteps } from "./normalize";
+import { containsPlaceholder, normalizeSteps } from "./normalize";
 import { E2E_ROOT, STORED_TESTS_MANIFEST, TESTS_DIRECTORY } from "./paths";
 import { selectedProfileName } from "./run-selection";
 import {
@@ -15,6 +16,7 @@ import {
 } from "./schema";
 import { SETUPS_BY_NAME } from "./setups";
 import { STEPS_BY_KEYWORD } from "./steps";
+import { agentSkillOf } from "./steps/agent";
 import { loadTemplates } from "./templates";
 import type {
   IEnvironment,
@@ -27,6 +29,8 @@ import type {
   IVariables,
   IYamlDocument,
   IStoredTestEntry,
+  IAgentSkillLookup,
+  IStepLocation,
 } from "./types";
 import { interpolate } from "./variables";
 import { readYamlDocument } from "./yaml-document";
@@ -345,6 +349,66 @@ function checkReadOnlyTier(
   }
 }
 
+// The `agent` steps of some steps, through templates (at their call) and repeats: each one's
+// arguments and where the test names it.
+function agentSteps(
+  steps: IStepNode[],
+  templates: ReadonlyMap<string, ITemplateDefinition>,
+  calledAt: IStepLocation | null
+): { args: unknown; location: IStepLocation }[] {
+  return steps.flatMap((step) => {
+    switch (step.kind) {
+      case "action":
+        return step.keyword === "agent"
+          ? [{ args: step.args, location: calledAt ?? step.location }]
+          : [];
+      case "template": {
+        const template = templates.get(step.template);
+        return template === undefined
+          ? []
+          : agentSteps(template.steps, templates, calledAt ?? step.location);
+      }
+      case "repeat":
+        return agentSteps(step.steps, templates, calledAt);
+      default: {
+        const unknownStep: never = step;
+        return unknownStep;
+      }
+    }
+  });
+}
+
+// Hermes runs in a tier that allows it (`agent: true`), and only a skill that exists and does not
+// create data (its test's cleanup could not track it). Arguments with ${…} are checked at run time.
+function checkAgentSteps(
+  tierName: string,
+  cases: ITestCase[],
+  file: string,
+  templates: ReadonlyMap<string, ITemplateDefinition>,
+  lookup: IAgentSkillLookup
+): void {
+  const found = cases.flatMap((testCase) =>
+    agentSteps(testCase.steps, templates, null)
+  );
+  if (found.length === 0) {
+    return;
+  }
+  if (!loadE2eConfig().tiers[tierName].agent) {
+    throw new Error(
+      `${file}: tier "${tierName}" does not allow agent (set tiers.${tierName}.agent: true)`
+    );
+  }
+  for (const step of found) {
+    const skill = containsPlaceholder(step.args)
+      ? null
+      : agentSkillOf(step.args);
+    const problem = skill === null ? null : agentSkillProblem(skill, lookup);
+    if (problem !== null) {
+      throw new Error(`${step.location.label}: agent: ${problem}`);
+    }
+  }
+}
+
 // An environment without an account (no `credentials`) has no session for the API: no setups,
 // and no step that registers data for cleanup.
 function checkSignedOut(
@@ -387,11 +451,15 @@ function checkTitles(suite: string, cases: ITestCase[], file: string): void {
   }
 }
 
-/** Turns one parsed test file into test cases; `file` is how it is named in messages. */
+/**
+ * Turns one parsed test file into test cases; `file` is how it is named in messages. `lookup`
+ * finds the skills its agent steps name (the console's own knows its store).
+ */
 export function parseTestSuite(
   file: string,
   document: IYamlDocument,
-  environment: IEnvironment
+  environment: IEnvironment,
+  lookup: IAgentSkillLookup = findAgentSkill
 ): ITestSuite {
   const parsed = testFileSchema.safeParse(document.data);
   if (!parsed.success) {
@@ -424,6 +492,7 @@ export function parseTestSuite(
     )
   );
   checkReadOnlyTier(definition.tier, setupCalls, cases, file, templates);
+  checkAgentSteps(definition.tier, cases, file, templates, lookup);
   checkSignedOut(environment, setupCalls, cases, file, templates);
   checkTitles(definition.suite, cases, file);
 

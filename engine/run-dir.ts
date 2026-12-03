@@ -21,6 +21,7 @@ export function runPaths(): IRunPaths {
       artifacts: path.join(REPORTS, "artifacts"),
       events: live ? path.join(REPORTS, "events.ndjson") : null,
       shots: live ? path.join(REPORTS, "shots") : null,
+      agentSteps: path.join(REPORTS, "agent-steps"),
     };
   }
 
@@ -34,5 +35,6 @@ export function runPaths(): IRunPaths {
     artifacts: path.join(root, "artifacts"),
     events: path.join(root, "events.ndjson"),
     shots: path.join(root, "shots"),
+    agentSteps: path.join(root, "agent-steps"),
   };
 }

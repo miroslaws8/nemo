@@ -42,6 +42,17 @@ describe("checking a test", () => {
     assert.match(check.problems[0]?.message ?? "", /only/);
   });
 
+  it("agent in a smoke tier is refused with the tier's message", () => {
+    const check = checkTest(
+      "demo/x.test.yaml",
+      `${GOOD}\n      - agent: qa-landing-mobile\n`
+    );
+    assert.match(
+      check.problems[0]?.message ?? "",
+      /tier "smoke" does not allow agent \(set tiers\.smoke\.agent: true\)/
+    );
+  });
+
   it("a good test has no problems", () => {
     assert.deepEqual(checkTest("demo/x.test.yaml", GOOD).problems, []);
   });

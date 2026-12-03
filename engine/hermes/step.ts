@@ -1,0 +1,455 @@
+import fs from "node:fs";
+import path from "node:path";
+import { E2E_ROOT } from "../paths";
+import type {
+  IAgentStepPlan,
+  IAgentStepResult,
+  IAiModelSettings,
+  IAiProtocolName,
+  IHermesHandle,
+  IHermesProcesses,
+  IStepAi,
+} from "../types";
+import { checksOfSkill } from "./check-verdict.mts";
+import {
+  hermesConfig,
+  hermesEnvironment,
+  linkSharedFiles,
+  linkSkills,
+  prepareHermesHome,
+  writeKeyFile,
+} from "./home.mts";
+import type { IHermesModel } from "./home.mts";
+import { SCREENSHOTS_FOLDER, screenshotsIn } from "./screenshots.mts";
+import { billed, tokensOfSession, usageOf } from "./spend.mts";
+import {
+  chatArguments,
+  HermesStreamReader,
+  runHermesChat,
+  runHermesCommand,
+  stopGateway,
+} from "./stream.mts";
+import type { IChatResult, IHermesChat, ITokens } from "./stream.mts";
+import { firstLine, messageOf } from "./text.mts";
+import { endingOf } from "./verdict.mts";
+
+// An `agent` step's Hermes (engine/steps/agent.ts): a Hermes home of the step's own under the run
+// folder, the skill rendered for the test's browser, a config that attaches to that browser over
+// CDP, the model key (or the console's run token) in its .env for the chat's length only, and the
+// chat's stream read into the skill's verdicts. A chat that outlives its time cap is killed.
+
+/** How long past the time cap (Hermes's own run budget) a chat may take before it is killed. */
+export const AGENT_STEP_GRACE_MS = 60_000;
+/** The variable of the step's .hermes/.env that holds a custom provider's key (model.key_env). */
+export const AGENT_KEY_VARIABLE = "QA_AGENT_STEP_KEY";
+/** What the agent may use: as an agent check's (console/server/settings.ts AGENT_TOOLSETS). */
+export const AGENT_STEP_TOOLSETS = [
+  "browser",
+  "terminal",
+  "skills",
+  "vision",
+  "todo",
+] as const;
+
+const OPENAI_BASE_URL = "https://api.openai.com/v1";
+const ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY";
+// A killed Hermes that is still there this much later gets SIGKILL.
+const FORCE_KILL_AFTER_MS = 10_000;
+
+/** The `hermes` command: QA_HERMES, else hermes on the PATH. */
+export function hermesExecutable(env: NodeJS.ProcessEnv): string {
+  const configured = env.QA_HERMES?.trim() ?? "";
+  return configured === "" ? "hermes" : configured;
+}
+
+/** Whether `command` (a path, or a name on env's PATH) is an executable file. */
+export function isRunnable(command: string, env: NodeJS.ProcessEnv): boolean {
+  const candidates = command.includes("/")
+    ? [command]
+    : (env.PATH ?? "")
+        .split(path.delimiter)
+        .filter((folder) => folder !== "")
+        .map((folder) => path.join(folder, command));
+  return candidates.some((candidate) => {
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return fs.statSync(candidate).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+type IModelChoice = { model: IHermesModel; key: string } | string;
+
+function keyOf(
+  role: IAiModelSettings,
+  env: NodeJS.ProcessEnv
+): { key: string } | string {
+  if (role.keyVariable === null) {
+    return { key: "" };
+  }
+  const key = env[role.keyVariable]?.trim() ?? "";
+  return key === "" ? `${role.keyVariable} is not set` : { key };
+}
+
+// The developer's or CI's own key. OpenAI goes through Hermes's custom provider (its key named by
+// model.key_env, which Hermes reads from the home's .env), Anthropic through Hermes's own.
+const DIRECT_MODELS: Record<
+  IAiProtocolName,
+  (role: IAiModelSettings, env: NodeJS.ProcessEnv) => IModelChoice
+> = {
+  openai: (role, env) => {
+    const found = keyOf(role, env);
+    return typeof found === "string"
+      ? found
+      : {
+          model: {
+            provider: "custom",
+            model: role.model,
+            baseUrl: role.baseUrl ?? OPENAI_BASE_URL,
+            keyEnv: AGENT_KEY_VARIABLE,
+            streaming: false,
+          },
+          key: found.key,
+        };
+  },
+  anthropic: (role, env) => {
+    const found = keyOf(role, env);
+    return typeof found === "string"
+      ? found
+      : {
+          model: {
+            provider: "anthropic",
+            model: role.model,
+            baseUrl: role.baseUrl,
+            keyEnv: ANTHROPIC_KEY_VARIABLE,
+            streaming: true,
+          },
+          key: found.key,
+        };
+  },
+};
+
+// A server console's run: the console's OpenAI-compatible proxy, the run token as the key.
+const PROXIED_MODELS: Record<
+  IAiProtocolName,
+  (
+    roleName: string,
+    role: IAiModelSettings,
+    url: string,
+    token: string
+  ) => IModelChoice
+> = {
+  openai: (_roleName, role, url, token) => ({
+    model: {
+      provider: "custom",
+      model: role.model,
+      baseUrl: `${url}/api/ai/v1`,
+      keyEnv: AGENT_KEY_VARIABLE,
+      streaming: false,
+    },
+    key: token,
+  }),
+  anthropic: (roleName) =>
+    `through the console's model proxy the agent step takes an OpenAI model (ai.agent.model is ${roleName})`,
+};
+
+/**
+ * The model the agent step's Hermes speaks to and its key, or why it cannot: through the console's
+ * proxy when the run has one (QA_AI_PROXY_URL and QA_AI_PROXY_TOKEN), else directly.
+ */
+export function agentStepModel(
+  roleName: string,
+  role: IAiModelSettings,
+  env: NodeJS.ProcessEnv
+): IModelChoice {
+  // One string for --base-url and the config's base_url: Hermes takes key_env only when they match.
+  const url = (env.QA_AI_PROXY_URL?.trim() ?? "").replace(/\/+$/, "");
+  const token = env.QA_AI_PROXY_TOKEN?.trim() ?? "";
+  return url !== "" && token !== ""
+    ? PROXIED_MODELS[role.protocol](roleName, role, url, token)
+    : DIRECT_MODELS[role.protocol](role, env);
+}
+
+/** The step's folder: <run dir>/agent-steps/<test id>-r<retry>-<n>, else under reports/. */
+export function agentStepDir(
+  runDir: string | null,
+  testId: string,
+  retry: number,
+  count: number
+): string {
+  return path.join(
+    runDir ?? path.join(E2E_ROOT, "reports"),
+    "agent-steps",
+    `${testId}-r${retry}-${count}`
+  );
+}
+
+/** The Hermes processes of one test's agent steps; its teardown kills any that still run. */
+export class HermesProcesses implements IHermesProcesses {
+  private readonly running = new Set<IHermesHandle>();
+
+  add(handle: IHermesHandle): void {
+    this.running.add(handle);
+  }
+
+  forget(handle: IHermesHandle): void {
+    this.running.delete(handle);
+  }
+
+  killAll(): void {
+    for (const handle of this.running) {
+      handle.kill();
+      fs.rmSync(path.join(handle.hermesHome, ".env"), { force: true });
+    }
+    this.running.clear();
+  }
+}
+
+// The skill Hermes reads: its attached SKILL.md, beside links to the rest of a repo skill's folder.
+function placeSkill(plan: IAgentStepPlan): string {
+  const folder = path.join(plan.dir, "skill", plan.skill.name);
+  fs.rmSync(folder, { recursive: true, force: true });
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "SKILL.md"), plan.skillMd);
+  const source = plan.skill.folder;
+  if (source !== null) {
+    for (const entry of fs.readdirSync(source)) {
+      if (entry !== "SKILL.md") {
+        fs.symlinkSync(path.join(source, entry), path.join(folder, entry));
+      }
+    }
+  }
+  return folder;
+}
+
+// Each check's latest verdict, in the order the checks were first recorded.
+function latestVerdicts(verdicts: IStepAi[]): IStepAi[] {
+  const byQuestion = new Map<string, IStepAi>();
+  for (const verdict of verdicts) {
+    byQuestion.set(verdict.question, verdict);
+  }
+  return [...byQuestion.values()];
+}
+
+function emptyChat(): IChatResult {
+  return { sessionId: null, exitCode: null, text: "", tokens: null };
+}
+
+function sessionFile(plan: IAgentStepPlan): string {
+  return path.join(plan.dir, "session.jsonl");
+}
+
+// The session's tokens as Hermes keeps them (they count a stopped chat too); null when unknown.
+function sessionTokens(
+  plan: IAgentStepPlan,
+  chat: IChatResult,
+  env: NodeJS.ProcessEnv,
+  home: string
+): ITokens | null {
+  if (chat.sessionId === null) {
+    return null;
+  }
+  const file = sessionFile(plan);
+  const exported = runHermesCommand(
+    plan.hermes,
+    [
+      "sessions",
+      "export",
+      file,
+      "--session-id",
+      chat.sessionId,
+      "--format",
+      "jsonl",
+    ],
+    env,
+    home,
+    null
+  );
+  if (exported.status !== 0 || !fs.existsSync(file)) {
+    return null;
+  }
+  try {
+    return tokensOfSession(
+      JSON.parse(firstLine(fs.readFileSync(file, "utf8")))
+    );
+  } catch {
+    return null;
+  }
+}
+
+const STOPPED_ERRORS: Record<
+  "interrupted" | "timedout",
+  (plan: IAgentStepPlan) => string
+> = {
+  timedout: (plan) =>
+    `the agent did not finish within ${plan.timeCapMs / 1000} s`,
+  interrupted: () => "the agent was stopped: its test ended",
+};
+
+/** Runs the step's Hermes to its end (or the time cap and grace); the key file never outlives it. */
+export async function runHermesInStep(
+  plan: IAgentStepPlan,
+  processes: IHermesProcesses
+): Promise<IAgentStepResult> {
+  const home = path.join(plan.dir, "home");
+  const hermesHome = path.join(home, ".hermes");
+  const keyFile = path.join(hermesHome, ".env");
+  const screenshotsDir = path.join(home, SCREENSHOTS_FOLDER);
+  const streamFile = path.join(plan.dir, "stream.ndjson");
+  const env = hermesEnvironment(process.env, {
+    HOME: home,
+    HERMES_HOME: hermesHome,
+    ...plan.variables,
+  });
+  const secrets = [plan.key].filter((secret) => secret !== "");
+  const blank = (text: string): string =>
+    secrets.reduce(
+      (blanked, secret) => blanked.replaceAll(secret, "•••"),
+      text
+    );
+
+  const verdicts: IStepAi[] = [];
+  const reader = new HermesStreamReader(
+    { checks: checksOfSkill(plan.skillMd) },
+    {
+      toolStarted: () => undefined,
+      toolEnded: (_callId, outcome) => {
+        if (outcome.ai !== null) {
+          verdicts.push(outcome.ai);
+        }
+      },
+      system: () => undefined,
+      answered: () => undefined,
+      unparsed: () => undefined,
+    }
+  );
+
+  // Changed by the timer and the test's teardown (TypeScript does not follow closures).
+  const state: {
+    chat: IHermesChat | null;
+    stopReason: "interrupted" | "timedout" | null;
+  } = { chat: null, stopReason: null };
+  const stop = (reason: "interrupted" | "timedout"): void => {
+    if (state.stopReason !== null) {
+      return;
+    }
+    state.stopReason = reason;
+    const running = state.chat;
+    running?.kill();
+    fs.rmSync(keyFile, { force: true });
+    if (running !== null) {
+      setTimeout(() => running.forceKill(), FORCE_KILL_AFTER_MS).unref();
+    }
+    stopGateway(plan.hermes, env, home);
+  };
+  const handle: IHermesHandle = {
+    kill: () => stop("interrupted"),
+    hermesHome,
+  };
+  const timer = setTimeout(
+    () => stop("timedout"),
+    plan.timeCapMs + plan.graceMs
+  );
+  processes.add(handle);
+
+  let answer = emptyChat();
+  const errors: string[] = [];
+  try {
+    fs.mkdirSync(plan.dir, { recursive: true });
+    // A folder an earlier run used (no run folder: reports/agent-steps): this step's files only.
+    // Its Hermes home stays: the runtime Hermes prepares there is kept for the next run.
+    for (const earlier of [screenshotsDir, streamFile, sessionFile(plan)]) {
+      fs.rmSync(earlier, { recursive: true, force: true });
+    }
+    prepareHermesHome(hermesHome);
+    linkSkills(hermesHome, plan.hermesSource, {
+      [plan.skill.name]: placeSkill(plan),
+    });
+    linkSharedFiles(hermesHome, plan.hermesSource);
+    const settings = hermesConfig(
+      {
+        model: plan.model,
+        toolsets: [...AGENT_STEP_TOOLSETS],
+        maxTurns: plan.maxTurns,
+        runBudgetSeconds: Math.ceil(plan.timeCapMs / 1000),
+        browser: { kind: "attach", cdpUrl: plan.cdpUrl },
+      },
+      process.platform
+    );
+    // JSON is YAML too.
+    fs.writeFileSync(
+      path.join(hermesHome, "config.yaml"),
+      `${JSON.stringify(settings, null, 2)}\n`
+    );
+    fs.mkdirSync(screenshotsDir, { recursive: true });
+    const keyEnv = plan.model.keyEnv;
+    if (keyEnv === null) {
+      throw new Error(`the model ${plan.model.model} names no key variable`);
+    }
+    writeKeyFile(hermesHome, { [keyEnv]: plan.key });
+    // Stopped while it was being prepared.
+    if (state.stopReason === null) {
+      const chat = runHermesChat(
+        {
+          hermes: plan.hermes,
+          args: chatArguments({
+            query: plan.query,
+            provider: plan.model.provider,
+            model: plan.model.model,
+            baseUrl: plan.model.baseUrl,
+            maxTurns: plan.maxTurns,
+            toolsets: [...AGENT_STEP_TOOLSETS],
+          }),
+          env,
+          cwd: home,
+          streamFile,
+          blank,
+        },
+        reader
+      );
+      state.chat = chat;
+      answer = await chat.done;
+    }
+  } catch (error) {
+    errors.push(blank(messageOf(error)));
+  } finally {
+    clearTimeout(timer);
+    processes.forget(handle);
+    fs.rmSync(keyFile, { force: true });
+  }
+  const { stopReason } = state;
+  if (stopReason === null) {
+    // Nothing of the step stays behind: no gateway.
+    stopGateway(plan.hermes, env, home);
+  } else {
+    errors.unshift(STOPPED_ERRORS[stopReason](plan));
+  }
+  const ending = endingOf(answer, stopReason, errors);
+  const tokens = sessionTokens(plan, answer, env, home) ?? answer.tokens;
+  const { input, output } = plan.usdPerMillion;
+  return {
+    ending,
+    errors,
+    report: blank(answer.text.trim()),
+    checks: latestVerdicts(verdicts).map((verdict) => ({
+      ...verdict,
+      reason: verdict.reason === null ? null : blank(verdict.reason),
+    })),
+    screenshots: screenshotsIn(screenshotsDir).map((name) =>
+      path.join(screenshotsDir, name)
+    ),
+    // Roles price input and output only: cache reads and writes at the input price.
+    usage:
+      tokens === null
+        ? null
+        : usageOf(billed(tokens, false), {
+            input,
+            output,
+            cacheRead: input,
+            cacheWrite: input,
+          }),
+    streamFile,
+  };
+}

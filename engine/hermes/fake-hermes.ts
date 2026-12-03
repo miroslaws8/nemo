@@ -3,7 +3,8 @@ import path from "node:path";
 import { z } from "zod";
 
 // A stand-in for the `hermes` command in unit tests (real Hermes is never called there): a node
-// script that answers `chat` with the scenario's stream-json lines, `sessions export` by writing
+// script that answers `chat` with the scenario's stream-json lines (after writing its files, as the
+// agent saves screenshots), `sessions export` by writing
 // the file it is asked for, `gateway stop` and `vault` with exit 0, and appends every call to
 // <dir>/calls.ndjson (its arguments, HOME, HERMES_HOME, environment, and the Hermes home's .env
 // and config.yaml as they were at the call).
@@ -20,6 +21,8 @@ export interface IFakeHermesScenario {
   onInterrupt?: unknown[];
   // The first line of a `sessions export --format jsonl` (default {}).
   session?: unknown;
+  // Files `chat` writes before its lines, by their path under HOME (e.g. a screenshot).
+  writes?: Record<string, string>;
 }
 
 const CALLS_FILE = "calls.ndjson";
@@ -73,6 +76,11 @@ function printed(lines) {
     .join("");
 }
 if (command === "chat") {
+  for (const [file, text] of Object.entries(scenario.writes ?? {})) {
+    const target = path.join(process.env.HOME ?? ".", file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+  }
   if (Array.isArray(scenario.onInterrupt)) {
     process.on("SIGINT", () => {
       process.stdout.write(printed(scenario.onInterrupt), () =>

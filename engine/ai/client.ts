@@ -14,11 +14,14 @@ import { AiUnavailableError } from "./errors";
 const PER_MILLION = 1_000_000;
 
 /** The value of a key variable, "" when unset; null when the model takes no key. */
-function keyOf(keyVariable: string | null): string | null {
+function keyOf(
+  keyVariable: string | null,
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
   if (keyVariable === null) {
     return null;
   }
-  return process.env[keyVariable]?.trim() ?? "";
+  return env[keyVariable]?.trim() ?? "";
 }
 
 /** A role's model (ai.models.<role>), with its key from the environment and the run's budget. */
@@ -84,11 +87,12 @@ export function createModelClient(
  */
 export function missingKeys(
   settings: IAiSettings,
-  roles: readonly string[] = [settings.judge.model]
+  roles: readonly string[] = [settings.judge.model],
+  env: NodeJS.ProcessEnv = process.env
 ): string[] {
   return [...new Set(roles)].flatMap((role) => {
     const variable = settings.models[role]?.keyVariable ?? null;
-    return variable === null || keyOf(variable) !== ""
+    return variable === null || keyOf(variable, env) !== ""
       ? []
       : [`ai.models.${role}.key: ${variable} is not set`];
   });

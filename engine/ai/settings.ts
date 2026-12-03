@@ -51,6 +51,14 @@ export function resolveAiSettingsFrom(
               (source) => new RegExp(source, "i")
             ),
           },
+    agent:
+      section.agent === undefined
+        ? null
+        : {
+            model: section.agent.model,
+            maxTurns: section.agent.max_turns,
+            timeCapMs: section.agent.time_cap_s * 1000,
+          },
   };
 }
 

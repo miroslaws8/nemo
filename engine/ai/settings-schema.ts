@@ -102,11 +102,22 @@ const authorSchema = z.strictObject({
   ignore_writes: z.array(regexSource).default(DEFAULT_AUTHOR_IGNORE_WRITES),
 });
 
+const agentSchema = z.strictObject({
+  // A role with tool calling and vision; through a server console's proxy, an OpenAI one.
+  model: roleNameSchema,
+  // Hermes's turns for one step (its max_turns).
+  max_turns: z.number().int().min(5).max(200).default(60),
+  // Hermes's run budget for one step, in seconds; a minute later it is stopped.
+  time_cap_s: z.number().int().min(60).max(3600).default(900),
+});
+
 export const aiSettingsSchema = z.strictObject({
   models: z.record(roleNameSchema, modelSchema),
   judge: judgeSchema,
   // pnpm author: the model that walks a described case and writes its test.
   author: authorSchema.optional(),
+  // The `agent` step: the model Hermes runs a skill with in the test's own browser.
+  agent: agentSchema.optional(),
   budget_usd_per_run: z.number().positive().default(2),
 });
 
@@ -125,6 +136,7 @@ export function checkAiReferences(
     [["judge", "model"], ai.judge.model],
     [["judge", "escalate_to"], ai.judge.escalate_to],
     [["author", "model"], ai.author?.model],
+    [["agent", "model"], ai.agent?.model],
   ];
   for (const [field, role] of used) {
     if (role === undefined) {

@@ -4,7 +4,7 @@ import { createModelClient } from "./client";
 import { resolveAiSettings } from "./settings";
 import { runSpend } from "./spend";
 
-/** The run's AI, once per worker: the judge's models, sharing the run's budget; null when off. */
+/** The run's AI, once per worker: the judge's models and the run's spend; null when off. */
 export function aiRunContext(environment: IEnvironment): IAiRunContext | null {
   const settings = resolveAiSettings(environment.name, selectedProfileName());
   if (settings === null) {
@@ -19,5 +19,6 @@ export function aiRunContext(environment: IEnvironment): IAiRunContext | null {
       escalateTo === null
         ? null
         : createModelClient(settings, escalateTo, spend),
+    spend,
   };
 }

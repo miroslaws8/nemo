@@ -350,6 +350,8 @@ export interface IHermesChat {
   interrupt(): void;
   // SIGTERM: ends it at once.
   kill(): void;
+  // SIGKILL: for a Hermes that ignored kill().
+  forceKill(): void;
 }
 
 /**
@@ -425,6 +427,7 @@ export function runHermesChat(
     done,
     interrupt: () => signalGroup("SIGINT"),
     kill: () => signalGroup("SIGTERM"),
+    forceKill: () => signalGroup("SIGKILL"),
   };
 }
 

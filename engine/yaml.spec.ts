@@ -19,7 +19,10 @@ const environment = getEnvironment();
 const ai = aiRunContext(environment);
 
 function createTestBody(testCase: ITestCase): ITestBody {
-  return async ({ page, api, resources, errorMonitor }, testInfo) => {
+  return async (
+    { page, api, resources, errorMonitor, cdpPort, hermesProcesses },
+    testInfo
+  ) => {
     testInfo.setTimeout(testCase.timeoutMs);
 
     try {
@@ -39,6 +42,9 @@ function createTestBody(testCase: ITestCase): ITestBody {
         aiCheckCount: 0,
         stepLog: [],
         ai,
+        cdpPort,
+        agentStepCount: 0,
+        hermesProcesses,
       });
 
       // Inside the test body, so the verdict is final before the cleanup fixture reads it.

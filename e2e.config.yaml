@@ -61,6 +61,7 @@ tiers:
     workers: 2
     retries: 0
     needs: [smoke]
+    agent: true # its tests may hand the page to Hermes (`agent` steps)
 
 profiles:
   smoke:
@@ -131,3 +132,6 @@ ai:
   budget_usd_per_run: 1 # past it, AI answers nothing more in this run
   # pnpm author: the model that walks a described case and writes its test (tool calling + vision).
   author: { model: tools, max_actions: 30 }
+  # agent steps: the model Hermes runs a skill with in the test's own browser (OpenAI through a
+  # server console's proxy), its turns and its time cap per step (a minute more and it is stopped).
+  agent: { model: tools }

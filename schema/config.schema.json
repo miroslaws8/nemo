@@ -152,6 +152,10 @@
           "read_only": {
             "default": false,
             "type": "boolean"
+          },
+          "agent": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -467,6 +471,31 @@
               "items": {
                 "type": "string"
               }
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "agent": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*$"
+            },
+            "max_turns": {
+              "default": 60,
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 200
+            },
+            "time_cap_s": {
+              "default": 900,
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 3600
             }
           },
           "required": [

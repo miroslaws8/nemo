@@ -18,6 +18,7 @@ const SETTINGS: IAiSettings = {
   },
   budgetUsdPerRun: 1,
   author: null,
+  agent: null,
 };
 
 const RUN = { runId: "r1", env: "staging", profile: "p" };

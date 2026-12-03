@@ -106,6 +106,8 @@ const tierSettingsSchema = z.strictObject({
   retries: z.number().int().min(0).max(3).default(0),
   needs: z.array(nameSchema).default([]),
   read_only: z.boolean().default(false),
+  // Its tests may hand the page to Hermes (`agent` steps): AI credits, minutes per step.
+  agent: z.boolean().default(false),
 });
 
 const profileSettingsSchema = z.strictObject({
