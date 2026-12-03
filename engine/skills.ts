@@ -75,8 +75,15 @@ function numberedList(items: string[]): string {
     .join("\n");
 }
 
-function templateValues(skill: ISkillFile): Record<string, ITemplateValue> {
+/** How a skill is filled in: as a check (Hermes opens its own browser) or attached to a test's. */
+export type ISkillRendering = "check" | "attached";
+
+function templateValues(
+  skill: ISkillFile,
+  rendering: ISkillRendering
+): Record<string, ITemplateValue> {
   return {
+    attached: rendering === "attached",
     title: skill.title,
     summary: skill.summary,
     read_only: skill.safety === "read_only",
@@ -166,13 +173,14 @@ function fillTemplate(
 export function renderSkill(
   name: string,
   skill: ISkillFile,
-  template: string
+  template: string,
+  rendering: ISkillRendering = "check"
 ): string {
   const frontMatter = stringify(
     { name, description: skill.description },
     { lineWidth: 0 }
   ).trimEnd();
-  const body = fillTemplate(template, templateValues(skill));
+  const body = fillTemplate(template, templateValues(skill, rendering));
   return `---\n${GENERATED_NOTE}\n${frontMatter}\n---\n\n${body}\n`;
 }
 

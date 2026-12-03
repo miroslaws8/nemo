@@ -4,6 +4,7 @@ hermes/skills/<name>/skill.yaml (this comment stays out):
   {{key}}               a value of skill.yaml; lists come out as Markdown lists
   {{#key}} … {{/key}}   these lines only when the skill has that value (or it is yes)
   {{^key}} … {{/key}}   these lines only when it has not
+attached is yes when the skill is filled in for a test's own browser (an agent step), not for a check.
 read_only, records_activity and creates_data are yes for the skill's `safety`.
 -->
 # {{title}}
@@ -33,9 +34,18 @@ Arguments: the environment (`local`, `staging` or `prod`; default `staging`).
 Arguments, in either order: the environment (`local`, `staging` or `prod`; default `staging`) and {{arguments}}.
 {{/arguments}}
 Any other words are a note from whoever started the skill: follow it within this skill's rules.
+{{#attached}}
+**You are attached to a test's browser.** It is open on the app, on the page the test left, signed in as the test account (or on a public site that needs none). This replaces the shared contract's Credentials section and its Browser resilience retry:
+- Start from the current page: do not open `<base>` first, do not log in, never use the vault.
+- Use this tab only: never call `new_tab()`, never pass a session name to `browser_exec`, never start a new browser session. Navigate with `goto_url(url)`.
+- On a timeout or a blank page, wait and retry once in this tab.
+- If a page asks you to sign in, stop: `RESULT: FAIL — the test's session was lost`.
+{{/attached}}
+{{^attached}}
 {{#start_at}}
 Start at `<base>{{start_at}}`.
 {{/start_at}}
+{{/attached}}
 {{#rules}}
 
 {{rules}}

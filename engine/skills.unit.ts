@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { CHECK_RECORD_FORMAT } from "./skill-schema";
-import { renderSkill, parseSkillSource, SKILL_TEMPLATE_PATH } from "./skills";
+import {
+  renderSkill,
+  parseSkillSource,
+  SKILL_TEMPLATE_PATH,
+  SKILLS_DIRECTORY,
+} from "./skills";
 
 const template = fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
 
@@ -102,4 +108,46 @@ test("creates_data without side_effects keeps its own message on the safety line
   assert.deepEqual(read.problems[0].path, ["side_effects"]);
   assert.match(read.problems[0].message, /^`side_effects` is missing: /);
   assert.equal(read.problems[0].line, 4);
+});
+
+test("check rendering of every repo skill equals its committed SKILL.md", () => {
+  const folders = fs
+    .readdirSync(SKILLS_DIRECTORY, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory());
+  assert.ok(folders.length > 0);
+  for (const folder of folders) {
+    const base = path.join(SKILLS_DIRECTORY, folder.name);
+    const read = parseSkillSource(
+      folder.name,
+      fs.readFileSync(path.join(base, "skill.yaml"), "utf8"),
+      template
+    );
+    assert.ok(read.skill !== null, folder.name);
+    assert.equal(
+      renderSkill(folder.name, read.skill, template, "check"),
+      fs.readFileSync(path.join(base, "SKILL.md"), "utf8"),
+      folder.name
+    );
+  }
+});
+
+test("attached rendering has the attached block, no Start at, and still the steps, checks and report", () => {
+  const read = parseSkillSource(
+    "qa-home",
+    skillYaml(`start_at: /home\n${SCREENSHOTS}\n${CHECKS}`),
+    template
+  );
+  assert.deepEqual(read.problems, []);
+  assert.ok(read.skill !== null);
+  const checkMd = renderSkill("qa-home", read.skill, template);
+  assert.match(checkMd, /^Start at `<base>\/home`\.$/m);
+  assert.ok(!checkMd.includes("You are attached"));
+  const attachedMd = renderSkill("qa-home", read.skill, template, "attached");
+  assert.match(attachedMd, /\*\*You are attached to a test's browser\.\*\*/);
+  assert.ok(attachedMd.includes("the test's session was lost"));
+  assert.ok(!attachedMd.includes("Start at"));
+  assert.match(attachedMd, /^1\. Open the home page\.$/m);
+  assert.match(attachedMd, /## Checks/);
+  assert.match(attachedMd, /^1\. On `01-home.png`/m);
+  assert.match(attachedMd, /^## Report$/m);
 });

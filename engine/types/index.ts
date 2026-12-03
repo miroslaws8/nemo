@@ -139,6 +139,18 @@ export interface ISkillParse {
   problems: ISkillProblem[];
 }
 
+/** A skill an agent step runs, as found: the repo's (hermes/skills) or one the console placed. */
+export interface IFoundSkill {
+  name: string;
+  origin: "repo" | "store";
+  version: number | null;
+  yaml: string;
+  // The repo skill's folder, for its other files; null for a stored one.
+  folder: string | null;
+}
+
+export type IAgentSkillLookup = (name: string) => IFoundSkill | null;
+
 export interface ICredentials {
   email: string;
   password: string;
