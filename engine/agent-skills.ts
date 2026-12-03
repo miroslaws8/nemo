@@ -55,7 +55,12 @@ function storedVersion(folder: string, name: string): number | null {
 /** A skill by name: the console's placed one first, else the repo's; null when there is none. */
 export const findAgentSkill: IAgentSkillLookup = (name) => {
   // A name is one folder: never a path out of the skills' folders.
-  if (name !== path.basename(name) || name === "." || name === "..") {
+  if (
+    name === "" ||
+    name !== path.basename(name) ||
+    name === "." ||
+    name === ".."
+  ) {
     return null;
   }
   const stored = storedSkillsFolder();

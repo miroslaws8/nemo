@@ -151,3 +151,26 @@ test("attached rendering has the attached block, no Start at, and still the step
   assert.match(attachedMd, /^1\. On `01-home.png`/m);
   assert.match(attachedMd, /^## Report$/m);
 });
+
+test("attached rendering mentions no login or vault outside its own block", () => {
+  for (const safety of ["read_only", "records_activity"]) {
+    const read = parseSkillSource(
+      "qa-home",
+      skillYaml(`start_at: /home`).replace(
+        "safety: read_only",
+        safety === "read_only"
+          ? "safety: read_only"
+          : "safety: records_activity\nside_effects: it records a visit"
+      ),
+      template
+    );
+    assert.ok(read.skill !== null, safety);
+    const attachedMd = renderSkill("qa-home", read.skill, template, "attached");
+    const outside = attachedMd.replace(
+      /\*\*You are attached to a test's browser\.\*\*[\s\S]*?session was lost`\.\n/,
+      ""
+    );
+    assert.ok(outside.length < attachedMd.length, safety);
+    assert.doesNotMatch(outside, /vault|log in|logging in/i, safety);
+  }
+});

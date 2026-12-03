@@ -12,7 +12,12 @@ read_only, records_activity and creates_data are yes for the skill's `safety`.
 {{summary}}
 
 {{#read_only}}
+{{^attached}}
 **Read-only on every environment, prod included:** the only state change is logging in. Submit nothing else.
+{{/attached}}
+{{#attached}}
+**Read-only on every environment, prod included:** you are already signed in, so change nothing. Submit nothing.
+{{/attached}}
 {{/read_only}}
 {{#records_activity}}
 **Records the test account's own activity on every environment, prod included:** {{side_effects}}. That is expected; change nothing else.
@@ -26,7 +31,12 @@ read_only, records_activity and creates_data are yes for the skill's `safety`.
 {{/ai_credits}}
 
 ## Setup
+{{^attached}}
 First run `cat ~/.hermes/qa-shared.md` in the terminal (there is no `read_file` tool here) and follow it: environments, the vault login, test data, browser mechanics, screenshots, marking what is wrong.
+{{/attached}}
+{{#attached}}
+First run `cat ~/.hermes/qa-shared.md` in the terminal (there is no `read_file` tool here) and follow it: environments, test data, browser mechanics, screenshots, marking what is wrong.
+{{/attached}}
 {{^arguments}}
 Arguments: the environment (`local`, `staging` or `prod`; default `staging`).
 {{/arguments}}

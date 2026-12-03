@@ -134,3 +134,11 @@ test("a malformed manifest is an error that names the file", () => {
     assert.throws(() => findAgentSkill("qa-x"), /stored-skills\.json/);
   });
 });
+
+test("a name that is not one folder is not found", () => {
+  withStored(null, () => {
+    for (const name of ["..", "a/b", "", "."]) {
+      assert.equal(findAgentSkill(name), null, JSON.stringify(name));
+    }
+  });
+});
