@@ -35,6 +35,8 @@ environments:
     skill_channel: prod
     guarded: true # pnpm ui / the console ask for an explicit confirmation before running here
     ai: false # no AI judge on prod
+    # Exploring is this setting, never the environment's name: off here (it follows `ai` anyway).
+    explore: false
     branch: main # the QA console's server runs prod's tests from main (the others: develop)
   # The demo: the public landing of Edplay on a phone. No account (no credentials), so it signs in
   # nowhere and creates nothing; its tests are tests/demo, and only it runs them. `pnpm demo`.
@@ -42,7 +44,7 @@ environments:
     base_url: https://edplay.ai
     device: Pixel 7 # Chromium with a phone's screen, user agent and touch
     tests: demo
-    allowed_tiers: [smoke]
+    allowed_tiers: [smoke, ai]
 
 tiers:
   smoke:

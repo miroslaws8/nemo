@@ -111,6 +111,12 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   the run folder when it has one). In the console it is a run kind of its own, `author`
   (`console/server/authoring/`, `IRunKind`; `record.author`); adding a draft to the tests goes
   through `IWorkspace.saveTest` (the working tree writes, a git snapshot refuses).
+- The `explore` step (`engine/steps/explore.ts`, `engine/ai/explore/`) walks with the shared agent
+  loop (`engine/ai/agent/`, which `pnpm author` uses too): read-only step tools plus
+  `report_finding`; writes are aborted on the network on every environment (`watchWrites(page,
+  false, …)`), the guards run in the engine; a critical finding fails the step only when the
+  agent is sure and a second look agrees, everything else is `ai review`. Where it may run is a
+  setting (`tiers.<t>.explore`, an environment's `explore`), never a tier's or environment's name.
 - Unit tests are `engine/**/*.unit.ts` and `console/server/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model.
 
 ## Engine code (TypeScript)

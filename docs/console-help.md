@@ -197,6 +197,25 @@ found wrong.
 for review: it gets an `ai review` note ("AI was not sure: …" or "AI did not judge: …"). Open the
 screenshot and judge it yourself. The AI never turns a failed step into a passed one.
 
+### Findings of an explore step
+
+Some tests end with an **explore** step: an AI walks the pages around where the test is and hunts
+for problems — buttons that do nothing, things cut off or overlapping, typos, numbers that do not
+add up. Once the test ends, what it found shows under that step: first a line saying what it
+covered, then one line per finding:
+
+| You see | Means | The test |
+|---|---|---|
+| **Critical** (red) | It stops a person from using the page, and a second AI look agreed. | fails |
+| **Warning** (amber) | Something to fix, but the page can still be used. | passes, but **you should look** |
+| **AI review** (amber) | It may be critical, but the AI was not sure enough to fail the test. | passes, but **you should look** |
+
+Click a finding to see what the AI wrote, the page, how sure it was, what the second look said,
+and the screenshot with the place circled. The Summary tab lists the tests with warnings under
+**To look at from exploring**. "Exploring off" means this environment does not explore; "Not
+explored" means the AI could not start (its key, the budget). The explorer never sends a form or
+changes data.
+
 ### AI answers in an agent check
 
 A skill can ask questions too. They show live, as the agent answers them, as steps named
