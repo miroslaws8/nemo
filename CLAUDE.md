@@ -125,8 +125,10 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   `ai.agent`, and only for `read_only` and `records_activity` skills: checked when the files load
   and again when the step runs. The model key, or a server console's run token (the proxy's
   OpenAI route), reaches Hermes only through the step's `.hermes/.env` (0600) for the chat's
-  length: never `config.yaml`, argv or Hermes's environment. The step is never `observesOnly` and
-  never replayed; one that cannot run passes with a `not_run` note and `ai review`. Its result is
+  length: never `config.yaml`, argv or Hermes's environment. A `read_only` skill runs behind the
+  engine's write guard on the test's whole context (`withWritesBlocked`, `WRITE_GUARDS` by the
+  skill's safety): a blocked write is an `ai review` note, never only the prompt; the guard comes
+  off when the step ends, thrown or not. The step is never `observesOnly` and never replayed; one that cannot run passes with a `not_run` note and `ai review`. Its result is
   the `agent` note (`agentNoteSchema`), shown on the step's row.
 - Unit tests are `engine/**/*.unit.ts` and `console/server/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
 

@@ -791,7 +791,14 @@ store's version for the environment's `skill_channel`, which the console writes 
 folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs its parent's.
 Of two skills with one name, the step runs the one an agent check would. Only `read_only` and `records_activity`
 skills: one that creates data is refused, since the test's cleanup could not find what Hermes
-made. `pnpm validate` and the console's check refuse an unknown skill, or one that creates data,
+made. A `read_only` skill runs behind the engine's guard, not only its prompt: while Hermes runs,
+every request of the test's browser context that is not a read (GET, HEAD, OPTIONS) is aborted
+before it leaves, from the test's page and from any page Hermes opens in that context. One to the
+app (its site or `api_url`; telemetry paths aside) adds an `ai review` note naming it, "agent
+<skill> is read-only: the engine blocked what it tried to write: POST /…", and the step goes on
+(an error toast the app shows right after a blocked request is not held against the test). A
+`records_activity` skill has its prompt only: it is meant to record the account's own activity,
+which the engine cannot tell apart from other writes. `pnpm validate` and the console's check refuse an unknown skill, or one that creates data,
 at its line. CI has the repo's skills only: it fetches stored tests, not stored skills, so a
 stored test whose agent step names a skill only the store has does not load there.
 
@@ -841,7 +848,9 @@ in a console's run, else `reports/agent-steps/…` (git-ignored). Its `config.ya
 port (`browser.cdp_url`), names the model and the tools (`browser`, `terminal`, `skills`,
 `vision`, `todo`) and refuses whatever would need an approval. The model key, or the console's run
 token, is in the home's `.hermes/.env` (readable by its owner only) while the chat runs, and
-nowhere else: not in `config.yaml`, the command line or Hermes's environment. Hermes prepares a
+nowhere else: not in `config.yaml`, the command line or Hermes's environment. The step exports
+Hermes's session only to read what it spent and deletes it at once (it holds the whole
+transcript); Hermes's stream is what it keeps and attaches. Hermes prepares a
 runtime of its own in every new home before the chat starts: about 380 MB and 14 s. A console's
 run pays that for each agent step; under `reports/agent-steps` a home is kept and used again by
 the next local run of the same test (its old screenshots and stream are removed first).
@@ -855,7 +864,10 @@ for again). It attaches each screenshot (`agent-<n>-<file>`) and Hermes's stream
 with its verdict and screenshot ("no verdict recorded" for one the agent did not answer; it may
 record several in one command, `echo … && echo …`, and the last verdict of a check counts), the
 report and what it spent, which counts against `budget_usd_per_run`. A tab
-Hermes opened of its own, outside the test's context and so signed out, adds an `ai review` note.
+Hermes opened of its own, outside the test's context and so signed out, adds an `ai review` note
+(read once the chat ends, before Hermes's gateway stops; a reading that fails says so: "could not
+check for tabs the agent opened: …"). An attachment that fails fails the step once its note is
+written.
 In the console the note shows on the step's row: **Agent: passed**, **Agent: failed**, **Agent:
 out of time** or **Agent did not run**, the skill and the model, why, each check as an `ai_check`
 row shows it, the screenshots, and **The agent's report**, folded.

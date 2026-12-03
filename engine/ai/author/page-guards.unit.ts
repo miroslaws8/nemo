@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
+import { launchAgentBrowser } from "../../agent-browser";
 import { refuseByAvoid } from "./guards";
-import { targetRefusal, watchWrites } from "./page-guards";
+import { targetRefusal, watchWrites, withWritesBlocked } from "./page-guards";
 
 const APP = "https://app.test";
 const AVOID = ["delete", "sign out", "logout", "pay"];
@@ -273,6 +279,95 @@ describe("page guards", () => {
       null
     );
     await page.close();
+  });
+});
+
+// An agent step's guard: on the test's whole context, for the pages another CDP client (Hermes)
+// drives or opens there too.
+describe("writes blocked on a context", () => {
+  const LAUNCH = { launchOptions: {}, headless: true, channel: undefined };
+
+  async function appContext(
+    browser: Browser
+  ): Promise<{ context: BrowserContext; page: Page; posts: string[] }> {
+    const context = await browser.newContext();
+    const posts: string[] = [];
+    await context.route(`${APP}/**`, async (route) => {
+      const request = route.request();
+      if (request.method() !== "GET") {
+        posts.push(`${request.method()} ${new URL(request.url()).pathname}`);
+      }
+      await route.fulfill({ contentType: "text/html", body: "<p>app</p>" });
+    });
+    const page = await context.newPage();
+    await page.goto(`${APP}/`);
+    return { context, page, posts };
+  }
+
+  const post = (target: Page, pathname: string): Promise<string> =>
+    target.evaluate(
+      (url) =>
+        fetch(url, { method: "POST", body: "{}" }).then(
+          () => "sent",
+          () => "failed"
+        ),
+      `${APP}${pathname}`
+    );
+
+  test("a write from the test's page driven over CDP, and from a page opened in its context, never leaves; the guard names them", async () => {
+    const { browser, port } = await launchAgentBrowser(chromium, LAUNCH);
+    try {
+      const { context, posts } = await appContext(browser);
+      const guarded = await withWritesBlocked(
+        context,
+        [APP],
+        IGNORE,
+        async () => {
+          const hermes = await chromium.connectOverCDP(
+            `http://127.0.0.1:${port}`
+          );
+          try {
+            const driven = hermes
+              .contexts()
+              .flatMap((other) => other.pages())
+              .find((other) => other.url().startsWith(APP));
+            assert.ok(driven, "the test's page, seen from a second CDP client");
+            const fromDriven = await post(driven, "/api/drafts");
+            await driven.evaluate((url) => {
+              window.open(url);
+            }, `${APP}/second`);
+            const opened = await context.waitForEvent("page");
+            await opened.waitForLoadState();
+            return [fromDriven, await post(opened, "/api/notes")];
+          } finally {
+            await hermes.close();
+          }
+        }
+      );
+      assert.deepEqual(guarded.value, ["failed", "failed"]);
+      assert.deepEqual(guarded.writes, ["POST /api/drafts", "POST /api/notes"]);
+      assert.equal(guarded.blockedAt.length, 2);
+      assert.deepEqual(posts, []);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test("the guard comes off when the work throws", async () => {
+    const browser = await chromium.launch();
+    try {
+      const { context, page, posts } = await appContext(browser);
+      await assert.rejects(
+        withWritesBlocked(context, [APP], IGNORE, async () => {
+          throw new Error("hermes failed");
+        }),
+        /hermes failed/
+      );
+      assert.equal(await post(page, "/api/drafts"), "sent");
+      assert.deepEqual(posts, ["POST /api/drafts"]);
+    } finally {
+      await browser.close();
+    }
   });
 });
 

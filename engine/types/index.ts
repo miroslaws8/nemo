@@ -554,6 +554,9 @@ export interface IAgentStepPlan {
   // The repo's hermes/ folder: the skills and the files they share.
   hermesSource: string;
   usdPerMillion: { input: number; output: number };
+  // Called once the chat ended on its own, before its gateway stops (which closes what Hermes
+  // opened): the step reads the tabs Hermes left there. Not called after a stop (time cap, kill).
+  chatEnded: () => Promise<void>;
 }
 
 /** What came of one agent step's Hermes. */
@@ -624,6 +627,14 @@ export interface IWriteWatch {
   blockedAt(): number[];
   // Takes the watch off the page: requests go out as before.
   stop(): Promise<void>;
+}
+
+/** What `work` came to under withWritesBlocked: its value, the writes aborted and when. */
+export interface IGuardedRun<T> {
+  value: T;
+  // "POST /save" for each write of the app the guard aborted.
+  writes: string[];
+  blockedAt: number[];
 }
 
 export interface IWriteWatchOptions {

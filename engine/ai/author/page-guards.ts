@@ -1,7 +1,7 @@
-import type { Page, Route } from "@playwright/test";
+import type { BrowserContext, Page, Route } from "@playwright/test";
 import { locate } from "../../locate";
 import { targetSchema } from "../../schema";
-import type { IWriteWatch, IWriteWatchOptions } from "../../types";
+import type { IGuardedRun, IWriteWatch, IWriteWatchOptions } from "../../types";
 import { refuseByAvoid, refuseGoto } from "./guards";
 
 // The test author's guards on the page itself, fail-closed:
@@ -16,8 +16,9 @@ import { refuseByAvoid, refuseGoto } from "./guards";
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 const WRITE_TYPES = new Set(["document", "fetch", "xhr"]);
 
+// A page's requests, or every page's of a context (those another CDP client opens there too).
 export async function watchWrites(
-  page: Page,
+  scope: Page | BrowserContext,
   allowed: boolean,
   appOrigins: string[],
   ignore: RegExp[],
@@ -58,7 +59,7 @@ export async function watchWrites(
       await route.abort("blockedbyclient");
     }
   };
-  await page.route("**/*", handler);
+  await scope.route("**/*", handler);
   return {
     begin(): void {
       seen = [];
@@ -72,9 +73,30 @@ export async function watchWrites(
       return [...blocked];
     },
     async stop(): Promise<void> {
-      await page.unroute("**/*", handler);
+      await scope.unroute("**/*", handler);
     },
   };
+}
+
+/**
+ * Runs `work` with every request of `scope` that is not a read aborted (watchWrites with writes
+ * off); the guard comes off when the work ends, thrown or not.
+ */
+export async function withWritesBlocked<T>(
+  scope: Page | BrowserContext,
+  appOrigins: string[],
+  ignore: RegExp[],
+  work: () => Promise<T>
+): Promise<IGuardedRun<T>> {
+  const watch = await watchWrites(scope, false, appOrigins, ignore);
+  watch.begin();
+  let value: T;
+  try {
+    value = await work();
+  } finally {
+    await watch.stop();
+  }
+  return { value, writes: watch.end(), blockedAt: watch.blockedAt() };
 }
 
 /** A path as words: /account/delete-user → "account delete user". */

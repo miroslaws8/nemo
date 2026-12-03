@@ -283,15 +283,18 @@ function sessionTokens(
     home,
     null
   );
-  if (exported.status !== 0 || !fs.existsSync(file)) {
-    return null;
-  }
   try {
+    if (exported.status !== 0 || !fs.existsSync(file)) {
+      return null;
+    }
     return tokensOfSession(
       JSON.parse(firstLine(fs.readFileSync(file, "utf8")))
     );
   } catch {
     return null;
+  } finally {
+    // It holds the whole transcript: read for its tokens, never kept (nor attached, nor uploaded).
+    fs.rmSync(file, { force: true });
   }
 }
 
@@ -436,8 +439,13 @@ export async function runHermesInStep(
   }
   const { stopReason } = state;
   if (stopReason === null) {
-    // Nothing of the step stays behind: no gateway.
-    stopGateway(plan.hermes, env, home);
+    try {
+      // What Hermes opened is still there until its gateway stops.
+      await plan.chatEnded();
+    } finally {
+      // Nothing of the step stays behind: no gateway.
+      stopGateway(plan.hermes, env, home);
+    }
   } else {
     errors.unshift(STOPPED_ERRORS[stopReason](plan));
   }

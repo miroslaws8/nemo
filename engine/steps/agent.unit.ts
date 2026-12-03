@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 import { AGENT_NOTE, agentNoteSchema } from "../hermes/agent-note";
 import type {
   IAgentNote,
+  IAgentStepResult,
   IAiRunContext,
   IAiSettings,
   IModelClient,
 } from "../types";
-import { agentStep, agentStepOff } from "./agent";
+import {
+  agentStep,
+  agentStepOff,
+  attachAgentFiles,
+  blockedWritesReview,
+  strayReview,
+} from "./agent";
 
 const SETTINGS: IAiSettings = {
   models: {
@@ -117,5 +127,72 @@ describe("the agent step", () => {
     assert.equal(agentStep.neverReplay, true);
     assert.equal(agentStep.createsData, false);
     assert.equal(agentStep.schema.safeParse("../etc").success, false);
+  });
+
+  it("the tabs Hermes left: none says nothing, each is named, a reading that fails is said", async () => {
+    assert.equal(await strayReview(async () => []), null);
+    assert.equal(
+      await strayReview(async () => ["https://demo.example.com/"]),
+      "the agent opened a tab of its own (signed out): https://demo.example.com/"
+    );
+    assert.equal(
+      await strayReview(async () => {
+        throw new Error("CDP port 9333 does not answer");
+      }),
+      "could not check for tabs the agent opened: CDP port 9333 does not answer"
+    );
+  });
+
+  it("a read-only skill's blocked writes are named once each", () => {
+    assert.equal(blockedWritesReview("qa-landing-mobile", []), null);
+    assert.equal(
+      blockedWritesReview("qa-landing-mobile", [
+        "POST /api/drafts",
+        "POST /api/drafts",
+        "DELETE /api/notes/1",
+      ]),
+      "agent qa-landing-mobile is read-only: the engine blocked what it tried to write: POST /api/drafts, DELETE /api/notes/1"
+    );
+  });
+
+  it("an attachment that fails does not stop the others, and its error comes back", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-attach-"));
+    try {
+      const shot = path.join(dir, "01-home.png");
+      fs.writeFileSync(shot, "png");
+      const streamFile = path.join(dir, "stream.ndjson");
+      fs.writeFileSync(streamFile, "{}\n");
+      const result: IAgentStepResult = {
+        ending: "passed",
+        errors: [],
+        report: "RESULT: PASS",
+        checks: [],
+        screenshots: [shot],
+        usage: null,
+        streamFile,
+      };
+      const attached: string[] = [];
+      const files = await attachAgentFiles(
+        async (name) => {
+          if (name.endsWith("stream.ndjson")) {
+            throw new Error("disk full");
+          }
+          attached.push(name);
+        },
+        1,
+        result,
+        "# skill"
+      );
+      assert.deepEqual(attached, ["agent-1-01-home.png", "agent-1-SKILL.md"]);
+      assert.deepEqual(
+        [...files.shots],
+        [["01-home.png", "agent-1-01-home.png"]]
+      );
+      assert.deepEqual(files.errors, [
+        "could not attach agent-1-stream.ndjson: disk full",
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

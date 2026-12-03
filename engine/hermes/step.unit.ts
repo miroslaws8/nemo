@@ -117,6 +117,7 @@ function fixture(
     },
     hermesSource,
     usdPerMillion: { input: 1, output: 10 },
+    chatEnded: async () => undefined,
     ...overrides,
   };
   return { root, plan, fakeDir };
@@ -298,6 +299,9 @@ describe("runHermesInStep", () => {
         resultLine(`RESULT: PASS ${TOKEN}`),
       ],
     });
+    // The test's own environment holds it too (a server console's run): Hermes's still must not.
+    const parentToken = process.env.QA_AI_PROXY_TOKEN;
+    process.env.QA_AI_PROXY_TOKEN = TOKEN;
     try {
       const result = await runHermesInStep(plan, new HermesProcesses());
       const chat = readFakeCalls(fakeDir).find(
@@ -321,6 +325,64 @@ describe("runHermesInStep", () => {
         new RegExp(TOKEN)
       );
       assert.doesNotMatch(result.report, new RegExp(TOKEN));
+      assert.equal(chat.env.QA_AI_PROXY_TOKEN, undefined);
+    } finally {
+      if (parentToken === undefined) {
+        delete process.env.QA_AI_PROXY_TOKEN;
+      } else {
+        process.env.QA_AI_PROXY_TOKEN = parentToken;
+      }
+      cleanUp(root);
+    }
+  });
+
+  it("chatEnded runs once the chat ended and before the gateway stops; the exported session is not kept", async () => {
+    const { root, plan, fakeDir } = fixture({
+      lines: [
+        line({
+          type: "result",
+          session_id: "s-1",
+          exit_code: 0,
+          text: "RESULT: PASS",
+        }),
+      ],
+      session: { input_tokens: 10, output_tokens: 2 },
+    });
+    const seenAtEnd: string[][] = [];
+    plan.chatEnded = async () => {
+      seenAtEnd.push(readFakeCalls(fakeDir).map((call) => call.argv[0] ?? ""));
+    };
+    try {
+      await runHermesInStep(plan, new HermesProcesses());
+      assert.deepEqual(seenAtEnd, [["chat"]]);
+      const commands = readFakeCalls(fakeDir).map((call) =>
+        call.argv.slice(0, 2).join(" ")
+      );
+      assert.ok(commands.includes("gateway stop"), commands.join(", "));
+      assert.ok(commands.includes("sessions export"), commands.join(", "));
+      assert.equal(fs.existsSync(path.join(plan.dir, "session.jsonl")), false);
+    } finally {
+      cleanUp(root);
+    }
+  });
+
+  it("a chatEnded that throws still stops the gateway", async () => {
+    const { root, plan, fakeDir } = fixture({
+      lines: [resultLine("RESULT: PASS")],
+    });
+    plan.chatEnded = async () => {
+      throw new Error("the page is gone");
+    };
+    try {
+      await assert.rejects(
+        runHermesInStep(plan, new HermesProcesses()),
+        /the page is gone/
+      );
+      assert.ok(
+        readFakeCalls(fakeDir).some(
+          (call) => call.argv[0] === "gateway" && call.argv[1] === "stop"
+        )
+      );
     } finally {
       cleanUp(root);
     }
