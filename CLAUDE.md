@@ -21,7 +21,9 @@ and cleanup settings. `docs/guide.md` documents the test format.
 playwright), `ci/validate.sh` (every push/PR), `ci/sweep.sh` (scheduled cleanup),
 `ci/wait-for-deploy.ts`, `ci/notify-slack.mts` and `ci/ingest.mts` (dependency-free, run by plain
 `node`: keep their imports type-only; `notify-slack.mts` knows both CIs through `CI_PROVIDERS`).
-The Playwright image tag (in both CIs and in the console's `Dockerfile`) must equal
+`ci/run.sh` installs Hermes Agent (`ci/install-hermes.sh`: the Dockerfile's `ARG HERMES_COMMIT`,
+cached, never `~/.hermes`; it exports `QA_HERMES`) only when `ci/uses-agent.ts` says the run's
+tests use `agent`. The Playwright image tag (in both CIs and in the console's `Dockerfile`) must equal
 `@playwright/test` in package.json: `pnpm validate` checks them all.
 
 `console/` is the QA Console (docs/guide.md → QA Console): a web app that starts runs, shows them live,
@@ -36,7 +38,9 @@ A skill is written as `hermes/skills/<name>/skill.yaml` (what it does: steps, sc
 report, PASS/FAIL; schema `engine/skill-schema.ts`) and filled into the Markdown base every skill
 shares, `hermes/skill-template.md`: `pnpm skills` writes its `SKILL.md`, the file Hermes reads.
 Never edit a `SKILL.md` by hand; `pnpm validate` fails while one is out of date. The templates the
-QA console starts a skill from are `hermes/skill-templates/<id>.yaml` (docs/guide.md → Skills).
+QA console starts a skill from are `hermes/skill-templates/<id>.yaml` (docs/guide.md → Agent tests).
+A skill runs on its own (an agent check, below) or inside a YAML test (the `agent` step, AI
+section); the console's pages call it an agent test.
 Keep them free of personal data and machine paths: use `~/.hermes/…` and `~/nemo-output/…`.
 `hermes/qa-mark.js` is the helper an agent loads into the page to mark what is wrong before a
 screenshot (`qaMark`; the shared contract → Marking what is wrong): one JavaScript expression,
@@ -97,9 +101,9 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
 
 - Model-agnostic: models are roles in `e2e.config.yaml` → `ai`, spoken to through protocols
   (`engine/ai/protocols/`: OpenAI-compatible and Anthropic, a strategy map), never an `if` on a
-  provider. Keys are `QA_*` variables, never `QA_CONSOLE_*`; a server console's runs get none (its
-  proxy is still to come, docs/superpowers/specs/2026-11-23-ai-judge-and-explorer-design.md); a
-  local console's runs use the developer's `.env`. The protocols pass the base URL explicitly, so
+  provider. Keys are `QA_*` variables, never `QA_CONSOLE_*`; a server console's runs get none
+  (they ask through its model proxy, `QA_AI_PROXY_*`: QA Console code below); a local console's
+  runs use the developer's `.env`. The protocols pass the base URL explicitly, so
   the SDKs' own environment variables never redirect a key.
 - Every model answer is validated with zod (`parseJsonAnswer`); every call counts against the
   run's budget (`engine/ai/spend.ts`). AI never turns a failed deterministic step green; an
@@ -111,7 +115,20 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   the run folder when it has one). In the console it is a run kind of its own, `author`
   (`console/server/authoring/`, `IRunKind`; `record.author`); adding a draft to the tests goes
   through `IWorkspace.saveTest` (the working tree writes, a git snapshot refuses).
-- Unit tests are `engine/**/*.unit.ts` and `console/server/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model.
+- The `agent` step (`engine/steps/agent.ts`, docs/guide.md → Agent steps) runs Hermes with a skill
+  in the test's own browser, attached over CDP. `engine/hermes/` holds what it shares with agent
+  checks (the dependency-free `.mts` modules: config, stream, verdicts, screenshots, spend) and
+  its own `step.ts` (a Hermes home per step under the run folder, the time cap, the kill). Only a
+  test that `yaml.spec.ts` annotates `agent-step` (`caseDetails` in `engine/step-tree.ts`) gets
+  the agent browser (`engine/agent-browser.ts`); the `@agent-step` tag is for listings and CI. It
+  is allowed only in a tier with `agent: true` (a setting, never a tier's name), with the model
+  `ai.agent`, and only for `read_only` and `records_activity` skills: checked when the files load
+  and again when the step runs. The model key, or a server console's run token (the proxy's
+  OpenAI route), reaches Hermes only through the step's `.hermes/.env` (0600) for the chat's
+  length: never `config.yaml`, argv or Hermes's environment. The step is never `observesOnly` and
+  never replayed; one that cannot run passes with a `not_run` note and `ai review`. Its result is
+  the `agent` note (`agentNoteSchema`), shown on the step's row.
+- Unit tests are `engine/**/*.unit.ts` and `console/server/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
 
 ## Engine code (TypeScript)
 
@@ -173,7 +190,9 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   (`kinds` in `run-manager.ts`: tests | agent), never an `if`. It runs as the environment's runner
   and keeps imports type-only, bar dependency-free `.mts` files: siblings and `engine/hermes/` (plain `node`). Never hand Hermes the QA account's variables or the
   model key in its environment: the password goes into Hermes's vault, the key into
-  `.hermes/.env` for the check's length only. The models and their providers are `AGENT_MODELS`
+  `.hermes/.env` for the check's length only. Hermes's chat runs in a process group of its own:
+  Stop sends it SIGINT (`interrupt()`), then stops its gateway, which ends the work Hermes hands
+  over to it. The models and their providers are `AGENT_MODELS`
   and `AGENT_PROVIDERS` (`console/server/settings.ts`): a provider is a row there (Hermes's
   `--provider`, the variable Hermes reads its key from, the console setting holding it) plus that
   setting in `config.ts`, never an `if` on the provider; a model is offered only while the console
@@ -181,7 +200,7 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   (`agent_checks` in `e2e.config.yaml`) through `POST /api/ingest/agent-checks`
   (`RunManager.queueAgentChecks`); every check counts towards the day's spend limit
   (`agents/spend-ledger.ts`).
-- Skills (docs/guide.md → Skills, Skill store; `console/server/skills/`) come from the run's commit (repo)
+- Skills (docs/guide.md → Agent tests, Skill store; `console/server/skills/`) come from the run's commit (repo)
   and the console's store (`createSkillStore`): given `QA_CONSOLE_SKILLS_*`, the skill store, an
   S3 bucket every console shares (`skill-registry.ts`: mirrored in `<data dir>/skills-registry`
   and read from there, synced every minute and after a write; a version's file before the
@@ -198,9 +217,16 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   `agent-run.mts` links into Hermes's skills: never into the working tree or the snapshot, and
   never let a check read the store itself. `pnpm skills:migrate` / `skills:pull`
   (`console/server/scripts/`) move skills into the store and write its skills for Hermes by hand;
-  only skills that run Playwright scripts stay in `hermes/skills`. A skill.yaml is read with
+  only skills that run Playwright scripts stay in `hermes/skills`. A tests run of a commit whose
+  `console-protocol.json` has `agent-step` gets the environment's stored skills (by
+  `skill_channel`) written into its folder for its agent steps (`stored-skills/`,
+  `E2E_STORED_SKILLS`, `placeSkillsOfRun`) and recorded (`storedSkills`); a retry copies its
+  parent's, and the engine finds a placed skill before the repo's (`findAgentSkill`). A skill.yaml is read with
   `parseSkillSource` (engine) plus `skill-lint.ts`, and a `SKILL.md` is only ever written by
-  `renderSkill`, as `pnpm skills` does. `POST /api/skills/check` changes nothing and stays out
+  `renderSkill`, as `pnpm skills` does, in one of two renderings: `check` (an agent check: Hermes
+  opens its own browser, logs in from the vault, starts at `start_at`) or `attached` (an agent
+  step: the test's browser, already signed in; no login, vault or `start_at`).
+  `POST /api/skills/check` changes nothing and stays out
   of the audit log. Every way of making a skill in the web app (a description AI writes from, `SkillWriter`,
   `engine/ai/skill-writer.ts`, included) ends in a skill.yaml text that the
   server checks: the form's draft becomes one in `console/web/src/lib/skill-draft.ts` (and back),
@@ -215,11 +241,21 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   copies its parent's; branch code never reads the store. CI fetches them through
   `GET /api/ingest/stored-tests`, pinned per CI run (`StoredPins`). A stored file that does not load
   fails alone (`ITestSuite.loadError`).
+- The web app has one Tests page (`/tests`, `TestsPage.vue`, `lib/test-list.ts`) for both kinds:
+  YAML tests (the test store and the branch's files) and agent tests (skills: the skill store and
+  the branch's). Its words are "YAML test" and "agent test", never "skill" (the files keep their
+  names: `skill.yaml`, `SKILL.md`); the old `/skills…` routes redirect to `/tests…`
+  (`lib/legacy-routes.ts`). **New test** asks the kind (`TestNewPage.vue`), each greyed by its
+  own rule (`mayEditTests`, `mayEditSkills`). An agent step's note shows on its step's row
+  (`StepAgentResult.vue`, `console/shared/agent-step.ts`).
 - The model proxy (`console/server/ai/`): a server console's runs call `POST /api/ai/complete` with
   a run token (`RunTokens`, `QA_AI_PROXY_*`), and the console takes the model, host, key and prices
   from its OWN config, never the branch's; the cost counts against the run's budget and
   `QA_CONSOLE_AI_DAILY_USD` (`SpendLedger`). The engine picks its transport
-  (`engine/ai/transports.ts`), never an `if` on the mode.
+  (`engine/ai/transports.ts`), never an `if` on the mode. An agent step's Hermes calls its OpenAI
+  route instead (`openai-route.ts`: `POST /api/ai/v1/chat/completions`, the run token as the key):
+  only `AGENT_MODELS` of provider `openai`, sent with `QA_CONSOLE_OPENAI_API_KEY` whatever the
+  body names, priced with `AGENT_MODELS` against the same budget and day.
 - Skill templates (`hermes/skill-templates/<id>.yaml`: `label`, `about`, `skill`;
   `skillTemplateFileSchema`) are what the console offers to start a skill from; `pnpm validate`
   reads each and makes its `SKILL.md`. `[[…]]` (`TEMPLATE_PLACEHOLDER`, which may span a folded

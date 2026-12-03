@@ -5,7 +5,7 @@
 <h1>nemo</h1>
 
 <p><strong>End-to-end QA for web apps: tests in YAML, a live console for the team,<br />
-and AI agents that explore your app like a tester.</strong></p>
+and AI agents that check your app like a tester, alone or as a step of a test.</strong></p>
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>

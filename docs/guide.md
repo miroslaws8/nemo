@@ -25,8 +25,8 @@ Playwright image (`pnpm validate` checks its version in every workflow too).
 
 - **Secrets** (Settings → Secrets and variables → Actions): `QA_STAGE_EMAIL`,
   `QA_STAGE_PASSWORD`, `QA_PROD_EMAIL`, `QA_PROD_PASSWORD`, `QA_AI_OPENAI_KEY` /
-  `QA_AI_ANTHROPIC_KEY` (the [AI judge](#ai)'s models, once a test uses `ai_check`), and
-  `SLACK_WEBHOOK_URL` (optional).
+  `QA_AI_ANTHROPIC_KEY` (the models of the [AI judge](#ai) and of [agent steps](#agent-steps),
+  once a test uses `ai_check` or `agent`), and `SLACK_WEBHOOK_URL` (optional).
   **Variable** `E2E_SCHEDULES=true` turns the schedules on; without it they are skipped, so a fork
   without an app to test stays quiet.
 - An `E2E` job runs in the GitHub environment named like the test environment (`staging`,
@@ -42,6 +42,8 @@ Playwright image (`pnpm validate` checks its version in every workflow too).
   run workflows).
 - Results: the job's Slack message on failure (on success too after a prod deploy), and the HTML
   report, traces and results in the run's artifact `e2e-<env>-<run>` (14 days).
+- A run whose tests use `agent` installs Hermes Agent first, into a cached folder
+  ([Agent steps](#agent-steps) → In CI); the others install nothing.
 - Not on GitHub Actions yet: the QA console's CI pages, CI runs live (`ci/ingest.mts`) and the
   scheduled agent checks. The console reads Bitbucket Pipelines only.
 
@@ -66,8 +68,9 @@ Playwright image (`pnpm validate` checks its version in every workflow too).
   message for every failure (`ci/notify-slack.mts`).
 - Secured repository variables: `QA_STAGE_EMAIL`, `QA_STAGE_PASSWORD`,
   `QA_PROD_EMAIL`, `QA_PROD_PASSWORD` (the QA accounts), `QA_AI_OPENAI_KEY` /
-  `QA_AI_ANTHROPIC_KEY` (the [AI judge](#ai)'s models, once a test uses `ai_check`) and
-  `SLACK_WEBHOOK_URL`.
+  `QA_AI_ANTHROPIC_KEY` (the models of the [AI judge](#ai) and of [agent steps](#agent-steps),
+  once a test uses `ai_check` or `agent`) and `SLACK_WEBHOOK_URL`. An e2e step whose tests use
+  `agent` installs Hermes Agent first (the `hermes` cache keeps it).
 - The app's deploy pipelines start a run with `atlassian/trigger-pipeline` (`REPOSITORY: nemo`,
   `CUSTOM_PIPELINE_NAME: e2e-staging` or `e2e-prod`, the expected build in `PIPELINE_VARIABLES`),
   using a repository access token of nemo with Pipelines write access.
@@ -130,9 +133,9 @@ through SWC; the web app (`console/web`) is Vue 3. Both read the same HTTP contr
 folder of a server console), no database.
 
 - **The frame:** a sidebar on the left, no header: **New run** (key `C`), **Runs**, **CI** (once
-  Bitbucket is set up) and **Skills**, then each environment with what goes on it now. At the foot
-  are the user menu (a server console), the connection notice and the theme: System, Light or
-  Dark. Below the `md` width the sidebar is a sheet the page bar opens.
+  Bitbucket is set up) and **Tests** (YAML and agent tests), then each environment with what goes
+  on it now. At the foot are the user menu (a server console), the connection notice and the
+  theme: System, Light or Dark. Below the `md` width the sidebar is a sheet the page bar opens.
 - **Runs** is the home page: the runs list under a strip with one cell per environment (what goes
   there now, with `done / total` while tests run, or its last run, and the latest CI pipeline).
   A cell opens its run. An environment in the sidebar filters the list to it (`/?env=<name>`);
@@ -213,11 +216,14 @@ folder of a server console), no database.
 
 **New run** (the sidebar, key `C`; ⌘↵ starts) opens a window with the kinds on top — **Tests**
 (the YAML tests), **Agent check** (where the console runs them) and **Write a test**. An agent
-check: [Hermes Agent](#hermes-agent-skills) opens the app in a browser and
-follows one of the skills — the skill store's ([Skill store](#skill-store)), or one in
+check: [Hermes Agent](#hermes-agent-skills) opens the app in a browser of its own and
+follows one agent test (a skill) — the skill store's ([Skill store](#skill-store)), or one in
 `hermes/skills` of the branch the run tests (or of this working copy) — the way a tester would, with one of the console's models (OpenAI's GPT-6 Luna by default where the console has the
-OpenAI key, Claude Haiku 5.5 or Claude Sonnet 5.5). It is a run like the others: it waits its turn on its environment, prod takes
-an operator and its name, and **Stop** ends it (Hermes stops and closes its browser).
+OpenAI key, Claude Haiku 5.5 or Claude Sonnet 5.5). The same agent test can also run inside a
+YAML test, in that test's browser: an [agent step](#agent-steps). A check is a run like the others: it waits its turn on its environment, prod takes
+an operator and its name, and **Stop** ends it: Hermes gets SIGINT (its chat ends at once and
+hands what it was doing to its gateway), then the console stops that gateway, which ends the work
+and closes the browser.
 
 - **While it goes** (its **Check** tab): what the agent does now, how far it is into its limits
   (time, model turns), every step it took (what it runs in the browser, a terminal command, a
@@ -283,34 +289,46 @@ to the app, but a model can stray (one opened screenshots of an older run in `~/
 path it guessed). A check that nobody watches belongs on the Docker or the team's console, where
 it runs as a runner user that reads nothing of the console's or of other environments.
 
-### Skills
+### Agent tests
 
-**Skills** (in the sidebar) lists every skill an agent check may follow, in a dense list grouped by where it comes from, with what it changes
-(read-only, records the test account's activity, creates data, spends AI credits), where it comes
-from, whether CI runs it after deploys (`agent_checks`), why the console would not run it, and its
-last check. A console lists the repo's skills of the default environment's branch (runners and
-operators may pick another) and the skill store's (or, without one, the ones added in it). A
-skill's page shows its `skill.yaml` in words, the `SKILL.md` Hermes reads, the file itself, its
-checks and (a stored skill) its versions and the one prod runs; **Run…** opens New run as an
-agent check of it, on that branch.
+**Tests** (in the sidebar, `/tests`) is one list of both kinds of test, each row with its kind:
+**YAML** (Playwright runs its steps; [Test store](#test-store)) and **Agent** — a skill, which an
+agent check or an [agent step](#agent-steps) follows. The console's pages say "agent test"; the
+files keep their names (`skill.yaml`, `SKILL.md`, `hermes/skills/<name>/`). The rows are grouped
+by where they come from: **Written in the console** (the stores) first, then **In the repo** (the
+environment's branch, or this working copy), YAML before agent in each; **All** / **YAML** /
+**Agent** narrows the list (`?kind=`). An agent row says what it changes (read-only, records the
+test account's activity, creates data, spends AI credits), where it comes from, whether CI runs it
+after deploys (`agent_checks`), why the console would not run it, and its last check. The agent
+tests are the repo's of the environment's branch (an old link's `?ref=` picks another) and the
+skill store's (or, without one, the ones added in this console). An agent test's page
+(`/tests/agent/<name>`) shows its `skill.yaml` in words, the `SKILL.md` Hermes reads, the file
+itself, its checks and (a stored one) its versions and the one prod runs; **Run…** opens New run as
+an agent check of it, on that branch. The old `/skills…` addresses lead to the same pages under
+`/tests…`.
 
-**New skill → Describe it:** say in plain words what the agent should check; the model of
+**New test** asks which kind: **YAML test** (the editor: [Test store](#test-store); a runner may)
+or **Agent test** (an operator, on a console whose skill store it may write). An option this
+person may not take is greyed, with why.
+
+**New test → Agent test → Describe it:** say in plain words what the agent should check; the model of
 `ai.author` writes the `skill.yaml` (`POST /api/skills/write`; the shared contract's rules and an
 example skill go with the request), the console checks it like any skill and asks the model once
-more when it has errors, and the skill's form opens on it, to read, adjust and add as usual.
+more when it has errors, and the agent test's form opens on it, to read, adjust and add as usual.
 Nothing is added before that. Its cost counts against the day's limit of the agent checks. It
 needs `ai.author` and its model's key in this console's environment (`QA_AI_*`); otherwise the
 page says why.
 
-An operator adds one with **New skill**, which opens a composer (**Describe it**, ⌘↵ to write it) and
-beside it the other ways to start:
+An agent test starts in a composer (**Describe it**, ⌘↵ or **Write the test**) and beside it the
+other ways to start:
 
 - **From a template** (`hermes/skill-templates`): a page checked read-only, a flow that leaves the
   test account's progress or an attempt, something created and checked. It opens as a form with
   the template's steps, screenshots, report and fail cases filled in, and places marked `[[…]]`
   for your words; the console adds nothing while one is left.
-- **As a copy of a skill** (or **Use as template** on its page): the same form with its fields.
-- **From a skill.yaml** you have: drop or choose the file, or paste and edit the text.
+- **Copy an existing agent test** (or **Use as template** on its page): the same form with its
+  fields.
+- **Upload or paste a skill.yaml** you have: drop or choose the file, or paste and edit the text.
 
 The form has a field for every part of a skill.yaml ([Writing a skill](#writing-a-skill)): steps
 and the other lists are added, removed and moved item by item. **Form | YAML** shows the
@@ -322,7 +340,7 @@ form, at its line in a file: the fields (a missing or mistyped one, with what it
 (`qa-…`, not taken), a `[[…]]` left from the template, what looks like a secret or personal
 data, a skill that creates data but never says `QA_DATA_PREFIX` (Clean up could not find what
 it makes). Beside it: a summary, the `SKILL.md` Hermes will read and, for a new version, the
-changes. One click, and nothing is left to do:
+changes. One click (**Add agent test**), and nothing is left to do:
 
 - **With the skill store** ([below](#skill-store)), on any console: it goes into the store as a
   new version, by whom and when (a Mac's console knows no one: by nobody); local and staging run
@@ -355,7 +373,7 @@ for every new Hermes home, so for each agent home. To use the install you have, 
 The team keeps its skills in one place every console reads — the team's and each Mac's — instead
 of git: an S3 bucket of its own (S3-compatible; `QA_CONSOLE_SKILLS_*`, below). Only the
 skills that run Playwright scripts stay in `hermes/skills`: they are code, with packages of
-their own.
+their own. The console's pages call a skill an agent test.
 
 - **In the bucket:** `<prefix>skills/<name>/meta.json` (the skill's versions, who added each and
   when, and the one promoted to prod) and `v<n>/skill.yaml` (a version, never changed once
@@ -363,21 +381,26 @@ their own.
   synced at start, every minute and right after it writes — so a Mac sees the team's change within
   a minute, and a console whose bucket does not answer still lists and runs what it has.
 - **Who writes:** every console with a key that may write: the team's (an operator there) and
-  each Mac's. They add a skill or a version (**New skill**, **New version…**), promote one, and
-  delete a skill: a skill's page → **Delete…** asks first (and says when CI runs it after
+  each Mac's. They add a skill or a version (**New test** → **Agent test**, **New version…**),
+  promote one, and delete a skill: its page → **Delete…** asks first (and says when CI runs it after
   deploys: those checks then fail), then takes its every version out of the store for every
   console. A Mac sees another console's change within a minute.
 - **Staging and prod:** a new version runs at once on local and staging; prod keeps the version
-  an operator promoted (a skill's page → **Versions** → **Promote to prod**: it asks first, and
+  an operator promoted (its page → **Versions** → **Promote to prod**: it asks first, and
   goes into the audit log). Going back is promoting an older version. An environment's
   `skill_channel` (`e2e.config.yaml`) says which it runs: `latest` (the default) or `prod`
-  (prod's). A skill with no version on prod yet is not offered there, CI's checks included; New
-  run says why.
+  (prod's). A skill with no version on prod yet is not offered there, CI's checks and agent steps
+  included; New run says why.
 - **Of two skills with one name** the store's runs, and the repo's is marked shadowed. The console
   takes no new skill under a repo skill's name.
 - **A check** keeps the version it ran (**Run again** repeats it). Its `SKILL.md` is written from
   the run's template into the run's folder (`stored-skill/`), where Hermes reads it: never into
   the working copy.
+- **A run of tests** whose agent steps name stored skills gets them the same way: the
+  environment's versions are written into the run's folder (`stored-skills/`, with
+  `stored-skills.json`; `E2E_STORED_SKILLS`) and recorded on the run, and a retry runs its
+  parent's. A branch older than agent steps (no `"agent-step"` in
+  `engine/console-protocol.json`) gets none.
 
 ```bash
 pnpm skills:migrate --dry-run         # what would move into the store (needs a key that may write)
@@ -395,8 +418,9 @@ in its data folder.
 
 QA people write tests in the console, without git (**Tests** in the sidebar). A test's id is its
 path under `tests/` (`staging/pricing.test.yaml`, folders allowed); the first folder decides which
-environments run it, as for a repository file. **New test** starts from a scaffold
-(`scaffolds/`), blank, or **Write with AI**; the editor checks the YAML at every pause with the
+environments run it, as for a repository file. **New test** → **YAML test** starts from a scaffold
+(`scaffolds/`), blank, or **Write with AI** (the same page lists the
+[agent tests](#agent-tests)); the editor checks the YAML at every pause with the
 console's own engine (problems by line), and **Save** adds it, or a new version. A run is the final
 word: **Try it**.
 
@@ -440,6 +464,19 @@ console's daily limit (`QA_CONSOLE_AI_DAILY_USD`); past either, the call is refu
 spent", which the step turns into `ai review`. So `ai_check` and **Write a test with AI**
 work on the team's console, and an AI-written test is saved into the test store. CI and a local
 console call the models directly with their own keys, as before.
+
+**The OpenAI route** is for Hermes, which speaks OpenAI's API: on a server console an
+[agent step](#agent-steps)'s Hermes gets a custom provider whose base URL is
+`<console>/api/ai/v1` and whose key is the run's token (in the step's `.hermes/.env` only). It
+calls `POST /api/ai/v1/chat/completions` (and `GET /api/ai/v1/models`); without a going run's token
+the answer is 401. The console takes only the models of `AGENT_MODELS` whose provider is OpenAI
+(GPT-6 Luna) and sends the call to api.openai.com with `QA_CONSOLE_OPENAI_API_KEY`, whatever the
+body names. It prices the answer's usage at the `AGENT_MODELS` prices, against the run's budget and
+the day's limit as above (past either: 429 `insufficient_quota`); an answer without usage is
+charged an estimate and refused (502). A request with `stream: true` is answered as one chunk.
+Errors never carry the key. Other refusals: a model it does not take (400), AI off on the
+environment (409), no OpenAI key on the console (503). Anthropic models do not go through this
+route: on a server console `ai.agent.model` must be an OpenAI role.
 
 ### Issue trackers
 
@@ -668,7 +705,7 @@ deploy, turning the skill store on, CI, and what must stay as it is.
 | Section | What it sets |
 |---|---|
 | `environments` | `base_url`, `api_url`, `credentials` prefix (left out: a public site, tested signed out — no login, no setups, no `track`); `login` how the login project signs in (`path` where it starts, `submit` its button's name, `done` the path the app lands on once signed in); `api_token_cookie` the session cookie whose token the API takes as a Bearer header; `device` a Playwright device its tests run as (`Pixel 7`, `iPhone 15`: screen, user agent, touch); `tests` its own folder under `tests/` (the others leave that folder out); optional `allowed_tiers` to keep tiers off an environment, `guarded: true` to ask for a confirmation before interactive runs (`pnpm ui`, the console), `branch` the server console tests it from (default `develop`), `local_only: true` for one only a developer's machine reaches (the app on localhost: the server console neither shows nor runs it), `login_origin` the origin of its sign-in page (the console's agent checks put the QA account into Hermes's vault for it), `agent_checks` the Hermes skills CI has the console run there after a deploy and on a schedule |
-| `tiers` | per tier: `workers`, `retries`, `needs` (tiers that must pass first), `read_only` |
+| `tiers` | per tier: `workers`, `retries`, `needs` (tiers that must pass first), `read_only`, `agent` (its tests may use [agent steps](#agent-steps)) |
 | `profiles` | which tiers one run includes, `global_timeout` |
 | `default_profile` | the profile of a bare run |
 | `safety` | `data_prefix` (the title prefix of everything the tests create), `protected_titles` (never deleted) |
@@ -728,10 +765,117 @@ key stops at start (listing tests does not), so a forgotten secret is not mistak
 checks; a missing escalation key only skips the escalation. `ai: false` on an environment or a profile turns AI off
 there (prod here); with AI off, `ai_check` only attaches the screenshot and the question. A local
 QA console (`pnpm console`) runs with this machine's `.env`, so its runs are judged like the CLI's;
-a server console's runs get no AI keys yet, and their `ai_check` steps are not judged. In the
+a server console's runs get no AI keys: they ask through the console ([Model proxy](#model-proxy)). In the
 console a test's `ai_check` step shows what the AI decided once the test ends (yes, no, unsure, did
 not judge, or off, with how sure and why); the row opens on each look the judge took and the
 screenshot it saw, circled where it found something wrong.
+
+## Agent steps
+
+A YAML test can hand its page to [Hermes Agent](#hermes-agent-skills): the `agent` step runs one
+agent test (a skill) in the test's own browser, on the page the earlier steps reached, signed in
+as the test is. The exact steps check what you expect; the agent then looks at the page the way a
+tester would, with the skill's checks, screenshots and report.
+
+```yaml
+- agent: qa-landing-mobile                                  # a skill's name
+- agent: { skill: qa-landing-mobile, arguments: /pricing }  # with arguments, after the environment
+```
+
+`tests/demo/agent-landing.test.yaml` is the example: `goto: /`, then `agent: qa-landing-mobile` on
+the Pixel 7 page.
+
+**Which skills.** The repo's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
+store's version for the environment's `skill_channel`, which the console writes into the run's
+folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs its parent's.
+Of two skills with one name, the step runs the one an agent check would. Only `read_only` and `records_activity`
+skills: one that creates data is refused, since the test's cleanup could not find what Hermes
+made. `pnpm validate` and the console's check refuse an unknown skill, or one that creates data,
+at its line. CI has the repo's skills only: it fetches stored tests, not stored skills, so a
+stored test whose agent step names a skill only the store has does not load there.
+
+**Where it runs.** Only in a tier with `agent: true` (`ai` here: it spends AI credits, runs after
+a green smoke tier and never retries); elsewhere `pnpm validate` refuses it (`tier "smoke" does
+not allow agent (set tiers.smoke.agent: true)`). Its model is `ai.agent`:
+
+```yaml
+ai:
+  agent: { model: tools, max_turns: 60, time_cap_s: 900 }
+tiers:
+  ai: { agent: true }
+```
+
+`model` is a role of `ai.models` with tool calling and vision. Locally and in CI Hermes calls it
+with your key: an OpenAI role through Hermes's custom provider, an Anthropic one through Hermes's
+own. In a server console's run it goes through the [model proxy](#model-proxy)'s OpenAI route with
+the run's token, so there it must be an OpenAI role (with an Anthropic one the step does not run).
+A role's `params` do not reach Hermes. `max_turns` (5 to 200) and `time_cap_s` (60 to 3600) are
+Hermes's own limits for one step; the step adds `time_cap_s`, a minute's grace and 30 s to the
+test's timeout.
+
+**When it does not run.** Where AI is off (`ai: false` on the environment or the profile), with no
+`ai.agent`, once the run's budget is spent, or when the model has no key, the step passes with an
+`ai review` note, "agent <skill> did not run: …": never a silent pass. In CI a run whose tests use
+`agent` stops at start without a runnable Hermes or the model's key (listing tests does not).
+
+**The browser.** A test whose steps use `agent` (in its templates and repeats too) is tagged
+`@agent-step`, for listings and `--grep`. `engine/yaml.spec.ts` also gives it the annotation
+`agent-step`, and only that annotation gets the test the agent browser (`engine/agent-browser.ts`):
+a Chromium of its own, launched with a remote-debugging port on 127.0.0.1, with the test's context
+made as Playwright makes it (the device, the sign-in, the timeouts, the trace). A tag from a file's
+`tags` or a title gets nothing. The port counts only once a probe tab shows up there; otherwise
+another browser holds it, and the launch tries another port (three tries). Before Hermes starts,
+the step checks that the test's page is listed at the port, so Hermes never attaches to another
+run's browser. Every other test runs in the worker's browser as before, with no port.
+
+**The skill, attached.** The step fills the skill in for a test's browser
+(`renderSkill(…, "attached")`: the same `skill.yaml` and `hermes/skill-template.md` as
+`pnpm skills`). Hermes starts from the current page, does not log in or open the vault, uses this
+tab only (no new tab, no named session), and ends with `RESULT: FAIL — the test's session was
+lost` when a page asks it to sign in. The step attaches what Hermes read as
+`agent-<n>-SKILL.md`.
+
+**Its files.** Each step has a Hermes home of its own: `<run folder>/agent-steps/<test id>-r<retry>-<n>/`
+in a console's run, else `reports/agent-steps/…` (git-ignored). Its `config.yaml` attaches to the
+port (`browser.cdp_url`), names the model and the tools (`browser`, `terminal`, `skills`,
+`vision`, `todo`) and refuses whatever would need an approval. The model key, or the console's run
+token, is in the home's `.hermes/.env` (readable by its owner only) while the chat runs, and
+nowhere else: not in `config.yaml`, the command line or Hermes's environment. Hermes prepares a
+runtime of its own in every new home before the chat starts: about 380 MB and 14 s. A console's
+run pays that for each agent step; under `reports/agent-steps` a home is kept and used again by
+the next local run of the same test (its old screenshots and stream are removed first).
+
+**The result.** `RESULT: PASS` passes the step; `RESULT: FAIL` fails it with that line. Past
+`time_cap_s` and a minute's grace the step stops Hermes (its processes, then its gateway; the key
+file goes) and fails "the agent did not finish within <time_cap_s> s"; a test that times out or
+is stopped stops its Hermes too. The step is never run again after a rate limit (it would be paid
+for again). It attaches each screenshot (`agent-<n>-<file>`) and Hermes's stream, and leaves an
+`agent` note: the outcome, the skill (and its store version), the model, each check's verdict with
+its screenshot, the report and what it spent, which counts against `budget_usd_per_run`. A tab
+Hermes opened of its own, outside the test's context and so signed out, adds an `ai review` note.
+In the console the note shows on the step's row: **Agent: passed**, **Agent: failed**, **Agent:
+out of time** or **Agent did not run**, the skill and the model, why, each check as an `ai_check`
+row shows it, the screenshots, and **The agent's report**, folded.
+
+**Hermes.** The step runs `QA_HERMES` (a path), else `hermes` on the PATH; a console's runs get
+`QA_CONSOLE_HERMES`. **In CI** `ci/run.sh` asks `ci/uses-agent.ts` whether the run's tests use
+`agent`; only then it installs Hermes Agent (`ci/install-hermes.sh`: the Dockerfile's
+`ARG HERMES_COMMIT`, into `~/.cache/nemo-hermes/<commit>` or `QA_HERMES_CACHE`, never
+`~/.hermes`) and sets `QA_HERMES`. Both CIs cache that folder, keyed on the Dockerfile; the first
+install takes a minute or two. A run without agent steps installs nothing. The model key is the one
+CI already has (`QA_AI_OPENAI_KEY`, `QA_AI_ANTHROPIC_KEY`).
+
+**Locally:**
+
+```bash
+E2E_ENV=demo E2E_PROFILE=post-deploy QA_HERMES=<path to hermes> \
+  pnpm exec playwright test -g "an agent finds nothing broken"   # QA_AI_OPENAI_KEY in .env
+```
+
+One run of the demo took about three minutes, the home's first preparation included, saved 5
+screenshots and cost about 8 cents on GPT-6 Luna. Hermes must record each check with an `echo` of
+its own: a `VERDICT` line chained to another in one command (`echo … && echo …`) is not read, and
+that check is missing from the step's row.
 
 ## Writing a test with AI
 
@@ -773,8 +917,8 @@ pnpm author --env staging "the contact form sends a message" --verify 2 --save
   guarded one), and the run page shows the author's steps live, then the result, the
   verification and the draft's YAML; **Add to tests** writes a verified draft into the working
   tree (`tests/<folder>/`; an existing file is not overwritten), **Write it again** starts over.
-  A local console only for now: a server console's runs get no model keys and its tests come from
-  git (it says so in the dialog). API: `POST /api/author-runs` `{ env, goal }`,
+  On a server console the author's model calls go through the [model proxy](#model-proxy) and
+  **Add to tests** saves the draft into the [test store](#test-store). API: `POST /api/author-runs` `{ env, goal }`,
   `GET /api/runs/<id>/author`, `POST /api/runs/<id>/author/save`.
 
 ## A test file
@@ -798,7 +942,9 @@ tests:
 ```
 
 `tests/demo/` is the working example: the public landing of edplay.ai on a phone
-(environment `demo`, `pnpm demo`), no account and no `.env` needed.
+(environment `demo`, `pnpm demo`), no account and no `.env` needed. `pnpm demo` runs the smoke
+tier; `agent-landing.test.yaml` (tier `ai`, profile `post-deploy`) also needs Hermes and a model
+key ([Agent steps](#agent-steps)).
 
 Add `# yaml-language-server: $schema=../../schema/test-file.schema.json` at the top for
 autocompletion and inline errors in the editor. Folders under `tests/` follow the tiers by
@@ -820,6 +966,7 @@ convention; the `tier` field is what counts.
 | `repeat` | `until` (a target), `max` rounds (default 25), `steps` — runs the steps until the target shows |
 | `track` | `kind` + `title` — registers data made through the UI for cleanup |
 | `ai_check` | a question for the [AI judge](#ai), or `{ question, blocking: false }`: a confident "fail" fails the step (unless not blocking), an unsure or missing answer marks the test for review |
+| `agent` | a skill's name, or `{ skill, arguments }` — Hermes runs that agent test in this test's browser, from this page ([Agent steps](#agent-steps)); only in a tier with `agent: true` |
 
 Every step also takes `name` (report title), `when` and `unless` (a variable path). In the report
 each step is numbered (`03`, and `03.1`, `03.2` inside a template or a `repeat` round) and points
@@ -943,8 +1090,9 @@ rules, screenshots, marking what is wrong.
 
 The repo ships one: `qa-landing-mobile`, the edplay.ai landing on a phone (environment `demo`,
 no login) — the same page the YAML tests in `tests/demo/` check, looked at the way a tester
-would. Start your own from a skill template (`hermes/skill-templates/`, or the console's Skills →
-New skill).
+would. Start your own from a skill template (`hermes/skill-templates/`, or the console's Tests →
+New test → Agent test). A skill runs on its own, as an [agent check](#agent-checks), or inside a
+YAML test, as an [agent step](#agent-steps).
 
 ```bash
 bash hermes/install.sh                       # links the skills into ~/.hermes (backs up what was there)
@@ -996,8 +1144,9 @@ pnpm validate      # fails while a SKILL.md is out of date or a skill.yaml is wr
 
 Long texts: `>-` joins their lines into one, `|-` keeps them (a list, a table or a code block in a
 step). The editor completes and checks the fields (the `# yaml-language-server: $schema=…` line on
-top). A new skill goes into the [skill store](#skill-store): the team's console → [Skills](#skills)
-→ **New skill** starts one from a template or a copy in a form (or takes the file) and checks it;
+top). A new skill goes into the [skill store](#skill-store): the team's console →
+[Tests](#agent-tests) → **New test** → **Agent test** starts one from a template or a copy in a
+form (or takes the file) and checks it;
 local and staging run it at once, prod once promoted, and `agent_checks` in `e2e.config.yaml` has
 CI run it. Only a skill that runs Playwright scripts goes into git: copy a folder, name it
 `qa-…` (the folder name is the skill's), change its `skill.yaml`, run `pnpm skills` and
@@ -1007,5 +1156,5 @@ commit both files; the QA console offers it in New run once its branch has it.
 
 The demo (`tests/demo/`) only reads a public site. Your own creating setups and `track` make
 `[SMOKE] E2E …` records (deleted after a pass, kept after a failure). The smoke tier only reads,
-the `ai` tier spends the app's AI credits. `E2E_ENV=prod` runs the same tiers on prod unless
+the `ai` tier spends the app's AI credits (and its agent steps the model's). `E2E_ENV=prod` runs the same tiers on prod unless
 `allowed_tiers` says otherwise.

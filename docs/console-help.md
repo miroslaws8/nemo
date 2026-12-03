@@ -26,7 +26,8 @@ console on a server: you sign in with your app account, the sidebar shows the lo
 - **Runs** is the home page: every run, the newest on top.
 - **CI** lists the pipelines that test each deploy (only when the console is connected to them).
 - **Tests** lists the tests of two kinds: YAML tests (Playwright runs them) and agent tests (an
-  AI agent follows them; an agent check runs one).
+  AI agent follows them; an agent check runs one, and a YAML test can run one as a step). See
+  [Tests](#tests).
 - **Trackers** shows whether Jira and ClickUp are connected (see
   [File an issue in Jira or ClickUp](#file-an-issue-in-jira-or-clickup)).
 - **Environments**: one line per website. The dot shows how its current or last run is going, a
@@ -191,16 +192,38 @@ Click the answer to see each look the AI took (which model, what it answered, wh
 it looked) and the screenshot it saw. On a "no", the screenshot may have circles around what it
 found wrong.
 
+### An agent step
+
+Some tests hand the page to an AI agent with a step such as `agent: qa-landing-mobile`: the agent
+follows that agent test in the same browser, on the page the test reached, already signed in. It
+looks around like a tester, takes screenshots and answers the agent test's questions. Once the
+test ends, under that step you see:
+
+| You see | Means | The step |
+|---|---|---|
+| **Agent: passed** (green) | The agent's report says PASS. | passes |
+| **Agent: failed** (red) | The report says FAIL, or the agent hit a problem. The line below says why. | fails |
+| **Agent: out of time** (grey) | The agent did not finish within its time limit. | fails |
+| **Agent did not run** (grey) | No agent ran: AI is off here, the run's AI budget is spent, or no AI key. | passes, but **you should look** |
+
+Next to it: the agent test's name (with its version when it comes from the console) and the model.
+Below: each of its questions as **AI: yes**, **AI: no** or **AI unsure**, with how sure and the
+screenshot (as in [AI answers in an agent check](#ai-answers-in-an-agent-check)); the agent's
+screenshots (click one for full size; a dashed camera means your role may not open this
+environment's files); and **The agent's report**, folded: click it to read it, or copy it. The
+step passes or fails by the report, not by one answer. A note "the agent opened a tab of its own"
+means it looked somewhere signed out: check its screenshots.
+
 ### When a person should look
 
-**AI unsure**, **AI did not judge** and **AI off** never fail the step, so the test can still say
+**AI unsure**, **AI did not judge**, **AI off** and **Agent did not run** never fail the step, so the test can still say
 **Passed**. That does not mean the page is fine: nobody has checked it yet. The test is marked
 for review: it gets an `ai review` note ("AI was not sure: …" or "AI did not judge: …"). Open the
 screenshot and judge it yourself. The AI never turns a failed step into a passed one.
 
 ### AI answers in an agent check
 
-A skill can ask questions too. They show live, as the agent answers them, as steps named
+An agent test can ask questions too. They show live, as the agent answers them, as steps named
 **Check 1: …**, **Check 2: …** with **AI: yes**, **AI: no** or **AI unsure** (or **AI did not
 judge** when it gave no answer), how sure, the reason and the screenshot. A **no** shows in red,
 but the check's own pass or fail comes from the agent's report at the end (see
@@ -245,13 +268,15 @@ left data) looks for it:
 ## Agent checks
 
 An agent check is an AI that uses the website like a tester: it opens a browser, follows a
-written plan (a skill), takes screenshots, answers the skill's questions and writes a report.
+written plan (an agent test), takes screenshots, answers the plan's questions and writes a report.
+The same agent test can also run inside a YAML test, as a step (see
+[An agent step](#an-agent-step)).
 
 ### Start one
 
 1. **New run** → **Agent check**.
-2. Pick a skill. A greyed-out skill says why it is not offered yet.
-3. Optionally type **Arguments for the skill**, for example a page to look at.
+2. Pick an agent test. A greyed-out one says why it is not offered yet.
+3. Optionally type arguments for the agent test, for example a page to look at.
 4. Check the environment and model pills, then click **Start check**.
 
 The line under the list shows what checks spent today. All checks share a daily limit: "Today's
@@ -261,7 +286,7 @@ limit is spent" means none can start until the next day (UTC).
 
 The run has a **Check** tab instead of **Tests**: what the agent does now and for how long;
 **Steps the agent took** (a camera icon means the step saved a screenshot: click it to show it);
-**Screenshots**, the newest large and the others to pick; and the skill's questions as
+**Screenshots**, the newest large and the others to pick; and the agent test's questions as
 **Check 1: …** steps (see [AI answers on steps](#ai-answers-on-steps)). A small grey code next to
 a step means a command ended with an error code: that is for the agent to read, the step did not
 fail.
@@ -270,65 +295,71 @@ fail.
 
 The top box says **Passed** or **Failed** with one line on why, then what it spent. Below is **The
 agent's report**. **Open transcript** shows the agent's whole conversation; **Run again** repeats
-the same skill with the same model; **Clean up** removes what it made.
+the same agent test with the same model; **Clean up** removes what it made. **Stop** ends it at
+once: the agent stops and its browser closes.
 
 It passes or fails by what its report says at the end, not by single answers: a red **AI: no**
-on one step does not fail it by itself. The skill decides which problems are a failure.
-
-## Skills
-
-A skill is the plan an agent check follows: where to go, what to do, which screenshots to take,
-which questions to answer and when to fail. Open **Skills** in the sidebar.
-
-### The list
-
-Skills are grouped by where they come from (the skill store, this console, or the tests' code).
-A row shows a dot for what it changes — **Read-only** (nothing), **Records activity** (leaves the
-test account's progress or attempts) or **Creates data** (records that **Clean up** removes) —
-then its title, name and description; tags for its version, the environments CI checks it on
-after each deploy, **AI credits**, a problem, or why the console does not run it; and its last
-check (or **No check yet**).
-
-### The page of a skill
-
-Tabs: **Overview** (the skill in plain words: steps, screenshots, checks, when it passes and
-fails), **SKILL.md** (what the agent reads), **skill.yaml** (the file), **Checks** (its runs)
-and, for a skill kept in the console or the store, **Versions**.
-
-- **Run…** opens New run as an agent check of it.
-- **Use as template** starts a new skill as a copy; **New version…** replaces it with a changed
-  skill.yaml; **Download skill.yaml** and **Delete…** are there when they apply.
-- In **Versions**, **Promote to prod** makes a version the one prod runs. Staging and local keep
-  running the newest.
-
-### Make a new skill
-
-On a team console this takes the operator role. Click **New skill**, then:
-
-- describe it: write in the box at the top what the agent should check and click **Write the
-  skill** (**⌘↵**). The AI writes it and opens it in the form, already checked; or
-- **Or start from** a template, **Copy an existing skill** or **Upload or paste a skill.yaml**.
-
-In the form, give it a **Name** (`qa-` then lowercase letters, digits and hyphens). **Form** /
-**YAML** switches between the form and the file. **What the console finds** checks it as you
-type and lists each problem at its field, or says **Ready to add**. Click **Add skill**; the line
-beside the button says where the skill goes on this console.
+on one step does not fail it by itself. The agent test decides which problems are a failure.
 
 ## Tests
 
-**Tests** in the sidebar lists an environment's tests (pick it at the top): the ones written in the
-console, and the branch's own (from git, read-only). A test written here with the path of a
-branch's file replaces it in runs; the branch's is then crossed out.
+**Tests** in the sidebar lists an environment's tests (pick it at the top), of two kinds, shown in
+the **Kind** column:
 
-- **New test**: give its path under tests/ (`staging/pricing.test.yaml`: the first folder decides
+- **YAML**: steps written in a test file, which the computer runs exactly as written.
+- **Agent**: a plan an AI agent follows in the browser — where to go, what to do, which
+  screenshots to take, which questions to answer and when to fail. An agent check runs one on its
+  own; a YAML test can run one as a step.
+
+**All** / **YAML** / **Agent** at the top narrows the list. Tests are grouped by where they come
+from: **Written in the console** first, then **In the repo** (the branch's own, from git,
+read-only). A YAML test written here with the path of a branch's file replaces it in runs; the
+branch's is then crossed out and marked **Replaced**.
+
+An agent row shows a dot for what it changes — **Read-only** (nothing), **Records activity**
+(leaves the test account's progress or attempts) or **Creates data** (records that **Clean up**
+removes) — then its title, name and description; tags for where it comes from and its version, the
+environments CI checks it on after each deploy, **AI credits**, a problem, or why the console does
+not run it; and its last check (or **No check yet**).
+
+### New test
+
+Click **New test** and pick the kind: **YAML test** or **Agent test**. A greyed-out kind says why
+(often the role: on a team console a YAML test takes a runner, an agent test an operator).
+
+- **YAML test**: give its path under tests/ (`staging/pricing.test.yaml`: the first folder decides
   where it runs), start from a scaffold or blank (or **Write with AI**), and write it. The console
   checks it as you type and lists any problem with its line. **Save the test** keeps it.
+- **Agent test**: write in the box at the top what the agent should check and click **Write the
+  test** (**⌘↵**): the AI writes it and opens it in the form, already checked. **Or start from** a
+  template, **Copy an existing agent test** or **Upload or paste a skill.yaml**. In the form, give
+  it a **Name** (`qa-` then lowercase letters, digits and hyphens). **Form** / **YAML** switches
+  between the form and the file. **What the console finds** checks it as you type and lists each
+  problem at its field, or says **Ready to add**. Click **Add agent test**; the line beside the
+  button says where it goes on this console.
+
+### A YAML test
+
 - **Try it** opens New run: pick the test and run it on staging. A run is the final word; the
   console's check cannot know everything a branch has.
 - A test's page shows its versions. Staging runs the newest; prod runs only the version an operator
   promoted (**Promote to prod**). **New version** changes it; **Delete** (an operator) removes it.
 
 On a developer's own console, a test written here is a file in tests/, to commit as usual.
+
+### An agent test
+
+Its page has the tabs **Overview** (the plan in plain words: steps, screenshots, checks, when it
+passes and fails), **SKILL.md** (what the agent reads), **skill.yaml** (the file), **Checks** (its
+runs) and, for one kept in the console or the store, **Versions**.
+
+- **Run…** opens New run as an agent check of it.
+- **Use as template** starts a new agent test as a copy; **New version…** replaces it with a
+  changed skill.yaml; **Download skill.yaml** and **Delete…** are there when they apply.
+- In **Versions**, **Promote to prod** makes a version the one prod runs. Staging and local keep
+  running the newest.
+
+Old links to **Skills** pages open the same page under **Tests**.
 
 ## Write a test with AI
 
@@ -348,8 +379,7 @@ once on its own to prove it works), and the test it wrote.
   it.
 - **Write it again** starts over.
 
-If **Write a test** is greyed out, this console does not write tests with AI; for now only a
-developer's own console does.
+If **Write a test** is greyed out, this console does not write tests with AI.
 
 ## Environments and safety
 
@@ -371,7 +401,7 @@ Each role can do everything the one above it can.
 |---|---|
 | viewer | watch runs and CI, read logs, reports and traces (not prod's: they hold login tokens) |
 | runner | also start, stop, retry and clean up on environments that are not guarded |
-| operator | also all of that on guarded environments (prod), start alongside CI, and add, change and promote skills |
+| operator | also all of that on guarded environments (prod), start alongside CI, and add, change and promote agent tests |
 
 Point at a greyed-out button to see which role it needs; ask whoever runs the console for it. A
 developer's own console has no roles: you can do everything.
@@ -415,9 +445,10 @@ run** for a step.
 | Report, trace | The full test report (**Open report**); a step-by-step recording of one test (**Open trace**). |
 | AI check | A step where an AI looks at a screenshot and answers a question. |
 | Verdict | The answer to a check (yes, no, unsure); for an agent check, its final pass or fail. |
-| Agent check | An AI that uses the website like a tester, following a skill. |
-| Skill | The plan an agent check follows. |
-| Check (in a skill) | One question the agent answers from a screenshot: **Check 1: …**. |
+| Agent check | An AI that uses the website like a tester, following an agent test. |
+| Agent test | The plan an AI agent follows: on its own (an agent check) or as a step of a YAML test. Its file is a skill (`skill.yaml`). |
+| Agent step | A step of a YAML test that hands the page to an AI agent, which follows an agent test there. |
+| Check (in an agent test) | One question the agent answers from a screenshot: **Check 1: …**. |
 | Model | The AI that does the work; each costs a different amount. |
 | Clean up | Finding and deleting the data a run left behind. |
 | CI, pipeline | The automatic tests after each deploy. |
@@ -432,7 +463,7 @@ run** for a step.
 | A run that just waits | The page says why: another run on the environment ("Waits for … to finish"), CI testing it first, or all of the console's run slots busy. It starts by itself; **Remove from queue** cancels it. |
 | "The QA account's session has ended", and many tests fail | Someone logged out of the QA account, which ends every session of it, this run's too. Start a new run: it logs in again. Do not log out of the QA account while tests run. |
 | "The API is rate-limiting the QA account" | Not a failure: the website asked the tests to slow down, and the run waits and goes on, only slower. Other runs, CI and people logged in as the QA account share this limit. |
-| Many steps say **AI did not judge** | The AI key is missing or the run's AI budget ran out: ask whoever runs the console. On a team console, test runs get no AI key yet, so judge those screenshots yourself. |
+| Many steps say **AI did not judge** (or **Agent did not run**) | The AI key is missing, or the run's AI budget or the console's daily AI limit ran out: ask whoever runs the console. Meanwhile judge those screenshots yourself. |
 | An AI answer that looks wrong | Click it to see the screenshot the AI saw, and judge it yourself. |
 | No report, trace or screenshot links | A force-stopped run has no report. On a team console, prod's reports and traces need the operator role. |
 | "No run …" | The console keeps only the newest runs: an old one may have been removed. |

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../schema/test-file.schema.json
+# An agent step: Hermes follows the skill qa-landing-mobile in this test's own browser, on the
+# page the test left (docs/guide.md → Agent steps). Tier ai: it spends AI credits.
+suite: Landing checked by an agent on a phone
+tier: ai
+tags: [demo, mobile, agent]
+tests:
+  - name: an agent finds nothing broken on the landing
+    steps:
+      - goto: /
+      - agent: qa-landing-mobile

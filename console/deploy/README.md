@@ -202,7 +202,7 @@ the skill store's endpoint. Allow them where egress is restricted.
    It puts in the image's `hermes/skills` folders that run no Playwright scripts (those with
    scripts stay in git) and the console's own `/data/skills` with all their versions. What the
    bucket has already is left alone, so it may run again.
-3. **Check:** **Skills** lists them as `Store v1 · Prod v1`, their git copies shadowed.
+3. **Check:** **Tests** (kind Agent) lists them as `Store v1 · Prod v1`, their git copies shadowed.
 4. **Only then** delete the moved skills from git, if you want the store to be their only home.
 
 ## 5. CI: runs live and agent checks on a schedule
@@ -240,7 +240,7 @@ pnpm skills:pull                            # the store's skills for Hermes run 
 - [ ] Sign-in through the IdP works; the roles are those of `users.yaml`.
 - [ ] A Scripted tests run on staging passes; its report opens on the files host.
 - [ ] An agent check on staging passes and shows what it spent.
-- [ ] **Skills** lists the store's skills; **Promote to prod** works.
+- [ ] **Tests** lists the store's skills (kind Agent); **Promote to prod** works.
 - [ ] A CI run shows live in the **CI** tab.
 - [ ] A rollout during a test leaves no data behind: the console stops its runs and their tests
       clean up.
