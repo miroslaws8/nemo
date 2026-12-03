@@ -2,8 +2,8 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { checkVerdict, recordedCheck } from "./check-verdict.mts";
-import type { ISkillCheck } from "./check-verdict.mts";
+import { checkVerdicts, recordedChecks } from "./check-verdict.mts";
+import type { IRecordedVerdict, ISkillCheck } from "./check-verdict.mts";
 import { tokensOfResult } from "./spend.mts";
 import {
   ERROR_LENGTH,
@@ -34,9 +34,9 @@ export interface IStepAi {
 export interface IStepOutcome {
   error: string | null;
   note: string | null;
-  // The verdict the agent recorded for one of the skill's checks (its terminal
-  // `echo "VERDICT <n> …"`), else null.
-  ai: IStepAi | null;
+  // The verdicts the agent recorded for the skill's checks with this call (its terminal
+  // `echo "VERDICT <n> …"`, one or several), in order; none for any other call.
+  verdicts: IRecordedVerdict[];
 }
 
 /** What a step's title and outcome may need of the skill: its checks, from the SKILL.md Hermes reads. */
@@ -94,20 +94,25 @@ function bridgedTitle(input: IRecord, context: IStepContext): string {
   return calls
     .map((call) =>
       isRecord(call)
-        ? stepTitle(textOf(call.name), call.arguments, context)
+        ? stepTitle(textOf(call.name), argumentsOf(call.arguments), context)
         : ""
     )
     .filter((title) => title !== "")
     .join("; ");
 }
 
-// A terminal command: its first line, or the check whose verdict it records.
+/** The title of the step that records check `number`'s verdict. */
+export function checkStepTitle(number: number, question: string): string {
+  return shorten(`Check ${number}: ${question}`, TITLE_LENGTH);
+}
+
+// A terminal command: its first line, or the (first) check whose verdict it records.
 function terminalTitle(input: IRecord, context: IStepContext): string {
   const command = textOf(input.command);
-  const recorded = recordedCheck(command, context.checks);
-  return recorded === null
+  const [recorded] = recordedChecks(command, context.checks);
+  return recorded === undefined
     ? `$ ${firstLine(command)}`
-    : `Check ${recorded.number}: ${recorded.check.question}`;
+    : checkStepTitle(recorded.number, recorded.check.question);
 }
 
 // A step's title by the tool it calls (what the agent does, in words); any other tool: its name
@@ -156,9 +161,9 @@ function toolOutcome(event: IRecord): IStepOutcome {
     ? {
         error: shorten(textOf(event.output), ERROR_LENGTH),
         note: null,
-        ai: null,
+        verdicts: [],
       }
-    : { error: null, note: null, ai: null };
+    : { error: null, note: null, verdicts: [] };
 }
 
 // The terminal's own result: {"output": …, "exit_code": …, "error": …}.
@@ -183,7 +188,11 @@ function commandOutcome(event: IRecord): IStepOutcome {
   }
   const result = jsonRecordOf(output);
   if (typeof result?.error === "string" && result.error !== "") {
-    return { error: shorten(result.error, ERROR_LENGTH), note: null, ai: null };
+    return {
+      error: shorten(result.error, ERROR_LENGTH),
+      note: null,
+      verdicts: [],
+    };
   }
   return {
     error: null,
@@ -191,7 +200,7 @@ function commandOutcome(event: IRecord): IStepOutcome {
       typeof result?.exit_code === "number"
         ? `exit ${result.exit_code}`
         : "non-zero exit",
-    ai: null,
+    verdicts: [],
   };
 }
 
@@ -206,21 +215,49 @@ function visionOutcome(event: IRecord): IStepOutcome {
   const result = jsonRecordOf(textOf(event.output));
   if (result?.success === false) {
     const reason = textOf(result.error) || "vision_analyze failed";
-    return { error: shorten(reason, ERROR_LENGTH), note: null, ai: null };
+    return { error: shorten(reason, ERROR_LENGTH), note: null, verdicts: [] };
   }
   return outcome;
 }
 
+// A bridged call's arguments: an object, or (from some models) its JSON text.
+function argumentsOf(value: unknown): IRecord {
+  if (isRecord(value)) {
+    return value;
+  }
+  return typeof value === "string" ? jsonRecordOf(value) ?? {} : {};
+}
+
+// The verdicts of the terminal commands a tool_call ran (as bridgedTitle reads its calls).
+function bridgedVerdicts(
+  input: IRecord,
+  context: IStepContext
+): IRecordedVerdict[] {
+  const calls = Array.isArray(input.calls) ? input.calls : [input];
+  return calls.flatMap((call) =>
+    isRecord(call) && textOf(call.name) === "terminal"
+      ? checkVerdicts(
+          textOf(argumentsOf(call.arguments).command),
+          context.checks
+        )
+      : []
+  );
+}
+
 // Tools whose results end their steps a way of their own (the result, the tool's input and what
-// the skill holds). A terminal command that records a check's verdict carries it (read from the
-// command it ran, not its output).
+// the skill holds). A terminal command that records checks' verdicts carries them (read from the
+// command it ran, not its output), run directly or through tool_call.
 const TOOL_OUTCOMES: Record<
   string,
   (event: IRecord, input: IRecord, context: IStepContext) => IStepOutcome
 > = {
   terminal: (event, input, context) => ({
     ...commandOutcome(event),
-    ai: checkVerdict(textOf(input.command), context.checks),
+    verdicts: checkVerdicts(textOf(input.command), context.checks),
+  }),
+  tool_call: (event, input, context) => ({
+    ...toolOutcome(event),
+    verdicts: bridgedVerdicts(input, context),
   }),
   vision_analyze: (event) => visionOutcome(event),
 };

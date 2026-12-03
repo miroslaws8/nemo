@@ -217,16 +217,21 @@ describe("HermesStreamReader", () => {
     assert.equal(heard.ended.length, 2);
     assert.deepEqual(heard.ended[0], {
       callId: "a",
-      outcome: { error: null, note: null, ai: null },
+      outcome: { error: null, note: null, verdicts: [] },
       ms: 40,
     });
-    assert.deepEqual(heard.ended[1]?.outcome.ai, {
-      question: "Is the menu whole?",
-      image: "01-home.png",
-      verdict: "fail",
-      confidence: 0.8,
-      reason: "cut off",
-    });
+    assert.deepEqual(heard.ended[1]?.outcome.verdicts, [
+      {
+        number: 1,
+        ai: {
+          question: "Is the menu whole?",
+          image: "01-home.png",
+          verdict: "fail",
+          confidence: 0.8,
+          reason: "cut off",
+        },
+      },
+    ]);
     assert.deepEqual(result, {
       sessionId: "s-1",
       exitCode: 0,
@@ -235,6 +240,59 @@ describe("HermesStreamReader", () => {
     });
     assert.equal(heard.answered.length, 1);
     assert.deepEqual(reader.unanswered(), []);
+  });
+
+  it("a terminal command run through tool_call records its verdicts too", () => {
+    const { heard, listener } = listening();
+    const twoChecks = [
+      ...checks,
+      { screenshot: "02-menu.png", question: "Is the menu open?" },
+    ];
+    const reader = new HermesStreamReader({ checks: twoChecks }, listener);
+    const result = emptyResult();
+    reader.read(
+      line({
+        type: "tool_use",
+        tool_call_id: "t",
+        name: "tool_call",
+        input: {
+          calls: [
+            {
+              name: "terminal",
+              arguments: {
+                command:
+                  'echo "VERDICT 1 · yes · 0.9 · whole" && echo "VERDICT 2 · no · 0.7 · shut"',
+              },
+            },
+            {
+              name: "terminal",
+              arguments: JSON.stringify({ command: "ls ~/nemo-output" }),
+            },
+          ],
+        },
+      }),
+      result
+    );
+    reader.read(
+      line({ type: "tool_result", tool_call_id: "t", output: "ok" }),
+      result
+    );
+    assert.deepEqual(heard.started, [
+      {
+        callId: "t",
+        title: "Check 1: Is the menu whole?; $ ls ~/nemo-output",
+      },
+    ]);
+    assert.deepEqual(
+      heard.ended[0]?.outcome.verdicts.map((recorded) => [
+        recorded.number,
+        recorded.ai.verdict,
+      ]),
+      [
+        [1, "pass"],
+        [2, "fail"],
+      ]
+    );
   });
 
   it("a terminal command that exits non-zero is a note, not an error", () => {
@@ -271,7 +329,7 @@ describe("HermesStreamReader", () => {
     assert.deepEqual(heard.ended[0]?.outcome, {
       error: null,
       note: "exit 2",
-      ai: null,
+      verdicts: [],
     });
     assert.deepEqual(reader.unanswered(), ["d"]);
     assert.deepEqual(reader.unanswered(), []);

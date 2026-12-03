@@ -25,6 +25,7 @@ import {
 } from "../../../engine/hermes/spend.mts";
 import {
   chatArguments,
+  checkStepTitle,
   HermesStreamReader,
   runHermesChat,
   runHermesCommand,
@@ -558,7 +559,23 @@ class AgentCheck {
           return;
         }
         this.openSteps.delete(callId);
-        this.endStep(open.stepId, ms, outcome.error, outcome.note, outcome.ai);
+        // A step carries one verdict: a command that records several (chained echoes) ends its
+        // own step with the first, and each other gets a step of its own, right after it.
+        const [first, ...more] = outcome.verdicts;
+        this.endStep(
+          open.stepId,
+          ms,
+          outcome.error,
+          outcome.note,
+          first?.ai ?? null
+        );
+        for (const recorded of more) {
+          const stepId = this.beginStep(
+            checkStepTitle(recorded.number, recorded.ai.question),
+            "other"
+          );
+          this.endStep(stepId, 0, null, null, recorded.ai);
+        }
         this.showScreenshots(open.stepId);
       },
       // The whole answer (its streamed chunks lose line breaks).

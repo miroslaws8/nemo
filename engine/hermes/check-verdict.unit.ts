@@ -9,9 +9,16 @@ import {
 } from "../skills.ts";
 import {
   checksOfSkill,
-  checkVerdict,
-  recordedCheck,
+  checkVerdicts,
+  recordedChecks,
 } from "./check-verdict.mts";
+import type { ISkillCheck } from "./check-verdict.mts";
+import type { IStepAi } from "./stream.mts";
+
+// The one verdict a command records (none, or the first of several).
+function checkVerdict(command: string, checks: ISkillCheck[]): IStepAi | null {
+  return checkVerdicts(command, checks)[0]?.ai ?? null;
+}
 
 const template = fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
 
@@ -166,24 +173,105 @@ describe("checkVerdict", () => {
     assert.equal(checkVerdict('echo "VERDICT 0 · yes · 1 · ok"', CHECKS), null);
   });
 
-  it("records nothing for a command that is not one echo of a VERDICT line", () => {
+  it("records nothing for a command that echoes no VERDICT line", () => {
     for (const command of [
       'printf "VERDICT 1 · yes · 1 · ok"',
       "cat notes.txt # VERDICT 1 · yes",
-      'echo "VERDICT 1 · yes" && rm -rf x',
       'echo "VERDICT 1 · maybe · 0.5 · hm"',
       'echo "The verdict is yes"',
+      'echo "VERDICT 1 · yes" | tee -a notes.txt',
+      'echo "VERDICT 1 · yes" || echo "VERDICT 2 · no"',
     ]) {
-      assert.equal(checkVerdict(command, CHECKS), null, command);
+      assert.deepEqual(checkVerdicts(command, CHECKS), [], command);
     }
   });
 
-  it("names the check a command records", () => {
-    assert.deepEqual(recordedCheck('echo "VERDICT 2 · no"', CHECKS), {
-      number: 2,
-      check: CHECKS[1],
-    });
-    assert.equal(recordedCheck("ls", CHECKS), null);
+  it("names the checks a command records", () => {
+    assert.deepEqual(recordedChecks('echo "VERDICT 2 · no"', CHECKS), [
+      { number: 2, check: CHECKS[1] },
+    ]);
+    assert.deepEqual(recordedChecks("ls", CHECKS), []);
+  });
+});
+
+describe("checkVerdicts: several in one command", () => {
+  const summary = (command: string): [number, string | null, string | null][] =>
+    checkVerdicts(command, CHECKS).map((recorded) => [
+      recorded.number,
+      recorded.ai.verdict,
+      recorded.ai.reason,
+    ]);
+
+  it("reads echoes chained with &&", () => {
+    assert.deepEqual(
+      summary(
+        'echo "VERDICT 1 · yes · 0.9 · whole" && echo "VERDICT 2 · no · 0.8 · cut off"'
+      ),
+      [
+        [1, "pass", "whole"],
+        [2, "fail", "cut off"],
+      ]
+    );
+  });
+
+  it("reads echoes chained with ;", () => {
+    assert.deepEqual(
+      summary(
+        "echo 'VERDICT 1 · yes · 1 · ok'; echo VERDICT 2 · unsure · 0.5 · blurry"
+      ),
+      [
+        [1, "pass", "ok"],
+        [2, "unsure", "blurry"],
+      ]
+    );
+  });
+
+  it("reads one echo a line", () => {
+    assert.deepEqual(
+      summary(
+        [
+          'echo "VERDICT 1 · yes · 0.9 · whole"',
+          'echo "VERDICT 2 · no · 0.7 · cut"',
+        ].join("\n")
+      ),
+      [
+        [1, "pass", "whole"],
+        [2, "fail", "cut"],
+      ]
+    );
+  });
+
+  it("keeps a ; or && inside the quotes as part of why", () => {
+    assert.deepEqual(
+      summary(
+        'echo "VERDICT 1 · no · 0.8 · cut off; right edge && footer" && echo "VERDICT 2 · yes"'
+      ),
+      [
+        [1, "fail", "cut off; right edge && footer"],
+        [2, "pass", null],
+      ]
+    );
+  });
+
+  it("returns a repeated check number each time, in order", () => {
+    assert.deepEqual(
+      summary(
+        'echo "VERDICT 1 · no · 0.6 · hm" && echo "VERDICT 1 · yes · 0.9 · fine"'
+      ),
+      [
+        [1, "fail", "hm"],
+        [1, "pass", "fine"],
+      ]
+    );
+  });
+
+  it("reads the VERDICT echoes among other commands", () => {
+    assert.deepEqual(
+      summary(
+        'mkdir -p ~/nemo-output && echo "VERDICT 1 · yes · 0.9 · whole" && ls ~/nemo-output'
+      ),
+      [[1, "pass", "whole"]]
+    );
   });
 });
 

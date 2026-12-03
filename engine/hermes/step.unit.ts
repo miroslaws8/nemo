@@ -168,6 +168,52 @@ describe("runHermesInStep", () => {
     }
   });
 
+  it("every check of the skill is listed: chained verdicts read, the latest by number, the missing ones 'no verdict recorded'", async () => {
+    const skillMd = SKILL_MD.replace(
+      "2. On `02-menu.png`: Is the menu open?",
+      [
+        "2. On `02-menu.png`: Is the menu open?",
+        "3. On `03-footer.png`: Is the headline visible?",
+      ].join("\n")
+    );
+    const { root, plan } = fixture(
+      {
+        lines: [
+          ...verdictCall(
+            "a",
+            'echo "VERDICT 1 · no · 0.5 · hm" && echo "VERDICT 3 · yes · 0.9 · the footer is fine"'
+          ),
+          ...verdictCall("b", 'echo "VERDICT 1 · yes · 0.9 · now whole"'),
+          resultLine("RESULT: PASS"),
+        ],
+      },
+      { skillMd }
+    );
+    try {
+      const result = await runHermesInStep(plan, new HermesProcesses());
+      assert.deepEqual(
+        result.checks.map((check) => [
+          check.question,
+          check.verdict,
+          check.image,
+          check.reason,
+        ]),
+        [
+          ["Is the headline visible?", "pass", "01-home.png", "now whole"],
+          ["Is the menu open?", null, "02-menu.png", "no verdict recorded"],
+          [
+            "Is the headline visible?",
+            "pass",
+            "03-footer.png",
+            "the footer is fine",
+          ],
+        ]
+      );
+    } finally {
+      cleanUp(root);
+    }
+  });
+
   it("RESULT: FAIL fails with that line", async () => {
     const { root, plan } = fixture({
       lines: [resultLine("RESULT: FAIL — the menu does not open")],

@@ -230,7 +230,8 @@ and closes the browser.
   vault fill, a look at a screenshot; a camera marks a step that saved a screenshot) and the
   skill's screenshots as it saves them: the newest large, the others to pick. A skill's `checks`
   show as a verdict on the step where the agent records it (an `echo "VERDICT <n> · …"` in the
-  terminal, titled `Check <n>: <question>`), with how sure it is, its words and that screenshot, as
+  terminal, titled `Check <n>: <question>`; a command that records several, `echo … && echo …`,
+  gets a step for each after the first), with how sure it is, its words and that screenshot, as
   soon as the agent gives it. A `no` shows in fail tone on its step; the skill's `fail_if` still
   decides PASS or FAIL.
 - **Once over:** it passes or fails as the skill's `RESULT: PASS` / `RESULT: FAIL` says, with the
@@ -850,8 +851,10 @@ the next local run of the same test (its old screenshots and stream are removed 
 file goes) and fails "the agent did not finish within <time_cap_s> s"; a test that times out or
 is stopped stops its Hermes too. The step is never run again after a rate limit (it would be paid
 for again). It attaches each screenshot (`agent-<n>-<file>`) and Hermes's stream, and leaves an
-`agent` note: the outcome, the skill (and its store version), the model, each check's verdict with
-its screenshot, the report and what it spent, which counts against `budget_usd_per_run`. A tab
+`agent` note: the outcome, the skill (and its store version), the model, every check of the skill
+with its verdict and screenshot ("no verdict recorded" for one the agent did not answer; it may
+record several in one command, `echo … && echo …`, and the last verdict of a check counts), the
+report and what it spent, which counts against `budget_usd_per_run`. A tab
 Hermes opened of its own, outside the test's context and so signed out, adds an `ai review` note.
 In the console the note shows on the step's row: **Agent: passed**, **Agent: failed**, **Agent:
 out of time** or **Agent did not run**, the skill and the model, why, each check as an `ai_check`
@@ -873,9 +876,7 @@ E2E_ENV=demo E2E_PROFILE=post-deploy QA_HERMES=<path to hermes> \
 ```
 
 One run of the demo took about three minutes, the home's first preparation included, saved 5
-screenshots and cost about 8 cents on GPT-6 Luna. Hermes must record each check with an `echo` of
-its own: a `VERDICT` line chained to another in one command (`echo … && echo …`) is not read, and
-that check is missing from the step's row.
+screenshots and cost about 8 cents on GPT-6 Luna.
 
 ## Writing a test with AI
 

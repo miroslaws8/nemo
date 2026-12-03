@@ -17,8 +17,8 @@ const NEXT_HEADING = /^#{1,2}\s/;
 const CHECK_ITEM = /^\d+\.\s+On `([^`]+)`:\s*(.*)$/;
 const CONTINUATION = /^\s+\S/;
 
-// The command as a whole: `echo` of one line, in double, single or no quotes (nothing else runs).
-// In double quotes a backslash escapes the next character (`\"Book a demo\"`).
+// One segment of the command: `echo` of one line, in double, single or no quotes. In double quotes
+// a backslash escapes the next character (`\"Book a demo\"`).
 const VERDICT_COMMAND =
   /^echo\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^"'\n;&|<>]+?))\s*;?$/;
 const ESCAPED = /\\(.)/g;
@@ -94,6 +94,12 @@ function confidenceAndReason(rest: string): {
   return { confidence, reason: reason === "" ? null : reason };
 }
 
+/** A verdict a command records, with the number of its check (from 1). */
+export interface IRecordedVerdict {
+  number: number;
+  ai: IStepAi;
+}
+
 interface IRecorded {
   number: number;
   check: ISkillCheck;
@@ -102,10 +108,51 @@ interface IRecorded {
   rest: string;
 }
 
-// The check a command records a verdict for, and that verdict; null when it records none (not
-// one `echo` of a VERDICT line, or a number no check has).
-function recordOf(command: string, checks: ISkillCheck[]): IRecorded | null {
-  const echoed = VERDICT_COMMAND.exec(command.trim());
+// Where a segment ends: `&&`, `;` or a new line outside quotes. A backslash outside single quotes
+// escapes the next character; inside double quotes it stays (VERDICT_COMMAND reads it).
+const SEGMENT_ENDS = ["&&", ";", "\n"];
+
+/** A command's parts as the shell runs them one after another (`a && b`, `a; b`, one a line). */
+function segmentsOf(command: string): string[] {
+  const segments: string[] = [];
+  let current = "";
+  let quote: '"' | "'" | null = null;
+  for (let index = 0; index < command.length; index += 1) {
+    const character = command[index] ?? "";
+    if (character === "\\" && quote !== "'") {
+      current += command.slice(index, index + 2);
+      index += 1;
+      continue;
+    }
+    if (quote !== null) {
+      quote = character === quote ? null : quote;
+      current += character;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      current += character;
+      continue;
+    }
+    const end = SEGMENT_ENDS.find((mark) => command.startsWith(mark, index));
+    if (end !== undefined) {
+      segments.push(current);
+      current = "";
+      index += end.length - 1;
+      continue;
+    }
+    current += character;
+  }
+  segments.push(current);
+  return segments
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== "");
+}
+
+// The check one segment records a verdict for, and that verdict; null when it records none (not
+// an `echo` of a VERDICT line, or a number no check has).
+function recordOf(segment: string, checks: ISkillCheck[]): IRecorded | null {
+  const echoed = VERDICT_COMMAND.exec(segment);
   const echoedLine =
     echoed?.[1]?.replace(ESCAPED, "$1") ?? echoed?.[2] ?? echoed?.[3] ?? "";
   const line = VERDICT_LINE.exec(echoedLine.trim());
@@ -125,30 +172,38 @@ function recordOf(command: string, checks: ISkillCheck[]): IRecorded | null {
   };
 }
 
-/** The check a terminal command records a verdict for (its number from 1), or null. */
-export function recordedCheck(
-  command: string,
-  checks: ISkillCheck[]
-): { number: number; check: ISkillCheck } | null {
-  const recorded = recordOf(command, checks);
-  return recorded === null
-    ? null
-    : { number: recorded.number, check: recorded.check };
+// Every verdict a terminal command records: each of its echoes of a VERDICT line, in order (the
+// agent may chain them with `&&` or `;`, or write one a line).
+function recordsOf(command: string, checks: ISkillCheck[]): IRecorded[] {
+  return segmentsOf(command).flatMap((segment) => {
+    const recorded = recordOf(segment, checks);
+    return recorded === null ? [] : [recorded];
+  });
 }
 
-/** The verdict a terminal command records for one of the checks, or null when it records none. */
-export function checkVerdict(
+/** The checks a terminal command records verdicts for (each with its number from 1), in order. */
+export function recordedChecks(
   command: string,
   checks: ISkillCheck[]
-): IStepAi | null {
-  const recorded = recordOf(command, checks);
-  if (recorded === null) {
-    return null;
-  }
-  return {
-    question: recorded.check.question,
-    image: recorded.check.screenshot,
-    verdict: recorded.verdict,
-    ...confidenceAndReason(recorded.rest),
-  };
+): { number: number; check: ISkillCheck }[] {
+  return recordsOf(command, checks).map(({ number, check }) => ({
+    number,
+    check,
+  }));
+}
+
+/** Every verdict a terminal command records for the checks, in order; none when it records none. */
+export function checkVerdicts(
+  command: string,
+  checks: ISkillCheck[]
+): IRecordedVerdict[] {
+  return recordsOf(command, checks).map((recorded) => ({
+    number: recorded.number,
+    ai: {
+      question: recorded.check.question,
+      image: recorded.check.screenshot,
+      verdict: recorded.verdict,
+      ...confidenceAndReason(recorded.rest),
+    },
+  }));
 }

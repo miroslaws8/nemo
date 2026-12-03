@@ -73,14 +73,17 @@ interface IPreparedCheck {
   configFile: string;
 }
 
-function prepareCheck(scenario: IFakeHermesScenario): IPreparedCheck {
+function prepareCheck(
+  scenario: IFakeHermesScenario,
+  skillMd: string = SKILL_MD
+): IPreparedCheck {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-run-"));
   const fakeDir = path.join(dir, "fake");
   const hermesSource = path.join(dir, "hermes");
   fs.mkdirSync(path.join(hermesSource, "skills", SKILL), { recursive: true });
   fs.writeFileSync(
     path.join(hermesSource, "skills", SKILL, "SKILL.md"),
-    SKILL_MD
+    skillMd
   );
   fs.writeFileSync(path.join(hermesSource, "qa-shared.md"), "# Shared\n");
   const home = path.join(dir, "home");
@@ -137,8 +140,11 @@ function readEvents(config: IAgentRunConfig): Record<string, unknown>[] {
     : [];
 }
 
-function runCheck(scenario: IFakeHermesScenario): ICheckRun {
-  const prepared = prepareCheck(scenario);
+function runCheck(
+  scenario: IFakeHermesScenario,
+  skillMd: string = SKILL_MD
+): ICheckRun {
+  const prepared = prepareCheck(scenario, skillMd);
   const result = spawnSync(process.execPath, [AGENT_RUN, prepared.configFile], {
     cwd: ROOT,
     env: checkEnvironment(),
@@ -375,6 +381,61 @@ describe("agent-run", () => {
           (call) => call.argv.join(" ") === "gateway stop --yes"
         )
       );
+    } finally {
+      fs.rmSync(run.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a command that records two checks' verdicts: each on a step of its own, every step.end with one ai", () => {
+    const run = runCheck(
+      {
+        lines: [
+          {
+            type: "tool_use",
+            tool_call_id: "call-2",
+            name: "terminal",
+            input: {
+              command: `echo "VERDICT 1 · yes · 0.9 · fine" && echo "VERDICT 2 · no · 0.7 · cut off"`,
+            },
+          },
+          {
+            type: "tool_result",
+            tool_call_id: "call-2",
+            output: '{"output": "ok", "exit_code": 0}',
+          },
+          {
+            type: "result",
+            session_id: "",
+            exit_code: 0,
+            text: "RESULT: PASS",
+          },
+        ],
+      },
+      [
+        SKILL_MD.trimEnd(),
+        "2. On `02-menu.png`: Is the footer whole?",
+        "",
+      ].join("\n")
+    );
+    try {
+      assert.equal(run.status, 0, run.output);
+      const first = stepEnd(run, `Check 1: ${QUESTION}`);
+      assert.deepEqual(first.ai, {
+        question: QUESTION,
+        image: "01-home.png",
+        verdict: "pass",
+        confidence: 0.9,
+        reason: "fine",
+      });
+      const second = stepEnd(run, "Check 2: Is the footer whole?");
+      assert.deepEqual(second.ai, {
+        question: "Is the footer whole?",
+        image: "02-menu.png",
+        verdict: "fail",
+        confidence: 0.7,
+        reason: "cut off",
+      });
+      assert.notEqual(first.stepId, second.stepId);
     } finally {
       fs.rmSync(run.dir, { recursive: true, force: true });
     }

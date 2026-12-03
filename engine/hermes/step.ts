@@ -11,6 +11,7 @@ import type {
   IStepAi,
 } from "../types";
 import { checksOfSkill } from "./check-verdict.mts";
+import type { IRecordedVerdict, ISkillCheck } from "./check-verdict.mts";
 import {
   hermesConfig,
   hermesEnvironment,
@@ -224,13 +225,28 @@ function placeSkill(plan: IAgentStepPlan): string {
   return folder;
 }
 
-// Each check's latest verdict, in the order the checks were first recorded.
-function latestVerdicts(verdicts: IStepAi[]): IStepAi[] {
-  const byQuestion = new Map<string, IStepAi>();
-  for (const verdict of verdicts) {
-    byQuestion.set(verdict.question, verdict);
+/** What a check the agent recorded no verdict for says on the step's row. */
+export const NO_VERDICT = "no verdict recorded";
+
+// Every check of the skill, in its order: the latest verdict recorded for its number, else none.
+function checksWithVerdicts(
+  checks: ISkillCheck[],
+  recorded: IRecordedVerdict[]
+): IStepAi[] {
+  const latest = new Map<number, IStepAi>();
+  for (const verdict of recorded) {
+    latest.set(verdict.number, verdict.ai);
   }
-  return [...byQuestion.values()];
+  return checks.map(
+    (check, index): IStepAi =>
+      latest.get(index + 1) ?? {
+        question: check.question,
+        image: check.screenshot,
+        verdict: null,
+        confidence: null,
+        reason: NO_VERDICT,
+      }
+  );
 }
 
 function emptyChat(): IChatResult {
@@ -310,15 +326,14 @@ export async function runHermesInStep(
       text
     );
 
-  const verdicts: IStepAi[] = [];
+  const checks = checksOfSkill(plan.skillMd);
+  const verdicts: IRecordedVerdict[] = [];
   const reader = new HermesStreamReader(
-    { checks: checksOfSkill(plan.skillMd) },
+    { checks },
     {
       toolStarted: () => undefined,
       toolEnded: (_callId, outcome) => {
-        if (outcome.ai !== null) {
-          verdicts.push(outcome.ai);
-        }
+        verdicts.push(...outcome.verdicts);
       },
       system: () => undefined,
       answered: () => undefined,
@@ -433,7 +448,7 @@ export async function runHermesInStep(
     ending,
     errors,
     report: blank(answer.text.trim()),
-    checks: latestVerdicts(verdicts).map((verdict) => ({
+    checks: checksWithVerdicts(checks, verdicts).map((verdict) => ({
       ...verdict,
       reason: verdict.reason === null ? null : blank(verdict.reason),
     })),
