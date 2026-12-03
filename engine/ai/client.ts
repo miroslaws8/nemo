@@ -6,13 +6,10 @@ import type {
   IRunSpend,
 } from "../types";
 import { MODEL_PROTOCOLS } from "./protocols";
+import { modelTransport, type IModelTransport } from "./transports";
 
-/** Why a model was not asked: its key is not set, or the run spent its AI budget. */
-export class AiUnavailableError extends Error {
-  constructor(readonly reason: "no_key" | "budget", message: string) {
-    super(message);
-  }
-}
+export { AiUnavailableError } from "./errors";
+import { AiUnavailableError } from "./errors";
 
 const PER_MILLION = 1_000_000;
 
@@ -29,18 +26,20 @@ export function createModelClient(
   settings: IAiSettings,
   role: string,
   spend: IRunSpend,
-  protocols: Record<IAiProtocolName, IModelProtocol> = MODEL_PROTOCOLS
+  protocols: Record<IAiProtocolName, IModelProtocol> = MODEL_PROTOCOLS,
+  // Directly, or through the console that started the run (the model proxy).
+  transport: IModelTransport = modelTransport(process.env, protocols)
 ): IModelClient {
   const model = settings.models[role];
   if (model === undefined) {
     throw new Error(`No model "${role}" in ai.models`);
   }
-  const protocol = protocols[model.protocol];
   return {
     role,
     model: model.model,
     async complete(request) {
-      const apiKey = keyOf(model.keyVariable);
+      // Through the console, the console has the key: the run has none.
+      const apiKey = transport.needsKey ? keyOf(model.keyVariable) : null;
       if (apiKey === "") {
         throw new AiUnavailableError(
           "no_key",
@@ -58,7 +57,7 @@ export function createModelClient(
       }
       let reply;
       try {
-        reply = await protocol.complete(model, apiKey, request);
+        reply = await transport.complete(role, model, apiKey, request);
       } catch (error) {
         // Provider errors end up in reports: never with the key in them.
         const message = error instanceof Error ? error.message : String(error);

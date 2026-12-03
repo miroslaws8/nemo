@@ -7,6 +7,13 @@ import { IngestService } from "../ingest/service";
 import { RunManager } from "../run-manager";
 import { CiSource } from "../sources/bitbucket";
 import { createTestStore } from "../tests/create-test-store";
+import { loadE2eConfig } from "../../../engine/config";
+import { MODEL_PROTOCOLS } from "../../../engine/ai/protocols";
+import { resolveAiSettingsFrom } from "../../../engine/ai/settings";
+import { SpendLedger } from "../agents/spend-ledger";
+import { ModelProxy } from "../ai/proxy";
+import { RunTokens } from "../ai/run-tokens";
+import type { IConsoleMode } from "../../shared/types";
 import { createSkillStore } from "../skills/create-skill-store";
 import type { ISkillStore } from "../skills/skill-stores";
 import { SseHub } from "../sse-hub";
@@ -34,6 +41,22 @@ import {
   TRACKERS,
   WORKSPACE,
 } from "./tokens";
+
+// A server console's runs ask their models through it (the model proxy); a local console's runs use
+// the developer's own keys, so it has none.
+const AI_PROXIES: Record<
+  IConsoleMode,
+  (
+    settings: IConsoleSettings,
+    tokens: RunTokens
+  ) => { url: string; tokens: RunTokens } | null
+> = {
+  local: () => null,
+  server: (settings, tokens) => ({
+    url: `http://127.0.0.1:${settings.port}`,
+    tokens,
+  }),
+};
 
 // The console's services, shared by every feature module. They are plain classes that know
 // nothing of Nest; this module builds them from the console's settings (config.ts) in the order
@@ -85,9 +108,39 @@ export class CoreModule {
             workspace: IWorkspace,
             agents: AgentRuns,
             authors: AuthorRuns,
-            tests: ITestStore
-          ) => new RunManager(hub, workspace, runners, agents, authors, tests),
-          inject: [SseHub, WORKSPACE, AgentRuns, AuthorRuns, TEST_STORE],
+            tests: ITestStore,
+            tokens: RunTokens
+          ) =>
+            new RunManager(
+              hub,
+              workspace,
+              runners,
+              agents,
+              authors,
+              tests,
+              AI_PROXIES[settings.mode](settings, tokens)
+            ),
+          inject: [
+            SseHub,
+            WORKSPACE,
+            AgentRuns,
+            AuthorRuns,
+            TEST_STORE,
+            RunTokens,
+          ],
+        },
+        { provide: RunTokens, useFactory: () => new RunTokens() },
+        {
+          provide: ModelProxy,
+          useFactory: () =>
+            new ModelProxy({
+              settingsFor: (env, profile) =>
+                resolveAiSettingsFrom(loadE2eConfig(), env, profile),
+              keyOf: (variable) => process.env[variable]?.trim() ?? "",
+              ledger: new SpendLedger(settings.stateDir),
+              dailyUsd: () => settings.agents.dailyUsd,
+              protocols: MODEL_PROTOCOLS,
+            }),
         },
         {
           provide: CiSource,
@@ -146,6 +199,8 @@ export class CoreModule {
         AgentRuns,
         AuthorRuns,
         RunManager,
+        RunTokens,
+        ModelProxy,
         CiSource,
         IngestService,
         TRACKERS,

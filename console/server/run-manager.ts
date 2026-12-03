@@ -67,6 +67,8 @@ import {
 } from "./settings";
 import type { SseHub } from "./sse-hub";
 import { sweepRun } from "./sweep-runner";
+import type { IProxiedRun } from "./ai/proxy";
+import type { RunTokens } from "./ai/run-tokens";
 import {
   placeStoredTests,
   STORED_TESTS_DIR,
@@ -341,7 +343,9 @@ export class RunManager implements ISweeper {
     private readonly runners: IRunners,
     private readonly agents: AgentRuns,
     authors: AuthorRuns,
-    private readonly tests: ITestStore
+    private readonly tests: ITestStore,
+    // A server console's model proxy: its address and the runs' tokens; null on a local console.
+    private readonly aiProxy: { url: string; tokens: RunTokens } | null
   ) {
     this.kinds = { tests: TEST_RUNS, agent: agents, author: authors };
   }
@@ -957,6 +961,25 @@ export class RunManager implements ISweeper {
     }
   }
 
+  /** The model proxy's settings for a run: the console's address and a token valid until it ends. */
+  private proxyVariables(record: IRunRecord): Record<string, string> {
+    if (this.aiProxy === null || record.agent !== null) {
+      return {};
+    }
+    return {
+      QA_AI_PROXY_URL: this.aiProxy.url,
+      QA_AI_PROXY_TOKEN: this.aiProxy.tokens.issue(record.id),
+    };
+  }
+
+  /** The run a proxy call is for (it must be going), by the run's id. */
+  proxiedRun(runId: string): IProxiedRun | null {
+    const record = this.live.get(runId)?.record;
+    return record === undefined
+      ? null
+      : { runId: record.id, env: record.env, profile: record.profile };
+  }
+
   /** The store's tests an environment's runs take now (its test_channel). */
   storedFor(env: string): IResolvedStoredTest[] {
     return this.tests.resolve(buildEnvironment(env).testChannel);
@@ -1134,7 +1157,7 @@ export class RunManager implements ISweeper {
     try {
       prepared = await this.workspace.prepare(
         record,
-        runVariables(record),
+        { ...runVariables(record), ...this.proxyVariables(record) },
         signal
       );
     } catch (error) {
@@ -1355,6 +1378,7 @@ export class RunManager implements ISweeper {
     if (this.live.get(live.record.id) !== live) {
       return;
     }
+    this.aiProxy?.tokens.revoke(live.record.id);
     live.tail?.stop();
     const ended = status ?? finalStatus(live, exitCode);
     this.clearTimers(live);

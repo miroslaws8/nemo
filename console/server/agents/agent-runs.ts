@@ -198,7 +198,7 @@ export class AgentRuns implements IRunKind {
     if (todayUsd >= dailyUsd) {
       throw new HttpError(
         429,
-        `The console's AI spent $${todayUsd} today, its limit of $${dailyUsd} (QA_CONSOLE_AGENT_DAILY_USD): try again tomorrow (UTC)`
+        `The console's AI spent $${todayUsd} today, its limit of $${dailyUsd} (QA_CONSOLE_AI_DAILY_USD): try again tomorrow (UTC)`
       );
     }
   }
@@ -401,7 +401,7 @@ export class AgentRuns implements IRunKind {
     if (todayUsd >= dailyUsd) {
       throw new HttpError(
         409,
-        `Agent checks spent $${todayUsd} today, the console's limit of $${dailyUsd} (QA_CONSOLE_AGENT_DAILY_USD): they start again tomorrow (UTC)`
+        `Agent checks spent $${todayUsd} today, the console's limit of $${dailyUsd} (QA_CONSOLE_AI_DAILY_USD): they start again tomorrow (UTC)`
       );
     }
   }

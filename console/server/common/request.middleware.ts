@@ -23,6 +23,11 @@ const INGEST_PATH = /^\/api\/ingest\//;
 const INGEST_EVENTS_PATH = /^\/api\/ingest\/streams\/[^/]+\/events$/;
 // Checks a skill.yaml and changes nothing; the Skills page asks at every pause in typing.
 const SKILL_CHECK_PATH = "/api/skills/check";
+// A run's model calls (the model proxy): authorised by the run's token, from the run's process —
+// no browser, no Origin, the console's own loopback Host; many calls, none audited. Screenshots
+// make them large.
+const AI_COMPLETE_PATH = "/api/ai/complete";
+const MAX_AI_BODY_BYTES = 25 * 1024 * 1024;
 const FILES_ORIGIN_PATH = /^\/t\//;
 
 function decodePath(pathname: string): string {
@@ -33,13 +38,16 @@ function decodePath(pathname: string): string {
   }
 }
 
-function readJsonBody(request: IncomingMessage): Promise<unknown> {
+function readJsonBody(
+  request: IncomingMessage,
+  maxBytes: number
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     request.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         reject(new HttpError(413, "request body too large"));
         request.destroy();
         return;
@@ -72,7 +80,8 @@ function shouldAudit(
     (method === "POST" &&
       !pathname.startsWith("/auth/") &&
       !INGEST_EVENTS_PATH.test(pathname) &&
-      pathname !== SKILL_CHECK_PATH) ||
+      pathname !== SKILL_CHECK_PATH &&
+      pathname !== AI_COMPLETE_PATH) ||
     status === 403
   );
 }
@@ -119,7 +128,10 @@ export class RequestMiddleware implements NestMiddleware {
       onFilesOrigin,
       actor: this.access.actorOf(request),
     });
-    if (request.method !== "GET" || !PROBE_PATHS.has(pathname)) {
+    if (
+      (request.method !== "GET" || !PROBE_PATHS.has(pathname)) &&
+      pathname !== AI_COMPLETE_PATH
+    ) {
       this.checkRequest(request, pathname);
     }
     if (onFilesOrigin !== FILES_ORIGIN_PATH.test(pathname)) {
@@ -139,7 +151,10 @@ export class RequestMiddleware implements NestMiddleware {
       response.setHeader("x-frame-options", "SAMEORIGIN");
     }
     if (request.method === "POST") {
-      request.body = await readJsonBody(request);
+      request.body = await readJsonBody(
+        request,
+        pathname === AI_COMPLETE_PATH ? MAX_AI_BODY_BYTES : MAX_BODY_BYTES
+      );
     }
     return true;
   }

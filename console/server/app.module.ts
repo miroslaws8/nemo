@@ -22,6 +22,7 @@ import { IngestModule } from "./ingest/ingest.module";
 import { RunsModule } from "./runs/runs.module";
 import { SkillsModule } from "./skills/skills.module";
 import { TestsModule } from "./tests/tests.module";
+import { AiModule } from "./ai/ai.module";
 import { SystemModule } from "./system/system.module";
 import { TrackersModule } from "./trackers/trackers.module";
 import type { IConsoleSettings, IRunners } from "./types";
@@ -51,6 +52,7 @@ export class AppModule implements NestModule {
         AuthoringModule,
         SkillsModule,
         TestsModule,
+        AiModule,
         CiModule,
         IngestModule,
         EventsModule,

@@ -2,9 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
-// What agent checks spent, one line per finished check, in the console's own state folder
-// (<state dir>/agent-spend.ndjson: no runner writes there). Run folders go after a while; this
-// stays, so a day's spend counts every check of the day.
+// What the console's AI spent: agent checks (one line per finished check) and runs' model calls
+// through the proxy (a line per call, the run's total so far), in the console's own state folder
+// (<state dir>/agent-spend.ndjson: no runner writes there). A run's last line is its total. Run
+// folders go after a while; this stays, so a day's spend counts every run of the day.
 
 const lineSchema = z.object({
   day: z.string(),
@@ -30,6 +31,41 @@ export class SpendLedger {
       this.file,
       `${JSON.stringify({ day: dayOf(at), runId, usd })}\n`
     );
+  }
+
+  /** Adds `usd` to what a run spent; its new total. */
+  addTo(runId: string, usd: number, at: Date = new Date()): number {
+    const total = this.spentBy(runId) + usd;
+    this.add(runId, total, at);
+    return total;
+  }
+
+  /** What a run spent so far (its last line), any day. */
+  spentBy(runId: string): number {
+    let total = 0;
+    for (const entry of this.entries()) {
+      if (entry.runId === runId) {
+        total = entry.usd;
+      }
+    }
+    return total;
+  }
+
+  private entries(): z.infer<typeof lineSchema>[] {
+    let text: string;
+    try {
+      text = fs.readFileSync(this.file, "utf8");
+    } catch {
+      return [];
+    }
+    return text.split("\n").flatMap((line) => {
+      try {
+        const entry = lineSchema.safeParse(JSON.parse(line));
+        return entry.success ? [entry.data] : [];
+      } catch {
+        return [];
+      }
+    });
   }
 
   /** Dollars spent on `at`'s UTC day (a check counted once, whatever its lines). */
