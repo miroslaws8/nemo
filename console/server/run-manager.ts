@@ -119,6 +119,7 @@ const ENDED_EARLY: ReadonlySet<IRunStatus> = new Set([
 // What a commit's engine must say it does to be handed the store's tests, and its skills.
 const STORED_TESTS_FEATURE = "stored-tests";
 const AGENT_STEP_FEATURE = "agent-step";
+const INLINE_AGENT_FEATURE = "inline-agent-step";
 const DRAINING_MESSAGE =
   "the console is shutting down; try again in a minute when it is back";
 const DRAIN_CHECK_MS = 500;
@@ -1138,6 +1139,10 @@ export class RunManager implements ISweeper {
         supportsStored: await this.workspace.supports(
           plan.source,
           STORED_TESTS_FEATURE
+        ),
+        supportsInlineAgent: await this.workspace.supports(
+          plan.source,
+          INLINE_AGENT_FEATURE
         ),
         resolve: () => this.storedFor(plan.env),
         yamlOf: (testPath, version) => this.tests.yamlOf(testPath, version),

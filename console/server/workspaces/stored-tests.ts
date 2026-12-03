@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { parse } from "yaml";
 import { STORED_TESTS_MANIFEST } from "../../../engine/paths";
 import type { IResolvedStoredTest } from "../types";
 
@@ -54,12 +55,68 @@ export function placeStoredTests(
 const STORED_TEST_PATH =
   /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*\.test\.yaml$/;
 
+// Whether a parsed YAML node holds an `agent` step written in the test (an object with `do`).
+function holdsInlineAgent(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some(holdsInlineAgent);
+  }
+  if (typeof node !== "object" || node === null) {
+    return false;
+  }
+  const entries = Object.entries(node);
+  return entries.some(
+    ([key, value]) =>
+      (key === "agent" &&
+        typeof value === "object" &&
+        value !== null &&
+        "do" in value) ||
+      holdsInlineAgent(value)
+  );
+}
+
+/** Whether a test's text has an agent step written in it (`agent: { do: … }`); unreadable: no. */
+export function hasInlineAgentStep(text: string): boolean {
+  try {
+    return holdsInlineAgent(parse(text));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What the run takes, without the tests a commit's engine cannot load (an agent step written in
+ * the test, before its engine knew one: they would fail as files that do not load).
+ */
+export function storedTestsOfRun(input: {
+  parentTests: { path: string; version: number | null }[] | null;
+  supportsStored: boolean;
+  supportsInlineAgent: boolean;
+  resolve: () => IResolvedStoredTest[];
+  yamlOf: (testPath: string, version: number) => string | null;
+}): { tests: IResolvedStoredTest[]; skipped: string | null } {
+  const decided = storedTestsTaken(input);
+  if (input.supportsInlineAgent) {
+    return decided;
+  }
+  const inline = decided.tests.filter((test) => hasInlineAgentStep(test.yaml));
+  if (inline.length === 0) {
+    return decided;
+  }
+  const left = `these stored tests have an agent step written in the test, which this branch's engine cannot run (merge develop into it): ${inline
+    .map((test) => test.path)
+    .join(", ")}`;
+  return {
+    tests: decided.tests.filter((test) => !inline.includes(test)),
+    skipped: decided.skipped === null ? left : `${decided.skipped}; ${left}`,
+  };
+}
+
 /**
  * What the run takes: its parent's versions (a retry), read from the store — never from the
  * parent's run folder, which branch code may have changed — none (a commit before the store), or
  * what the store resolves.
  */
-export function storedTestsOfRun(input: {
+function storedTestsTaken(input: {
   parentTests: { path: string; version: number | null }[] | null;
   supportsStored: boolean;
   resolve: () => IResolvedStoredTest[];

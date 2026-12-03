@@ -811,7 +811,9 @@ refused at its line), the write guard, the time cap, the `agent` note (which say
 test" in the console) and `ai review` when it cannot run. `arguments` is handed to the agent after
 the environment, as with a skill. `pnpm validate` and the console's check read it like any step,
 its mistakes at its line (`fail_iff` is an unknown field; a step with both `skill` and `do` is
-refused), and `pnpm schema` gives editors its fields.
+refused), and `pnpm schema` gives editors its fields. A console hands a stored test with one only
+to a commit whose engine knows it (`inline-agent-step` in `engine/console-protocol.json`); an older
+branch's run leaves it out, with a note on the run (merge develop into it).
 
 **Which skills.** The repo's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
 store's version for the environment's `skill_channel`, which the console writes into the run's

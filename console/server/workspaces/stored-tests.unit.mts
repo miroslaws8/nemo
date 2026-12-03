@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
+  hasInlineAgentStep,
   placeStoredTests,
   storedListHash,
   storedTestsOfRun,
@@ -18,7 +19,53 @@ function runDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "run-"));
 }
 
+const INLINE = [
+  "suite: looks",
+  "tier: ai",
+  "tests:",
+  "  - name: looks",
+  "    steps:",
+  "      - goto: /",
+  "      - agent:",
+  "          do: Scroll the page",
+].join("\n");
+
 describe("stored tests of a run", () => {
+  it("an agent step written in the test is found; one naming a skill is not", () => {
+    assert.equal(hasInlineAgentStep(INLINE), true);
+    assert.equal(
+      hasInlineAgentStep(
+        INLINE.replace(/agent:\n.*$/s, "agent: qa-landing-mobile")
+      ),
+      false
+    );
+    assert.equal(
+      hasInlineAgentStep(
+        "tests:\n  - name: x\n    steps:\n      - repeat:\n          steps:\n            - agent: { do: Look }\n"
+      ),
+      true
+    );
+    assert.equal(hasInlineAgentStep("tests: [unclosed"), false);
+  });
+
+  it("a commit whose engine predates inline agent steps gets the stored tests without them, and says which", () => {
+    const decided = storedTestsOfRun({
+      parentTests: null,
+      supportsStored: true,
+      supportsInlineAgent: false,
+      resolve: () => [
+        ...TESTS,
+        { path: "demo/looks.test.yaml", version: 1, yaml: INLINE },
+      ],
+      yamlOf: () => null,
+    });
+    assert.deepEqual(decided.tests, TESTS);
+    assert.match(
+      decided.skipped ?? "",
+      /agent step written in the test.*merge develop.*demo\/looks\.test\.yaml/
+    );
+  });
+
   it("are placed under stored-tests/ with their manifest", () => {
     const dir = runDir();
     const folder = placeStoredTests(dir, TESTS);
@@ -49,6 +96,7 @@ describe("stored tests of a run", () => {
         { path: "demo/gone.test.yaml", version: 4 },
       ],
       supportsStored: true,
+      supportsInlineAgent: true,
       resolve: () => [
         { path: "demo/a.test.yaml", version: 3, yaml: "suite: newer\n" },
       ],
@@ -71,6 +119,7 @@ describe("stored tests of a run", () => {
     const decided = storedTestsOfRun({
       parentTests: null,
       supportsStored: false,
+      supportsInlineAgent: true,
       resolve: () => TESTS,
       yamlOf: () => null,
     });
@@ -82,6 +131,7 @@ describe("stored tests of a run", () => {
     const decided = storedTestsOfRun({
       parentTests: null,
       supportsStored: true,
+      supportsInlineAgent: true,
       resolve: () => TESTS,
       yamlOf: () => null,
     });
