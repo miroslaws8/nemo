@@ -98,3 +98,15 @@ describe("who may do what", () => {
     assert.equal(hasRole("operator", TEST_PROMOTER), true);
   });
 });
+
+describe("scaffolds", () => {
+  it("lists each scaffold by its tier with its text", async () => {
+    const { listScaffolds } = await import("./scaffolds.ts");
+    const scaffolds = listScaffolds();
+    assert.deepEqual(
+      scaffolds.map((scaffold) => scaffold.tier),
+      ["ai", "regression", "smoke"]
+    );
+    assert.match(scaffolds[2]?.yaml ?? "", /tier: smoke/);
+  });
+});

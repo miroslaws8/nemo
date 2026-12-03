@@ -20,6 +20,7 @@ import { ZodBodyPipe } from "../common/zod-body.pipe";
 import { requireOffered } from "../environments";
 import { HttpError } from "../http-error";
 import type { IActor } from "../types";
+import { listScaffolds } from "./scaffolds";
 import { TestBook } from "./test-book";
 
 // The Tests pages (docs/guide.md → Test store): an environment's tests, and writing one in the
@@ -59,6 +60,13 @@ export class TestsController {
       throw new HttpError(400, "env is required");
     }
     return this.book.list(requireOffered(env.toLowerCase()).name);
+  }
+
+  // The scaffolds a new test starts from (before :path, which would take the word).
+  @Get("scaffolds")
+  @Access("viewer")
+  scaffolds(): { scaffolds: { tier: string; yaml: string }[] } {
+    return { scaffolds: listScaffolds() };
   }
 
   @Get(":path")

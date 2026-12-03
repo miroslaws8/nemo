@@ -3,6 +3,7 @@ import {
   CircleHelpIcon,
   ListIcon,
   PlusIcon,
+  FileCheckIcon,
   ScrollTextIcon,
   TicketIcon,
   WorkflowIcon,
@@ -59,6 +60,14 @@ const navItems = computed<ISidebarNavItem[]>(() => {
       // Only when the console reads Bitbucket.
       shown: ci?.configured === true,
       matches: (path) => path === ciListPath() || path.startsWith("/ci/"),
+    },
+    {
+      label: "Tests",
+      to: "/tests",
+      icon: FileCheckIcon,
+      count: null,
+      shown: true,
+      matches: (path) => path.startsWith("/tests"),
     },
     {
       label: "Skills",

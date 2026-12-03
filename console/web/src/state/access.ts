@@ -1,4 +1,11 @@
-import { hasRole, roleFor, SKILL_EDITOR, TRACKER_EDITOR } from "@shared/access";
+import {
+  hasRole,
+  roleFor,
+  SKILL_EDITOR,
+  TEST_EDITOR,
+  TEST_PROMOTER,
+  TRACKER_EDITOR,
+} from "@shared/access";
 import type { ICiPipeline, IRole } from "@shared/types";
 import type { IPermission } from "@/types";
 import { consoleConfig, isGuarded } from "./config";
@@ -74,6 +81,27 @@ function skillStorePermits(what: string): IPermission {
     };
   }
   return permits(SKILL_EDITOR, what);
+}
+
+/** Writing a test in the console's store, and giving one a new version. */
+export function mayEditTests(): IPermission {
+  return testStorePermits(TEST_EDITOR, "Writing tests");
+}
+
+/** Making a stored test's version the one prod runs, and deleting a stored test. */
+export function mayPromoteTests(): IPermission {
+  return testStorePermits(TEST_PROMOTER, "Promoting and deleting tests");
+}
+
+function testStorePermits(role: IRole, what: string): IPermission {
+  const store = consoleConfig.value?.testStore;
+  if (store !== undefined && !store.editable) {
+    return {
+      allowed: false,
+      reason: `${store.reason ?? "This console does not write tests"}.`,
+    };
+  }
+  return permits(role, what);
 }
 
 /** Changing an issue tracker's format (its template), and previewing one not saved yet. */

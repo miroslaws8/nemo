@@ -454,6 +454,10 @@ export const storedTestSchema = z.object({
   removable: z.boolean(),
 });
 
+export const scaffoldListSchema = z.object({
+  scaffolds: z.array(z.object({ tier: z.string(), yaml: z.string() })),
+});
+
 /** GET /api/tests?env=: the branch's own tests and the store's, and which stored ones replace a file. */
 export const testListSchema = z.object({
   repo: z.array(z.string()),

@@ -113,6 +113,28 @@ export function skillYamlUrl(
 }
 
 /** The CI pipelines' list. */
+/** The Tests page, on an environment (null: the remembered one). */
+export function testsPath(env: string | null = null): string {
+  return env === null ? "/tests" : `/tests?${new URLSearchParams({ env })}`;
+}
+
+/** A stored test's page: its path under tests/ is one URL segment. */
+export function testPath(testPath: string): string {
+  return `/tests/view/${encodeURIComponent(testPath)}`;
+}
+
+/** The editor: a new test (null), or a new version of a stored one. */
+export function editTestPath(testPath: string | null): string {
+  return testPath === null
+    ? "/tests/new"
+    : `/tests/edit/${encodeURIComponent(testPath)}`;
+}
+
+/** The API of one stored test. */
+export function testApiUrl(testPath: string, rest = ""): string {
+  return `/api/tests/${encodeURIComponent(testPath)}${rest}`;
+}
+
 export function ciListPath(): string {
   return "/ci";
 }

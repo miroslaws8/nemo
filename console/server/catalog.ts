@@ -81,6 +81,12 @@ function collect(
   }
 }
 
+/** The JSON of a listing: the config may print lines before it (a tier the environment skips). */
+export function jsonOfListing(stdout: string): unknown {
+  const start = stdout.search(/^\{/m);
+  return JSON.parse(start === -1 ? stdout : stdout.slice(start));
+}
+
 /** Lists the tests where `place` says (its env has E2E_ENV and E2E_PROFILE, no run folder). */
 export async function listTests(place: IPreparedRun): Promise<ICatalogTest[]> {
   const result = await runCommand(
@@ -91,7 +97,7 @@ export async function listTests(place: IPreparedRun): Promise<ICatalogTest[]> {
 
   let parsed: z.infer<typeof jsonListSchema>;
   try {
-    parsed = jsonListSchema.parse(JSON.parse(result.stdout));
+    parsed = jsonListSchema.parse(jsonOfListing(result.stdout));
   } catch {
     throw new HttpError(
       500,

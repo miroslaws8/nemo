@@ -9,6 +9,7 @@ import CiSilence from "@/components/CiSilence.vue";
 import RetryDialog from "@/components/RetryDialog.vue";
 import RunActions from "@/components/RunActions.vue";
 import RunLog from "@/components/RunLog.vue";
+import NoteBanner from "@/components/NoteBanner.vue";
 import RunNotices from "@/components/RunNotices.vue";
 import PermissionNote from "@/components/PermissionNote.vue";
 import AuthorDraftPanel from "@/components/AuthorDraftPanel.vue";
@@ -406,6 +407,13 @@ async function confirmRetry(options: {
         />
 
         <RunNotices :state="liveRun" :going="going" />
+        <NoteBanner
+          v-if="run.storedTestsSkipped !== null"
+          tone="flaky"
+          role="status"
+        >
+          {{ run.storedTestsSkipped }}
+        </NoteBanner>
         <CiSilence :run="run" :state="liveRun" :going="going" :now="nowMs" />
 
         <ul v-if="liveRun.runErrors.length > 0" class="space-y-2">

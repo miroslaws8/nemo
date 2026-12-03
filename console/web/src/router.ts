@@ -8,6 +8,9 @@ import SignInPage from "@/pages/SignInPage.vue";
 import SkillComposePage from "@/pages/SkillComposePage.vue";
 import SkillNewPage from "@/pages/SkillNewPage.vue";
 import SkillPage from "@/pages/SkillPage.vue";
+import TestEditPage from "@/pages/TestEditPage.vue";
+import TestPage from "@/pages/TestPage.vue";
+import TestsPage from "@/pages/TestsPage.vue";
 import SkillsPage from "@/pages/SkillsPage.vue";
 import SkillUploadPage from "@/pages/SkillUploadPage.vue";
 import TrackerPage from "@/pages/TrackerPage.vue";
@@ -42,6 +45,30 @@ export const router = createRouter({
       props: (route) => ({ branch: textOf(route.query.ref) }),
     },
     { path: "/help", name: "help", component: HelpPage },
+    {
+      path: "/tests",
+      name: "tests",
+      component: TestsPage,
+      props: (route) => ({ env: textOf(route.query.env) }),
+    },
+    {
+      path: "/tests/new",
+      name: "new-test",
+      component: TestEditPage,
+      props: { path: null },
+    },
+    {
+      path: "/tests/edit/:path",
+      name: "edit-test",
+      component: TestEditPage,
+      props: (route) => ({ path: textOf(route.params.path) }),
+    },
+    {
+      path: "/tests/view/:path",
+      name: "test",
+      component: TestPage,
+      props: (route) => ({ path: textOf(route.params.path) ?? "" }),
+    },
     { path: "/skills/new", name: "new-skill", component: SkillNewPage },
     {
       path: "/skills/new/upload",

@@ -1,0 +1,229 @@
+<script setup lang="ts">
+import type { ITestProblem } from "@shared/types";
+import { useDebounceFn, useTitle } from "@vueuse/core";
+import { computed, ref, useId, watch } from "vue";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
+import NoteBanner from "@/components/NoteBanner.vue";
+import PageBar from "@/components/PageBar.vue";
+import PermissionNote from "@/components/PermissionNote.vue";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  checkTest,
+  saveTest,
+  useScaffolds,
+  useStoredTest,
+} from "@/composables/useTests";
+import { messageOf } from "@/lib/api";
+import { testPath as storedTestPath, testsPath } from "@/lib/paths";
+import { mayEditTests } from "@/state/access";
+import { openNewRun } from "@/state/dialogs";
+import type { ICrumb } from "@/types";
+
+// Writing a test in the console's store (docs/console-help.md → Tests): a new one (from a scaffold
+// or blank), or a new version of a stored one. The console checks the YAML at every pause (its
+// problems by line); Save adds it, or a version of it. Try it opens New run; Write with AI starts
+// a test written by AI (New run → Write a test). Leaving with text not saved asks first.
+
+const props = defineProps<{ path: string | null }>();
+const router = useRouter();
+const ids = { path: useId(), text: useId() };
+
+const pathText = ref(props.path ?? "");
+const text = ref("");
+const opened = ref("");
+const problems = ref<ITestProblem[]>([]);
+const checking = ref(false);
+const saving = ref(false);
+const saveError = ref<string | null>(null);
+
+const { value: current } = useStoredTest(() => props.path);
+const { value: scaffolds } = useScaffolds();
+const editing = computed(() => mayEditTests());
+
+useTitle(
+  computed(() =>
+    props.path === null
+      ? "New test · Tests · Nemo"
+      : `New version of ${props.path} · Tests · Nemo`
+  )
+);
+
+watch(current, (test) => {
+  if (test !== null && text.value === "") {
+    text.value = test.yaml;
+    opened.value = test.yaml;
+  }
+});
+
+const crumbs = computed((): ICrumb[] => [
+  { label: "Tests", to: testsPath() },
+  ...(props.path === null
+    ? []
+    : [{ label: props.path, to: storedTestPath(props.path), mono: true }]),
+]);
+
+/** The suite name a scaffold gets: the test file's name in words. */
+function suiteOf(path: string): string {
+  const name =
+    path
+      .split("/")
+      .at(-1)
+      ?.replace(/\.test\.yaml$/, "") ?? "";
+  const words = name.replace(/[-_]+/g, " ").trim();
+  return words === "" ? "A new test" : words[0].toUpperCase() + words.slice(1);
+}
+
+function startFrom(yaml: string): void {
+  text.value = yaml
+    .replace(/^# yaml-language-server:.*\n/m, "")
+    .replace(/__SUITE__/g, suiteOf(pathText.value));
+}
+
+const runCheck = useDebounceFn(async () => {
+  if (pathText.value.trim() === "" || text.value.trim() === "") {
+    problems.value = [];
+    return;
+  }
+  checking.value = true;
+  try {
+    problems.value = (
+      await checkTest(pathText.value.trim(), text.value)
+    ).problems;
+  } catch (failure) {
+    problems.value = [
+      { severity: "error", message: messageOf(failure), line: null },
+    ];
+  } finally {
+    checking.value = false;
+  }
+}, 600);
+
+watch([text, pathText], () => void runCheck());
+
+const unsaved = computed(
+  () => text.value !== opened.value && text.value.trim() !== ""
+);
+const canSave = computed(
+  () =>
+    editing.value.allowed &&
+    !saving.value &&
+    !checking.value &&
+    pathText.value.trim() !== "" &&
+    text.value.trim() !== "" &&
+    unsaved.value &&
+    !problems.value.some((problem) => problem.severity === "error")
+);
+
+async function save(): Promise<void> {
+  saving.value = true;
+  saveError.value = null;
+  try {
+    const saved = await saveTest(
+      pathText.value.trim(),
+      text.value,
+      current.value?.hash ?? null
+    );
+    opened.value = text.value;
+    await router.push(storedTestPath(saved.path));
+  } catch (failure) {
+    saveError.value = messageOf(failure);
+  } finally {
+    saving.value = false;
+  }
+}
+
+onBeforeRouteLeave(
+  () => !unsaved.value || window.confirm("Leave without saving this test?")
+);
+</script>
+
+<template>
+  <PageBar :crumbs="crumbs">
+    {{ path === null ? "New test" : "New version" }}
+  </PageBar>
+
+  <div class="mx-auto w-full max-w-4xl space-y-5 px-4 py-6">
+    <PermissionNote :permission="editing" />
+
+    <div class="space-y-2">
+      <Label :for="ids.path">Path under tests/</Label>
+      <Input
+        :id="ids.path"
+        v-model="pathText"
+        class="font-mono"
+        placeholder="staging/pricing.test.yaml"
+        :disabled="path !== null"
+      />
+      <p class="text-xs text-muted-foreground">
+        The first folder decides where it runs: an environment's own folder
+        (demo/), or any other for the environments without one.
+      </p>
+    </div>
+
+    <div v-if="path === null" class="flex flex-wrap items-center gap-2">
+      <span class="text-sm text-muted-foreground">Start from</span>
+      <Button
+        v-for="scaffold in scaffolds ?? []"
+        :key="scaffold.tier"
+        size="sm"
+        variant="outline"
+        @click="startFrom(scaffold.yaml)"
+      >
+        {{ scaffold.tier }}
+      </Button>
+      <Button size="sm" variant="outline" @click="openNewRun()">
+        Write with AI
+      </Button>
+    </div>
+
+    <div class="space-y-2">
+      <Label :for="ids.text">The test (YAML)</Label>
+      <Textarea
+        :id="ids.text"
+        v-model="text"
+        class="min-h-96 font-mono text-xs"
+        spellcheck="false"
+      />
+    </div>
+
+    <ul v-if="problems.length > 0" class="space-y-1" aria-label="Problems">
+      <li
+        v-for="(problem, index) in problems"
+        :key="index"
+        class="text-sm"
+        :class="problem.severity === 'error' ? 'text-fail' : 'text-flaky'"
+      >
+        <span v-if="problem.line !== null" class="font-mono"
+          >line {{ problem.line }}:
+        </span>
+        {{ problem.message }}
+      </li>
+    </ul>
+    <p
+      v-else-if="text.trim() !== '' && pathText.trim() !== '' && !checking"
+      class="text-sm text-pass"
+    >
+      The console's check finds nothing wrong. A run is the final word: Try it.
+    </p>
+
+    <NoteBanner v-if="saveError !== null" tone="fail">{{
+      saveError
+    }}</NoteBanner>
+
+    <div class="flex flex-wrap gap-2">
+      <Button :disabled="!canSave" @click="save">
+        {{
+          saving
+            ? "Saving…"
+            : path === null
+            ? "Save the test"
+            : "Save a new version"
+        }}
+      </Button>
+      <Button variant="outline" @click="openNewRun()">Try it</Button>
+    </div>
+  </div>
+</template>
