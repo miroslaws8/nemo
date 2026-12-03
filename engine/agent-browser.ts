@@ -5,22 +5,36 @@ import type {
   BrowserType,
   Page,
   PlaywrightTestOptions,
+  TestDetailsAnnotation,
 } from "@playwright/test";
 import { z } from "zod";
+import { AGENT_STEP_ANNOTATION } from "./step-tree";
 import type { IAgentBrowser, IAgentBrowserLaunch } from "./types";
 
 // A test whose steps use `agent` runs in a Chromium of its own, launched with a remote-debugging
 // port Hermes attaches to (`browser.cdp_url`). Several runs share a machine, so a port counts only
 // once it answers for this browser: a probe tab of it must be listed at the port.
 
-/** The tag of a test whose steps use `agent`: only such a test gets the agent browser. */
-export const AGENT_STEP_TAG = "@agent-step";
+/**
+ * Whether a test gets the agent browser: only by the annotation yaml.spec.ts sets when its steps
+ * use `agent` (a tag would also come from a file's `tags` or a title).
+ */
+export function wantsAgentBrowser(
+  annotations: ReadonlyArray<TestDetailsAnnotation>
+): boolean {
+  return annotations.some(
+    (annotation) => annotation.type === AGENT_STEP_ANNOTATION
+  );
+}
 
 const LAUNCH_TRIES = 3;
 // How long the DevTools HTTP server may take to answer after the launch, and one request's limit.
 const ANSWER_WAIT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 2_000;
 const POLL_INTERVAL_MS = 100;
+
+// The probe tab of each agent browser: should one still be listed after its close, it is no stray.
+const probeTargetIds = new WeakMap<Browser, string>();
 
 const devtoolsTargetsSchema = z.array(
   z.object({ id: z.string(), type: z.string(), url: z.string() })
@@ -96,6 +110,7 @@ async function answersForBrowser(
     const { targetId } = await session.send("Target.createTarget", {
       url: "about:blank",
     });
+    probeTargetIds.set(browser, targetId);
     try {
       const targets = await answeredTargets(port);
       return targets.some((target) => target.id === targetId);
@@ -113,7 +128,7 @@ async function answersForBrowser(
  * or a launch that throws, counts as one of three tries.
  */
 export async function launchAgentBrowser(
-  browserType: BrowserType,
+  browserType: Pick<BrowserType, "launch">,
   launch: IAgentBrowserLaunch,
   pickPort: () => Promise<number> = freePort
 ): Promise<IAgentBrowser> {
@@ -142,7 +157,10 @@ export async function launchAgentBrowser(
     } catch (error) {
       lastError = error;
     }
-    await browser.close();
+    // A browser that fails to close still leaves the next try its turn.
+    await browser.close().catch((error: unknown) => {
+      lastError ??= error;
+    });
   }
   throw new Error(
     "no free CDP port for the agent browser",
@@ -225,6 +243,11 @@ export async function strayPages(page: Page, port: number): Promise<string[]> {
   const ownIds = new Set(
     await Promise.all(page.context().pages().map(pageTargetId))
   );
+  const browser = page.context().browser();
+  const probeId = browser === null ? undefined : probeTargetIds.get(browser);
+  if (probeId !== undefined) {
+    ownIds.add(probeId);
+  }
   const targets = await devtoolsTargets(port);
   return targets
     .filter((target) => target.type === "page" && !ownIds.has(target.id))

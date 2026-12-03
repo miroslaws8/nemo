@@ -3,6 +3,7 @@ import type {
   LaunchOptions,
   Locator,
   Page,
+  TestDetailsAnnotation,
   TestInfo,
 } from "@playwright/test";
 import type { z } from "zod";
@@ -797,7 +798,7 @@ export interface IE2eTestFixtures {
   api: ApiClient;
   resources: IResourceRegistry;
   errorMonitor: IErrorMonitor;
-  // The agent browser's remote-debugging port (a test tagged @agent-step); null for other tests.
+  // The agent browser's remote-debugging port (a test whose steps use `agent`); null for other tests.
   cdpPort: number | null;
 }
 
@@ -814,7 +815,13 @@ export interface IAgentBrowserLaunch {
   channel: string | undefined;
 }
 
-/** Fixtures the engine's own fixtures share: the agent browser, launched for tagged tests only. */
+/** A YAML test's Playwright details (engine/step-tree.ts `caseDetails`). */
+export interface ICaseDetails {
+  tag: string[];
+  annotation: TestDetailsAnnotation[];
+}
+
+/** Fixtures the engine's own fixtures share: the agent browser, launched for agent-step tests only. */
 export interface IE2eAgentFixtures {
   agentBrowser: IAgentBrowser | null;
 }

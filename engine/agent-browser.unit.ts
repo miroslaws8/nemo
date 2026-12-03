@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { chromium, devices } from "@playwright/test";
+import {
+  chromium,
+  devices,
+  type Browser,
+  type LaunchOptions,
+} from "@playwright/test";
 import {
   agentContextOptions,
   attachedTargetProblem,
   freePort,
   launchAgentBrowser,
   strayPages,
+  wantsAgentBrowser,
 } from "./agent-browser";
-import { caseTags } from "./step-tree";
+import { caseDetails, caseTags } from "./step-tree";
 import type { IStepNode, ITemplateDefinition } from "./types";
 
 const LAUNCH = { launchOptions: {}, headless: true, channel: undefined };
@@ -106,6 +112,31 @@ describe("agent browser", () => {
     }
   });
 
+  test("a port held on every try throws and leaves no browser open", async () => {
+    const holder = await launchAgentBrowser(chromium, LAUNCH);
+    try {
+      const launched: Browser[] = [];
+      const recordingChromium = {
+        launch: async (options?: LaunchOptions): Promise<Browser> => {
+          const browser = await chromium.launch(options);
+          launched.push(browser);
+          return browser;
+        },
+      };
+      await assert.rejects(
+        launchAgentBrowser(recordingChromium, LAUNCH, async () => holder.port),
+        { message: "no free CDP port for the agent browser" }
+      );
+      assert.equal(launched.length, 3);
+      assert.deepEqual(
+        launched.map((browser) => browser.isConnected()),
+        [false, false, false]
+      );
+    } finally {
+      await holder.browser.close();
+    }
+  });
+
   test("attachedTargetProblem is null for the test's page and names the port for another browser's", async () => {
     const first = await launchAgentBrowser(chromium, LAUNCH);
     try {
@@ -123,6 +154,20 @@ describe("agent browser", () => {
       }
     } finally {
       await first.browser.close();
+    }
+  });
+
+  test("attachedTargetProblem says so when nothing answers at the port", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const silentPort = await freePort();
+      assert.match(
+        (await attachedTargetProblem(page, silentPort)) ?? "",
+        new RegExp(`^CDP port ${silentPort} does not answer`)
+      );
+    } finally {
+      await browser.close();
     }
   });
 
@@ -160,5 +205,25 @@ describe("caseTags", () => {
       "@agent-step",
     ]);
     assert.deepEqual(caseTags([action("agent")], plain), ["@agent-step"]);
+  });
+});
+
+describe("the agent browser's gate", () => {
+  test("a test whose file tags include agent-step but whose steps have no agent step gets none", () => {
+    // The file's `tags` become describe tags (yaml.spec.ts); the gate reads only the test's details.
+    const templates = new Map<string, ITemplateDefinition>();
+    const plain = caseDetails([action("goto")], "t.yaml", templates);
+    assert.deepEqual(plain.tag, []);
+    assert.equal(wantsAgentBrowser(plain.annotation), false);
+    assert.equal(
+      wantsAgentBrowser([
+        ...plain.annotation,
+        { type: "tag", description: "@agent-step" },
+      ]),
+      false
+    );
+    const agent = caseDetails([action("agent")], "t.yaml", templates);
+    assert.deepEqual(agent.tag, ["@agent-step"]);
+    assert.equal(wantsAgentBrowser(agent.annotation), true);
   });
 });

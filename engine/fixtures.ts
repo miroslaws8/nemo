@@ -1,8 +1,8 @@
 import { test as base, type TestInfo } from "@playwright/test";
 import {
-  AGENT_STEP_TAG,
   agentContextOptions,
   launchAgentBrowser,
+  wantsAgentBrowser,
 } from "./agent-browser";
 import { ApiClient } from "./api-client";
 import { deleteTracked } from "./cleanup/cleaner";
@@ -82,13 +82,13 @@ export const test = base.extend<
   IE2eTestFixtures & IE2eAgentFixtures,
   IE2eWorkerFixtures
 >({
-  // Only a test tagged @agent-step (its steps use `agent`) launches it; any other pays nothing.
+  // Only a test whose steps use `agent` (yaml.spec.ts annotates it) launches it; any other pays nothing.
   agentBrowser: async (
     { playwright, launchOptions, headless, channel },
     use,
     testInfo
   ) => {
-    if (!testInfo.tags.includes(AGENT_STEP_TAG)) {
+    if (!wantsAgentBrowser(testInfo.annotations)) {
       await use(null);
       return;
     }
@@ -105,7 +105,7 @@ export const test = base.extend<
     await use(agentBrowser === null ? null : agentBrowser.port);
   },
 
-  // A tagged test's page lives in the agent browser, set up as Playwright sets up its own context;
+  // An agent-step test's page lives in the agent browser, set up as Playwright sets up its own context;
   // the context closes before the agent browser does (it depends on it).
   context: async (
     {

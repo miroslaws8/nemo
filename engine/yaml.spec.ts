@@ -6,7 +6,7 @@ import { loadTestSuites } from "./loader";
 import { withRateLimitNote } from "./rate-limit";
 import { runTestCase } from "./runner";
 import { runVariables, testVariables } from "./run-info";
-import { caseTags } from "./step-tree";
+import { caseDetails } from "./step-tree";
 import { assertNoErrors } from "./steps/assertions";
 import { loadTemplates } from "./templates";
 import type { ITestBody, ITestCase } from "./types";
@@ -59,11 +59,12 @@ for (const suite of loadTestSuites(environment)) {
     { tag: [`tier-${suite.tier}`, ...suite.tags].map((tag) => `@${tag}`) },
     () => {
       for (const testCase of suite.cases) {
-        const details = {
-          // @agent-step: the test gets a browser Hermes can attach to (engine/agent-browser.ts).
-          tag: caseTags(testCase.steps, loadTemplates()),
-          annotation: { type: "file", description: suite.file },
-        };
+        // A test whose steps use `agent` gets a browser Hermes can attach to (engine/agent-browser.ts).
+        const details = caseDetails(
+          testCase.steps,
+          suite.file,
+          loadTemplates()
+        );
         const { loadError } = suite;
         // A stored test that did not load: one failing test that says why.
         const body =
