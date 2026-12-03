@@ -14,6 +14,7 @@ import type {
   IGitSettings,
   ILoginSettings,
   ISkillRegistrySettings,
+  ITestStoreSetting,
   ITrackerSettings,
 } from "./types";
 
@@ -50,6 +51,8 @@ const KEYS = [
   "QA_CONSOLE_ANTHROPIC_API_KEY",
   "QA_CONSOLE_OPENAI_API_KEY",
   "QA_CONSOLE_AGENT_DAILY_USD",
+  "QA_CONSOLE_AI_DAILY_USD",
+  "QA_CONSOLE_TESTS_STORE",
   "QA_CONSOLE_SKILLS_BUCKET",
   "QA_CONSOLE_SKILLS_ENDPOINT",
   "QA_CONSOLE_SKILLS_REGION",
@@ -137,7 +140,13 @@ export const settingsSchema = z.object({
     .min(10, "a ClickUp API token is longer")
     .optional(),
   // What agent checks may spend in a day (UTC), estimated at list prices, in dollars.
-  QA_CONSOLE_AGENT_DAILY_USD: z.coerce.number().positive().default(5),
+  // Before the console's one daily AI limit: read when QA_CONSOLE_AI_DAILY_USD is not set.
+  QA_CONSOLE_AGENT_DAILY_USD: z.coerce.number().positive().optional(),
+  // What the console's AI may spend a day (UTC), agent checks and runs' AI calls together.
+  QA_CONSOLE_AI_DAILY_USD: z.coerce.number().positive().optional(),
+  // Where tests written in the console are kept: a folder (the working tree on a Mac, the data
+  // folder on a server) or the skill store's bucket (s3).
+  QA_CONSOLE_TESTS_STORE: z.enum(["folder", "s3"]).default("folder"),
   // Tokens CI sends its runs with (ci/ingest.mts), comma-separated: two while one is replaced.
   QA_CONSOLE_INGEST_TOKENS: z
     .string()
@@ -474,6 +483,40 @@ function dataDirProblems(runsDir: string): string[] {
   }
 }
 
+const DEFAULT_AI_DAILY_USD = 20;
+
+/** The console's daily AI limit: its own setting, else the agent checks' old one, else $20. */
+export function aiDailySetup(
+  aiDailyUsd: number | undefined,
+  agentDailyUsd: number | undefined
+): { dailyUsd: number; warning: string | null } {
+  if (aiDailyUsd !== undefined) {
+    return { dailyUsd: aiDailyUsd, warning: null };
+  }
+  if (agentDailyUsd !== undefined) {
+    return {
+      dailyUsd: agentDailyUsd,
+      warning:
+        "QA_CONSOLE_AGENT_DAILY_USD is now QA_CONSOLE_AI_DAILY_USD (the console's whole AI): rename it",
+    };
+  }
+  return { dailyUsd: DEFAULT_AI_DAILY_USD, warning: null };
+}
+
+/** The test store's setting: s3 needs the skill store's bucket. */
+export function testStoreSetup(
+  setting: ITestStoreSetting,
+  registry: ISkillRegistrySettings | null
+): { problems: string[] } {
+  return setting === "s3" && registry === null
+    ? {
+        problems: [
+          "QA_CONSOLE_TESTS_STORE=s3 needs the QA_CONSOLE_SKILLS_* bucket settings",
+        ],
+      }
+    : { problems: [] };
+}
+
 function readSettings(): IConsoleSettings {
   const parsed = settingsSchema.safeParse(
     Object.fromEntries(KEYS.map((key) => [key, envSetting(key) ?? undefined]))
@@ -499,12 +542,24 @@ function readSettings(): IConsoleSettings {
   );
   const { problems: registryProblems, registry } = skillRegistrySetup(values);
   const { problems: trackerProblems, trackers } = trackersSetup(values);
+  const { problems: testStoreProblems } = testStoreSetup(
+    values.QA_CONSOLE_TESTS_STORE,
+    registry
+  );
+  const aiDaily = aiDailySetup(
+    values.QA_CONSOLE_AI_DAILY_USD,
+    values.QA_CONSOLE_AGENT_DAILY_USD
+  );
+  if (aiDaily.warning !== null) {
+    console.warn(aiDaily.warning);
+  }
 
   const problems = [
     ...setup.problems,
     ...filesProblems,
     ...registryProblems,
     ...trackerProblems,
+    ...testStoreProblems,
     ...dataDirProblems(runsDir),
   ];
   if (problems.length > 0) {
@@ -540,7 +595,7 @@ function readSettings(): IConsoleSettings {
         anthropic: values.QA_CONSOLE_ANTHROPIC_API_KEY ?? null,
         openai: values.QA_CONSOLE_OPENAI_API_KEY ?? null,
       },
-      dailyUsd: values.QA_CONSOLE_AGENT_DAILY_USD,
+      dailyUsd: aiDaily.dailyUsd,
     },
     localOnlyEnvironments: rules.localOnlyEnvironments,
     dataDir,
@@ -553,6 +608,7 @@ function readSettings(): IConsoleSettings {
     login: setup.login,
     git: setup.git,
     skillRegistry: registry,
+    testStore: values.QA_CONSOLE_TESTS_STORE,
     trackers,
   };
 }

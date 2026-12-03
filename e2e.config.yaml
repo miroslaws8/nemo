@@ -33,6 +33,8 @@ environments:
     login_origin: https://auth.example.com
     # Stored skills run here as promoted to prod (the skill's page → Promote to prod).
     skill_channel: prod
+    # Tests from the console's store run here as promoted to prod (the test's page → Promote to prod).
+    test_channel: prod
     guarded: true # pnpm ui / the console ask for an explicit confirmation before running here
     ai: false # no AI judge on prod
     # Exploring is this setting, never the environment's name: off here (it follows `ai` anyway).

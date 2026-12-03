@@ -97,6 +97,14 @@
               "prod"
             ]
           },
+          "test_channel": {
+            "default": "latest",
+            "type": "string",
+            "enum": [
+              "latest",
+              "prod"
+            ]
+          },
           "agent_checks": {
             "default": [],
             "type": "array",

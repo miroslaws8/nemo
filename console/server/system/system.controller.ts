@@ -15,7 +15,7 @@ import { AgentRuns } from "../agents/agent-runs";
 import { requireRole } from "../auth/permissions";
 import { Access } from "../common/access.decorator";
 import { Actor, SearchParams } from "../common/request-params";
-import { SETTINGS, SKILL_STORE, WORKSPACE } from "../core/tokens";
+import { SETTINGS, SKILL_STORE, TEST_STORE, WORKSPACE } from "../core/tokens";
 import type { ISkillStore } from "../skills/skill-stores";
 import { skillWriting } from "../skills/skill-writer";
 import { offeredEnvironments, requireOffered } from "../environments";
@@ -26,6 +26,7 @@ import type {
   IActor,
   IConsoleMode,
   IConsoleSettings,
+  ITestStore,
   IWorkspace,
 } from "../types";
 
@@ -51,7 +52,8 @@ export class SystemController {
     @Inject(WORKSPACE) private readonly workspace: IWorkspace,
     private readonly manager: RunManager,
     private readonly agents: AgentRuns,
-    @Inject(SKILL_STORE) private readonly skillStore: ISkillStore
+    @Inject(SKILL_STORE) private readonly skillStore: ISkillStore,
+    @Inject(TEST_STORE) private readonly testStore: ITestStore
   ) {}
 
   @Get("health")
@@ -114,6 +116,12 @@ export class SystemController {
         editable: this.skillStore.readOnly === null,
         reason: this.skillStore.readOnly,
         channels: this.skillStore.kind !== "working-tree",
+      },
+      testStore: {
+        kind: this.testStore.kind,
+        editable: this.testStore.readOnly === null,
+        reason: this.testStore.readOnly,
+        channels: this.testStore.kind !== "working-tree",
       },
       authoring: this.workspace.authoring,
       skillWriting: skillWriting(),

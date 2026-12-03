@@ -78,6 +78,8 @@ export interface IEnvironment {
   loginOrigin: string | null;
   // Which version of a stored skill its agent checks run (skill_channel).
   skillChannel: ISkillChannel;
+  // Which version of a stored test its runs take (test_channel).
+  testChannel: ISkillChannel;
   storageStatePath: string;
   // The session cookie holding the API's Bearer token (api_token_cookie); null: cookies only.
   apiTokenCookie: string | null;

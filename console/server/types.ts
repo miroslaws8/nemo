@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ILiveEvent } from "../../engine/types";
+import type { ILiveEvent, ISkillChannel } from "../../engine/types";
 import type {
   IAgentRun,
   IAuthorRun,
@@ -331,6 +331,8 @@ export interface IConsoleSettings {
   agents: IAgentSettings;
   // The S3 bucket skills live in (QA_CONSOLE_SKILLS_*); null: where the mode keeps them.
   skillRegistry: ISkillRegistrySettings | null;
+  // Where tests written in the console are kept (QA_CONSOLE_TESTS_STORE).
+  testStore: ITestStoreSetting;
   // The issue trackers set up (QA_CONSOLE_JIRA_*, QA_CONSOLE_CLICKUP_TOKEN); a tracker whose
   // field is null is not offered.
   trackers: ITrackerSettings;
@@ -484,6 +486,39 @@ export interface IBucket {
   // `onlyIfNew`: refused (409) when the key is there already.
   write(key: string, text: string, onlyIfNew: boolean): Promise<void>;
   remove(key: string): Promise<void>;
+}
+
+export type ITestStoreSetting = "folder" | "s3";
+
+/** A stored test as a run takes it: its path under tests/, its version, its text. */
+export interface IResolvedStoredTest {
+  path: string;
+  version: number | null;
+  yaml: string;
+}
+
+/** The tests written in the console (console/server/tests/test-stores.ts), by path under tests/. */
+export interface ITestStore {
+  readonly kind: "working-tree" | "console" | "registry";
+  // Why this console may not write it; null: it may.
+  readonly readOnly: string | null;
+  // A stored test replaces the repository's file of the same path.
+  readonly wins: boolean;
+  list(): IStoredEntry[];
+  current(testPath: string): IStoredEntry | null;
+  yamlOf(testPath: string, version: number): string | null;
+  add(testPath: string, yaml: string, by: string | null): Promise<void>;
+  replace(
+    testPath: string,
+    yaml: string,
+    basedOn: string,
+    by: string | null
+  ): Promise<void>;
+  promote(testPath: string, version: number, by: string | null): Promise<void>;
+  removable(testPath: string): boolean;
+  remove(testPath: string): Promise<void>;
+  // The versions an environment's test_channel runs ([] for the working tree: a run has tests/).
+  resolve(channel: ISkillChannel): IResolvedStoredTest[];
 }
 
 export interface ISkillRegistrySettings {

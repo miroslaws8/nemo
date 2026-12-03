@@ -92,6 +92,9 @@ const environmentSettingsSchema = z.strictObject({
   // Which version of a skill kept in the QA console's skill store its agent checks run: the
   // newest ("latest"), or the one an operator promoted to prod ("prod").
   skill_channel: z.enum(SKILL_CHANNELS).default("latest"),
+  // Which version of each test in the console's store its runs take: the newest, or the one
+  // promoted to prod.
+  test_channel: z.enum(SKILL_CHANNELS).default("latest"),
   // The Hermes skills (hermes/skills) CI has the QA console run here after a deploy and on its
   // schedule (ci/ingest.mts agents).
   agent_checks: z

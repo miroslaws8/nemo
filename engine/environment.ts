@@ -121,6 +121,7 @@ export function buildEnvironment(name: string): IEnvironment {
     branch: settings.branch,
     localOnly: settings.local_only,
     skillChannel: settings.skill_channel,
+    testChannel: settings.test_channel,
     loginOrigin:
       settings.login_origin === undefined
         ? null

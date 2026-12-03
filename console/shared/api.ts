@@ -264,6 +264,13 @@ export const consoleConfigSchema = z.object({
     reason: null,
     channels: false,
   }),
+  // Where tests written in the console are kept, and whether this console may write there.
+  testStore: skillStoreInfoSchema.default({
+    kind: "working-tree",
+    editable: true,
+    reason: null,
+    channels: false,
+  }),
   // Writing a skill from a description here (Skills → Add skill → Describe it), or why not.
   skillWriting: z
     .object({ available: z.boolean(), reason: z.string().nullable() })

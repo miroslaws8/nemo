@@ -6,6 +6,7 @@ import type { IRunFiles } from "../files/run-files";
 import { IngestService } from "../ingest/service";
 import { RunManager } from "../run-manager";
 import { CiSource } from "../sources/bitbucket";
+import { createTestStore } from "../tests/create-test-store";
 import { createSkillStore } from "../skills/create-skill-store";
 import type { ISkillStore } from "../skills/skill-stores";
 import { SseHub } from "../sse-hub";
@@ -28,6 +29,7 @@ import {
   RUNNERS,
   SETTINGS,
   SKILL_STORE,
+  TEST_STORE,
   TRACKERS,
   WORKSPACE,
 } from "./tokens";
@@ -63,6 +65,10 @@ export class CoreModule {
         {
           provide: SKILL_STORE,
           useFactory: () => createSkillStore(settings),
+        },
+        {
+          provide: TEST_STORE,
+          useFactory: () => createTestStore(settings),
         },
         {
           provide: AgentRuns,
@@ -133,6 +139,7 @@ export class CoreModule {
         RUN_FILES,
         WORKSPACE,
         SKILL_STORE,
+        TEST_STORE,
         SseHub,
         AgentRuns,
         AuthorRuns,
