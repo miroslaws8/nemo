@@ -11,6 +11,15 @@ import {
 } from "../agent-skills";
 import { attachedTargetProblem, strayPages } from "../agent-browser";
 import { loadE2eConfig } from "../config";
+import {
+  INLINE_AGENT_FIELDS,
+  INLINE_ONLY_KEYS,
+  inlineAgentIssues,
+  inlineAgentOf,
+  inlineReviews,
+  inlineSkill,
+  inlineTitle,
+} from "../inline-agent";
 import { AGENT_NOTE, agentNoteSchema } from "../hermes/agent-note";
 import {
   AGENT_STEP_GRACE_MS,
@@ -30,13 +39,15 @@ import type {
   IAiRunContext,
   IFoundSkill,
   IGuardedRun,
+  IInlineAgent,
   IRunContext,
   ISkillFile,
 } from "../types";
 import { defineStep } from "./define-step";
 
 // Hands the test's page to Hermes (docs/guide.md → Agent steps): it runs a skill of the repo
-// (hermes/skills) or of the console's store in the test's own browser, attached over CDP, signed
+// (hermes/skills) or of the console's store, or the agent's part written in the step itself
+// (engine/inline-agent.ts), in the test's own browser, attached over CDP, signed
 // in as the test is. RESULT: FAIL (or a Hermes that does not finish) fails the step; its verdicts,
 // report and screenshots go on the step's row (the `agent` note). Where AI is off, there is no
 // ai.agent, the budget is spent or the model cannot be used, the step passes with a `not_run`
@@ -50,13 +61,48 @@ const skillNameSchema = z
     "a skill's folder name, e.g. qa-landing-mobile"
   );
 
-const argsSchema = z.union([
-  skillNameSchema,
-  z.strictObject({
-    skill: skillNameSchema,
-    arguments: z.string().optional(),
-  }),
-]);
+// One object for both forms (a skill by name, or the agent's part written here): inside a union,
+// two objects would answer a mistake with a bare "Invalid input".
+const objectArgsSchema = z
+  .strictObject({
+    skill: skillNameSchema
+      .optional()
+      .describe(
+        "A skill's name (hermes/skills or the console's store); or write the agent's part with `do`."
+      ),
+    arguments: z
+      .string()
+      .optional()
+      .describe("What the agent is handed after the environment."),
+    ...INLINE_AGENT_FIELDS,
+  })
+  .superRefine((args, context) => {
+    if ((args.skill === undefined) === (args.do === undefined)) {
+      context.addIssue({
+        code: "custom",
+        message:
+          "name a skill (`skill`) or write the agent's part (`do`): one of them",
+      });
+      return;
+    }
+    if (args.skill !== undefined) {
+      for (const key of INLINE_ONLY_KEYS) {
+        if (args[key] !== undefined) {
+          context.addIssue({
+            code: "custom",
+            message: `${key} is for an agent step written in the test (do); skill ${args.skill} has its own`,
+            path: [key],
+          });
+        }
+      }
+      return;
+    }
+    for (const issue of inlineAgentIssues(args)) {
+      context.addIssue({ code: "custom", ...issue });
+    }
+  });
+
+const argsSchema = z.union([skillNameSchema, objectArgsSchema]);
 
 type IAgentArgs = z.infer<typeof argsSchema>;
 
@@ -118,16 +164,46 @@ const ENDING_OUTCOMES: Record<
   timedout: "timedout",
 };
 
-function optionsOf(args: IAgentArgs): { skill: string; arguments: string } {
-  return typeof args === "string"
-    ? { skill: args, arguments: "" }
-    : { skill: args.skill, arguments: args.arguments?.trim() ?? "" };
+// What an agent step runs: a skill by name, or the agent's part written in the test.
+type IAgentTarget =
+  | { kind: "named"; skill: string; arguments: string }
+  | { kind: "inline"; agent: IInlineAgent; arguments: string };
+
+function targetOf(args: IAgentArgs): IAgentTarget {
+  if (typeof args === "string") {
+    return { kind: "named", skill: args, arguments: "" };
+  }
+  const given = args.arguments?.trim() ?? "";
+  const inline = inlineAgentOf(args);
+  if (inline !== null) {
+    return { kind: "inline", agent: inline, arguments: given };
+  }
+  if (args.skill === undefined) {
+    throw new Error(
+      "agent: name a skill (`skill`) or write the agent's part (`do`)"
+    );
+  }
+  return { kind: "named", skill: args.skill, arguments: given };
 }
 
-/** The skill an `agent` step's arguments name; null when they are not an agent step's. */
+/** The skill an `agent` step's arguments name; null when they name none (inline, or not an agent step's). */
 export function agentSkillOf(args: unknown): string | null {
   const parsed = argsSchema.safeParse(args);
-  return parsed.success ? optionsOf(parsed.data).skill : null;
+  if (!parsed.success) {
+    return null;
+  }
+  const target = targetOf(parsed.data);
+  return target.kind === "named" ? target.skill : null;
+}
+
+/** The agent's part an `agent` step writes in the test; null when it names a skill (or is not one). */
+export function inlineAgentOfStep(args: unknown): IInlineAgent | null {
+  const parsed = argsSchema.safeParse(args);
+  if (!parsed.success) {
+    return null;
+  }
+  const target = targetOf(parsed.data);
+  return target.kind === "inline" ? target.agent : null;
 }
 
 /** Why the agent step does not run in this run (null: it runs). */
@@ -159,6 +235,14 @@ function review(context: IRunContext, text: string): void {
   context.testInfo.annotations.push({ type: "ai review", description: text });
 }
 
+// Where the note says the skill came from. An inline one says repo (older consoles read only
+// repo | store) and `inline`.
+function originOf(skill: IFoundSkill): Pick<IAgentNote, "origin" | "inline"> {
+  return skill.origin === "inline"
+    ? { origin: "repo", inline: true }
+    : { origin: skill.origin };
+}
+
 // The step passes, saying why Hermes did not run.
 function notRun(
   context: IRunContext,
@@ -167,7 +251,7 @@ function notRun(
 ): void {
   note(context, {
     skill: skill.name,
-    origin: skill.origin,
+    ...originOf(skill),
     version: skill.version,
     outcome: "not_run",
     reason,
@@ -280,6 +364,24 @@ export async function attachAgentFiles(
   return { shots, errors };
 }
 
+// The skill a target runs: a named one checked again here (its arguments may come from ${…}, a
+// template), or the one built from the agent's part written in the test.
+function skillOfTarget(target: IAgentTarget, testTitle: string): IFoundSkill {
+  if (target.kind === "inline") {
+    return inlineSkill(target.agent, testTitle);
+  }
+  const unavailable = unavailableSkill(target.skill);
+  if (unavailable !== null) {
+    throw new Error(`agent: ${unavailable}`);
+  }
+  const problem = agentSkillProblem(target.skill, findAgentSkill);
+  const skill = findAgentSkill(target.skill);
+  if (problem !== null || skill === null) {
+    throw new Error(`agent: ${problem ?? `no skill ${target.skill}`}`);
+  }
+  return skill;
+}
+
 export const agentStep = defineStep({
   keyword: "agent",
   schema: argsSchema,
@@ -288,23 +390,17 @@ export const agentStep = defineStep({
   observesOnly: false,
   neverReplay: true,
   describe: (args) => {
-    const options = optionsOf(args);
-    return `agent: ${[options.skill, options.arguments]
+    const target = targetOf(args);
+    return `agent: ${[
+      target.kind === "named" ? target.skill : inlineTitle(target.agent),
+      target.arguments,
+    ]
       .filter((part) => part !== "")
       .join(" ")}`;
   },
   run: async (args, context) => {
-    const options = optionsOf(args);
-    const unavailable = unavailableSkill(options.skill);
-    if (unavailable !== null) {
-      throw new Error(`agent: ${unavailable}`);
-    }
-    // Its arguments may come from ${…} (a template): checked again here.
-    const problem = agentSkillProblem(options.skill, findAgentSkill);
-    const skill = findAgentSkill(options.skill);
-    if (problem !== null || skill === null) {
-      throw new Error(`agent: ${problem ?? `no skill ${options.skill}`}`);
-    }
+    const target = targetOf(args);
+    const skill = skillOfTarget(target, context.testInfo.title);
     context.agentStepCount += 1;
     const count = context.agentStepCount;
     const { environment, testInfo } = context;
@@ -363,7 +459,7 @@ export const agentStep = defineStep({
           ),
           skill,
           skillMd,
-          query: [`/${skill.name}`, environment.name, options.arguments]
+          query: [`/${skill.name}`, environment.name, target.arguments]
             .filter((part) => part !== "")
             .join(" "),
           model: chosen.model,
@@ -407,7 +503,7 @@ export const agentStep = defineStep({
     );
     note(context, {
       skill: skill.name,
-      origin: skill.origin,
+      ...originOf(skill),
       version: skill.version,
       outcome: ENDING_OUTCOMES[result.ending],
       reason: result.errors[0] ?? null,
@@ -422,6 +518,12 @@ export const agentStep = defineStep({
     });
     if (result.ending !== "passed") {
       throw new Error(result.errors[0] ?? "the agent did not pass");
+    }
+    // What the agent found outside the step's FAIL cases: a warning, never a failure.
+    if (target.kind === "inline") {
+      for (const text of inlineReviews(result.report, result.checks)) {
+        review(context, text);
+      }
     }
     if (attachErrors.length > 0) {
       throw new Error(`agent: ${attachErrors.join("; ")}`);

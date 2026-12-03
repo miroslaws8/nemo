@@ -2,7 +2,7 @@ import { z } from "zod";
 import { stepAiSchema } from "../reporters/live-events";
 
 // What an `agent` step notes on its test (engine/steps/agent.ts): the skill it ran (repo or the
-// console's store, and which version), how it ended and why, Hermes's report, the verdicts it
+// console's store, and which version; or the one written in the test), how it ended and why, Hermes's report, the verdicts it
 // recorded for the skill's checks, the screenshots it attached and what it spent. The QA console
 // reads it back to show the step's row as it shows an agent check.
 
@@ -19,6 +19,8 @@ const usageSchema = z.object({
 export const agentNoteSchema = z.object({
   skill: z.string(),
   origin: z.enum(["repo", "store"]),
+  // The agent's part written in the test (an inline step): origin then says repo.
+  inline: z.boolean().optional(),
   version: z.number().int().nullable(),
   // "not_run": AI is off, there is no ai.agent, the budget is spent or the model cannot be used.
   outcome: z.enum(["passed", "failed", "timedout", "not_run"]),

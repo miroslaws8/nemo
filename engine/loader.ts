@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   agentSkillProblem,
   findAgentSkill,
+  foundSkillProblem,
   unavailableSkill,
 } from "./agent-skills";
 import { loadE2eConfig } from "./config";
@@ -20,7 +21,8 @@ import {
 } from "./schema";
 import { SETUPS_BY_NAME } from "./setups";
 import { STEPS_BY_KEYWORD } from "./steps";
-import { agentSkillOf } from "./steps/agent";
+import { inlineSkill } from "./inline-agent";
+import { agentSkillOf, inlineAgentOfStep } from "./steps/agent";
 import { loadTemplates } from "./templates";
 import type {
   IEnvironment,
@@ -382,6 +384,24 @@ function agentSteps(
   });
 }
 
+// Why an agent step's skill may not run: a named one that is missing or creates data, or the one
+// its inline part builds (in the test named `title`). One unavailable in this run (a retry's, gone
+// from the store) loads: its step fails then.
+function agentStepProblem(
+  args: unknown,
+  title: string,
+  lookup: IAgentSkillLookup
+): string | null {
+  const inline = inlineAgentOfStep(args);
+  if (inline !== null) {
+    return foundSkillProblem(inlineSkill(inline, title));
+  }
+  const skill = agentSkillOf(args);
+  return skill === null || unavailableSkill(skill) !== null
+    ? null
+    : agentSkillProblem(skill, lookup);
+}
+
 // Hermes runs in a tier that allows it (`agent: true`), and only a skill that exists and does not
 // create data (its test's cleanup could not track it). Arguments with ${…} are checked at run time.
 function checkAgentSteps(
@@ -392,7 +412,10 @@ function checkAgentSteps(
   lookup: IAgentSkillLookup
 ): void {
   const found = cases.flatMap((testCase) =>
-    agentSteps(testCase.steps, templates, null)
+    agentSteps(testCase.steps, templates, null).map((step) => ({
+      ...step,
+      title: testCase.title,
+    }))
   );
   if (found.length === 0) {
     return;
@@ -403,14 +426,9 @@ function checkAgentSteps(
     );
   }
   for (const step of found) {
-    const skill = containsPlaceholder(step.args)
+    const problem = containsPlaceholder(step.args)
       ? null
-      : agentSkillOf(step.args);
-    // One unavailable in this run (a retry's, gone from the store) loads: its step fails then.
-    const problem =
-      skill === null || unavailableSkill(skill) !== null
-        ? null
-        : agentSkillProblem(skill, lookup);
+      : agentStepProblem(step.args, step.title, lookup);
     if (problem !== null) {
       throw new Error(`${step.location.label}: agent: ${problem}`);
     }

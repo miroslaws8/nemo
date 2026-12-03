@@ -1410,16 +1410,71 @@
                   "type": "object",
                   "properties": {
                     "skill": {
+                      "description": "A skill's name (hermes/skills or the console's store); or write the agent's part with `do`.",
                       "type": "string",
                       "pattern": "^[a-z0-9][a-z0-9-]*$"
                     },
                     "arguments": {
+                      "description": "What the agent is handed after the environment.",
                       "type": "string"
+                    },
+                    "do": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      ],
+                      "description": "What the agent does and looks at, in order: a text or a list (the skill's steps)."
+                    },
+                    "fail_if": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      ],
+                      "description": "What is broken enough to fail the test: a text or a list. Default: the page shows an error, 404 or 5xx, or something a user would see as broken: cut-off or overlapping text, a broken image, sideways scrolling. Anything else the agent finds is a warning (ai review), never a failure."
+                    },
+                    "checks": {
+                      "description": "Yes/no questions the agent answers, each on a screenshot it takes for it (NN-check.png).",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 5
+                      }
+                    },
+                    "safety": {
+                      "type": "string",
+                      "enum": [
+                        "read_only",
+                        "records_activity"
+                      ],
+                      "description": "What the agent may change: read_only (nothing; the engine blocks its writes; the default) or records_activity (the test account's own progress; say what in side_effects)."
+                    },
+                    "side_effects": {
+                      "description": "What exactly it records (records_activity).",
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
-                  "required": [
-                    "skill"
-                  ],
                   "additionalProperties": false
                 }
               ]

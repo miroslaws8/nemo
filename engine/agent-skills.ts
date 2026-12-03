@@ -122,6 +122,12 @@ export function agentSkillProblem(
   if (found === null) {
     return `no skill ${name} in hermes/skills (or the console's store)`;
   }
+  return foundSkillProblem(found);
+}
+
+/** Why an agent step may not run a skill it found or built (an inline one); null: it may. */
+export function foundSkillProblem(found: IFoundSkill): string | null {
+  const name = found.name;
   const read = parseSkillSource(
     name,
     found.yaml,

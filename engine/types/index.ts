@@ -24,6 +24,7 @@ import type {
   TEMPLATE_PARAM_TYPES,
 } from "../schema";
 import type { skillFileSchema } from "../skill-schema";
+import type { INLINE_SAFETIES } from "../inline-agent";
 import type { aiCheckNoteSchema } from "../ai/check-note";
 import type { agentNoteSchema } from "../hermes/agent-note";
 import type { IHermesModel } from "../hermes/home.mts";
@@ -153,14 +154,30 @@ export interface ISkillParse {
   problems: ISkillProblem[];
 }
 
-/** A skill an agent step runs, as found: the repo's (hermes/skills) or one the console placed. */
+/**
+ * A skill an agent step runs, as found: the repo's (hermes/skills), one the console placed, or
+ * one built from the agent's part written in the test (engine/inline-agent.ts).
+ */
 export interface IFoundSkill {
   name: string;
-  origin: "repo" | "store";
+  origin: "repo" | "store" | "inline";
   version: number | null;
   yaml: string;
-  // The repo skill's folder, for its other files; null for a stored one.
+  // The repo skill's folder, for its other files; null for a stored or inline one.
   folder: string | null;
+}
+
+export type IInlineSafety = (typeof INLINE_SAFETIES)[number];
+
+/** An `agent` step's part written in the test: what to do, what fails it, its checks. */
+export interface IInlineAgent {
+  do: string | string[];
+  fail_if?: string | string[];
+  checks?: string[];
+  safety: IInlineSafety;
+  side_effects?: string;
+  // Handed to the agent after the environment, as `{ skill, arguments }` hands a skill.
+  arguments?: string;
 }
 
 export type IAgentSkillLookup = (name: string) => IFoundSkill | null;

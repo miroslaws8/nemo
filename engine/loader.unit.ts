@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { buildEnvironment } from "./environment";
 import { loadTestSuites, parseTestSuite } from "./loader";
 import { E2E_ROOT } from "./paths";
+import { caseTags } from "./step-tree";
+import { loadTemplates } from "./templates";
 import type { IAgentSkillLookup } from "./types";
 import { parseYamlText } from "./yaml-document";
 
@@ -327,4 +329,73 @@ test("a creates_data skill is refused", () => {
       ),
     /agent: qa-writer creates data \(safety: creates_data\)/
   );
+});
+
+const INLINE_SUITE = (tier: string, agent: string[]): string =>
+  [
+    "suite: Agent",
+    `tier: ${tier}`,
+    "tests:",
+    "  - name: looks around",
+    "    steps:",
+    "      - goto: /",
+    "      - agent:",
+    ...agent.map((line) => `          ${line}`),
+  ].join("\n");
+
+test("an inline agent step loads in a tier with agent: true, and needs no skill", () => {
+  const suite = parseTestSuite(
+    "tests/demo/agent.test.yaml",
+    parseYamlText(
+      INLINE_SUITE("ai", [
+        "do:",
+        "  - Scroll the whole page",
+        "fail_if: a page scrolls sideways",
+        "checks:",
+        "  - Is every price readable?",
+      ]),
+      "agent"
+    ),
+    buildEnvironment("demo"),
+    () => null
+  );
+  assert.equal(suite.cases.length, 1);
+  assert.deepEqual(caseTags(suite.cases[0].steps, loadTemplates()), [
+    "@agent-step",
+  ]);
+});
+
+test("an inline agent step in a tier without agent: true is refused naming the tier", () => {
+  assert.throws(
+    () =>
+      parseTestSuite(
+        "tests/demo/agent.test.yaml",
+        parseYamlText(INLINE_SUITE("smoke", ["do: Look"]), "agent"),
+        buildEnvironment("demo")
+      ),
+    /tier "smoke" does not allow agent/
+  );
+});
+
+test("an inline agent step's mistakes are refused at its line, by field", () => {
+  const refused = (agent: string[], message: RegExp): void =>
+    assert.throws(
+      () =>
+        parseTestSuite(
+          "tests/demo/agent.test.yaml",
+          parseYamlText(INLINE_SUITE("ai", agent), "agent"),
+          buildEnvironment("demo")
+        ),
+      message
+    );
+  refused(
+    ["do: Look", "safety: creates_data"],
+    /agent\.test\.yaml:7.*read_only or records_activity/s
+  );
+  refused(
+    ["do: Look", "safety: records_activity"],
+    /agent\.test\.yaml:7.*side_effects/s
+  );
+  refused(["do: Look", "fail_iff: x"], /agent\.test\.yaml:7.*fail_iff/s);
+  refused(["fail_if: x"], /agent\.test\.yaml:7.*one of them/s);
 });
