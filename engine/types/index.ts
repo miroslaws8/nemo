@@ -551,7 +551,8 @@ export interface IWriteWatch {
 
 export interface IWriteWatchOptions {
   now?: () => number;
-  // Paths whose POSTs only read (search, GraphQL queries): sent, and not writes.
+  // Paths whose POSTs only read (a search endpoint): sent, and not writes. Never one that also
+  // writes (a GraphQL endpoint carries mutations through the same POST).
   letThrough?: RegExp[];
 }
 

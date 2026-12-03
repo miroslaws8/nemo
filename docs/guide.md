@@ -728,7 +728,8 @@ network errors, and answers whether the problem stops a person from using the pa
 
 **It never changes data.** On every environment, every request that is not a read is aborted on
 the network, whatever sent it (a form, Enter in a field, a script); `ai.explore.read_posts` lets
-through paths whose POSTs only read (search, GraphQL queries). It never leaves the site or
+through paths whose POSTs only read (a search endpoint). Never list one that also writes: a
+GraphQL endpoint carries mutations through the same POST, so it must stay blocked. It never leaves the site or
 `stay_under`, and never presses a control named with an avoid word (`ai.explore.avoid`, the
 author's by default). The error check at the end of the test still runs as always; only an error
 toast that appears within 3 s after a request the explorer's guard blocked is not counted (the

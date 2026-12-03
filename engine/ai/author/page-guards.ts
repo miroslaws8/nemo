@@ -30,7 +30,7 @@ export async function watchWrites(
   const handler = async (route: Route): Promise<void> => {
     const request = route.request();
     const url = new URL(request.url());
-    // A POST that only reads (search, GraphQL queries) goes out; never another method there.
+    // A POST that only reads (a search endpoint) goes out; never another method there.
     if (
       READS.has(request.method()) ||
       (request.method() === "POST" &&

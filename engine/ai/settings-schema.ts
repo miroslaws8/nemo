@@ -146,7 +146,8 @@ const exploreSchema = z.strictObject({
   // How long one explore step may walk, in seconds.
   time_cap_s: z.number().int().min(30).max(3600).default(600),
   avoid: z.array(z.string().min(1)).default(DEFAULT_AUTHOR_AVOID),
-  // Paths whose POSTs only read (search, GraphQL queries): let through though writes are off.
+  // Paths whose POSTs only read (a search endpoint): let through though writes are off. Never one
+  // that also writes: a GraphQL endpoint carries mutations through the same POST.
   read_posts: z.array(regexSource).default([]),
   checklist: z
     .array(
