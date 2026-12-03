@@ -3,7 +3,8 @@ import { z } from "zod";
 // Models wrap JSON in prose or a ```json fence, whatever the prompt says. The first JSON object
 // in the reply is taken and checked against the expected shape; anything else is no answer.
 
-const regionSchema = z.object({
+/** A place on a screenshot, in its pixels, with a short note. */
+export const regionSchema = z.object({
   x: z.number(),
   y: z.number(),
   width: z.number().positive(),

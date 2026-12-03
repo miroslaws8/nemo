@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { STEPS_BY_KEYWORD } from "../../steps";
+import { argsTool, bare } from "../agent/tools";
 import type { IModelTool } from "../../types";
 
 // The tools of the test author: the steps it may take, as nemo's own steps (so a walked case is
@@ -44,29 +45,6 @@ export const finishSchema = z.strictObject({
   outcome: z.enum(["done", "impossible"]),
   summary: z.string().min(3).max(200),
 });
-
-/** A JSON Schema without its "$schema" keys: tool parameters are a schema's body only. */
-function bare(schema: Record<string, unknown>): Record<string, unknown> {
-  const { $schema: _dialect, ...body } = schema;
-  return body;
-}
-
-function argsTool(
-  name: string,
-  description: string,
-  args: z.ZodType
-): IModelTool {
-  return {
-    name,
-    description,
-    schema: {
-      type: "object",
-      properties: { args: bare(z.toJSONSchema(args, { io: "input" })) },
-      required: ["args"],
-      additionalProperties: false,
-    },
-  };
-}
 
 export function authorTools(): IModelTool[] {
   const steps = AUTHOR_STEP_KEYWORDS.map((keyword) => {

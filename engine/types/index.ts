@@ -19,6 +19,7 @@ import type {
 import type { skillFileSchema } from "../skill-schema";
 import type { aiCheckNoteSchema } from "../ai/check-note";
 import type { judgeAnswerSchema } from "../ai/json-answer";
+import type { findingInputSchema } from "../ai/explore/tools";
 import type { AI_PROTOCOLS, FINDING_CATEGORIES } from "../ai/settings-schema";
 
 export type IE2eConfig = z.infer<typeof e2eConfigSchema>;
@@ -559,6 +560,59 @@ export interface IAuthorResult {
   summary: string;
   kept: IAuthorStep[];
   turns: IAuthorTurn[];
+}
+
+/** A finding as the explorer reports it (engine/ai/explore/tools.ts). */
+export type IFindingInput = z.infer<typeof findingInputSchema>;
+
+/** What was around a finding: the looks before and after the last action, and its errors. */
+export interface IFindingEvidence {
+  before: IEvidence | null;
+  after: IEvidence;
+  // The last step the explorer took, "click {…}"; null: none yet.
+  action: string | null;
+  networkErrors: string[];
+}
+
+/** A finding as reported, with its evidence and its screenshot marked where it is. */
+export interface IRawFinding {
+  input: IFindingInput;
+  url: string;
+  // Epoch ms when it was reported.
+  at: number;
+  evidence: IFindingEvidence;
+  markedPng: Buffer;
+}
+
+/** What one explore walk came to. */
+export interface IExploreWalk {
+  findings: IRawFinding[];
+  // What the explorer says it covered (its finish); null: it did not finish.
+  covered: string | null;
+  // Why it stopped early; null: the model finished.
+  stoppedBecause: string | null;
+  turns: IAuthorTurn[];
+}
+
+/** What the explorer's walk is given (engine/ai/explore/walk.ts). */
+export interface IExploreDeps {
+  client: IModelClient;
+  settings: IExploreSettings;
+  focus: string;
+  failIf: string[];
+  observe: () => Promise<IEvidence>;
+  // Runs one step (guards first): its error, or `stop` when the walk cannot go on.
+  act: (step: {
+    keyword: string;
+    args: unknown;
+  }) => Promise<{ error: string | null; stop: string | null }>;
+  // When the API first rate-limited this walk (epoch ms); null: it has not.
+  rateLimitedSince: () => number | null;
+  networkErrorsSince: (at: number) => string[];
+  now: () => number;
+  maxActions: number;
+  // The page as it is now, with these regions drawn on it.
+  mark: (regions: IRegion[]) => Promise<Buffer>;
 }
 
 /** What a tool call of an agent came to: the text the model reads, and `end` to stop the loop. */
