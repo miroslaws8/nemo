@@ -165,14 +165,17 @@ export class AgentRuns implements IRunKind {
   private readonly unavailable: string | null;
 
   constructor(
-    settings: IConsoleSettings,
+    settings: Pick<IConsoleSettings, "agents" | "dataDir">,
     private readonly runners: IRunners,
     private readonly workspace: IWorkspace,
-    private readonly store: ISkillStore
+    private readonly store: ISkillStore,
+    // The console's one ledger (core.module.ts): the model proxy counts in it too, so
+    // QA_CONSOLE_AI_DAILY_USD is one limit.
+    ledger: SpendLedger
   ) {
     this.settings = settings.agents;
     this.homesDir = path.join(settings.dataDir, "agent-homes");
-    this.ledger = new SpendLedger(settings.stateDir);
+    this.ledger = ledger;
     this.unavailable = !AGENT_MODELS.some(
       (model) => this.modelUnavailable(model) === null
     )
@@ -230,6 +233,11 @@ export class AgentRuns implements IRunKind {
           `${AGENT_SKILLS_DIR}/${name}/${SKILL_SOURCE}`
         )) !== null
     );
+  }
+
+  /** A version of a stored skill, as the store keeps it (never changed once written); null: none. */
+  storedSkillYaml(name: string, version: number): string | null {
+    return this.store.yamlOf(name, version);
   }
 
   /** What checks spent today against the daily limit. */

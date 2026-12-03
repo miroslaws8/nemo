@@ -11,6 +11,8 @@ import { budgetRefusal, type IProxiedRun } from "./proxy";
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const PER_MILLION = 1_000_000;
+// How much of the provider's error text goes back to branch code (redacted first, then cut).
+const UPSTREAM_TEXT_LENGTH = 500;
 
 export interface IOpenAiRouteDeps {
   apiKey(): string;
@@ -18,6 +20,8 @@ export interface IOpenAiRouteDeps {
   ledger: SpendLedger;
   dailyUsd(): number;
   fetch: typeof fetch;
+  // How long the provider may take to answer (OPENAI_ROUTE_TIMEOUT_MS).
+  timeoutMs: number;
 }
 
 export interface IOpenAiAnswer {
@@ -212,7 +216,13 @@ export class OpenAiRoute {
       );
     }
     const upstreamBody = JSON.stringify({ ...forwarded, stream: false });
-    const redact = (text: string): string => text.split(key).join("***");
+    // Redacted before it is cut: a cut through the key would leave part of it.
+    const redact = (text: string): string => {
+      const redacted = text.split(key).join("***");
+      return redacted.length > UPSTREAM_TEXT_LENGTH
+        ? `${redacted.slice(0, UPSTREAM_TEXT_LENGTH)}…`
+        : redacted;
+    };
     let completion: ICompletion;
     try {
       const upstream = await this.deps.fetch(OPENAI_URL, {
@@ -222,6 +232,7 @@ export class OpenAiRoute {
           authorization: `Bearer ${key}`,
         },
         body: upstreamBody,
+        signal: AbortSignal.timeout(this.deps.timeoutMs),
       });
       const text = await upstream.text();
       if (!upstream.ok) {
@@ -248,11 +259,16 @@ export class OpenAiRoute {
       }
       completion = answer.data;
     } catch (error) {
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
       return failure(
         502,
         "invalid_request_error",
         "upstream_error",
-        redact(error instanceof Error ? error.message : String(error))
+        timedOut
+          ? `the model provider did not answer within ${
+              this.deps.timeoutMs / 1000
+            } s`
+          : redact(error instanceof Error ? error.message : String(error))
       );
     }
     const prompt = completion.usage.prompt_tokens;

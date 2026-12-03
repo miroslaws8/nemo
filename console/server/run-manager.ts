@@ -1121,6 +1121,16 @@ export class RunManager implements ISweeper {
     if (plan.agent === null && plan.author === null) {
       const parent =
         plan.parentId === null ? null : this.recordOf(plan.parentId);
+      // First: a retry whose parent's skill versions the store no longer has is refused before
+      // anything of it is written.
+      record.storedSkills = await placeSkillsOfRun({
+        runDir: runDirectory(id),
+        parent: parent === null ? null : { skills: parent.storedSkills },
+        supported: () =>
+          this.workspace.supports(plan.source, AGENT_STEP_FEATURE),
+        resolve: () => this.agents.skillsForSteps(plan.source, plan.env),
+        yamlOf: (name, version) => this.agents.storedSkillYaml(name, version),
+      });
       const decided = storedTestsOfRun({
         parentTests: parent === null ? null : parent.storedTests ?? [],
         supportsStored: await this.workspace.supports(
@@ -1137,16 +1147,6 @@ export class RunManager implements ISweeper {
         version,
       }));
       record.storedTestsSkipped = decided.skipped;
-      record.storedSkills = await placeSkillsOfRun({
-        runDir: runDirectory(id),
-        parent:
-          parent === null
-            ? null
-            : { dir: runDirectory(parent.id), skills: parent.storedSkills },
-        supported: () =>
-          this.workspace.supports(plan.source, AGENT_STEP_FEATURE),
-        resolve: () => this.agents.skillsForSteps(plan.source, plan.env),
-      });
     }
     this.save(record);
     if (plan.listLines !== null) {

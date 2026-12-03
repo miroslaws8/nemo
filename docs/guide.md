@@ -788,7 +788,9 @@ the Pixel 7 page.
 
 **Which skills.** The repo's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
 store's version for the environment's `skill_channel`, which the console writes into the run's
-folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs its parent's.
+folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs the versions
+its parent ran, taken from the store again (never from the parent's folder), and is refused when
+the store no longer has one.
 Of two skills with one name, the step runs the one an agent check would. Only `read_only` and `records_activity`
 skills: one that creates data is refused, since the test's cleanup could not find what Hermes
 made. A `read_only` skill runs behind the engine's guard, not only its prompt: while Hermes runs,

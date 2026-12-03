@@ -25,6 +25,8 @@ export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 export const SESSION_IDLE_MS = 2 * 60 * 60 * 1000;
 export const SIGN_IN_TTL_MS = 10 * 60 * 1000;
 export const IDP_TIMEOUT_MS = 15_000;
+// How long api.openai.com may take to answer one call of the model proxy's OpenAI route.
+export const OPENAI_ROUTE_TIMEOUT_MS = 300_000;
 
 // The users a server image runs branch code as (QA_CONSOLE_RUNNERS=sudo, console/server/runners.ts;
 // the Dockerfile makes them and console/runner-sudoers lets the console use them).

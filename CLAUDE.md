@@ -222,8 +222,9 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   only skills that run Playwright scripts stay in `hermes/skills`. A tests run of a commit whose
   `console-protocol.json` has `agent-step` gets the environment's stored skills (by
   `skill_channel`) written into its folder for its agent steps (`stored-skills/`,
-  `E2E_STORED_SKILLS`, `placeSkillsOfRun`) and recorded (`storedSkills`); a retry copies its
-  parent's, and the engine finds a placed skill before the repo's (`findAgentSkill`). A skill.yaml is read with
+  `E2E_STORED_SKILLS`, `placeSkillsOfRun`) and recorded (`storedSkills`); a retry takes the
+  versions its parent's record names from the store (never from the parent's folder; one the store
+  no longer has refuses the retry), and the engine finds a placed skill before the repo's (`findAgentSkill`). A skill.yaml is read with
   `parseSkillSource` (engine) plus `skill-lint.ts`, and a `SKILL.md` is only ever written by
   `renderSkill`, as `pnpm skills` does, in one of two renderings: `check` (an agent check: Hermes
   opens its own browser, logs in from the vault, starts at `start_at`) or `attached` (an agent
@@ -257,7 +258,9 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   (`engine/ai/transports.ts`), never an `if` on the mode. An agent step's Hermes calls its OpenAI
   route instead (`openai-route.ts`: `POST /api/ai/v1/chat/completions`, the run token as the key):
   only `AGENT_MODELS` of provider `openai`, sent with `QA_CONSOLE_OPENAI_API_KEY` whatever the
-  body names, priced with `AGENT_MODELS` against the same budget and day.
+  body names, priced with `AGENT_MODELS` against the same budget and day. The console has one `SpendLedger`
+  (built in `core.module.ts`, injected into `AgentRuns` and both proxy routes): two would each
+  miss the other's spend.
 - Skill templates (`hermes/skill-templates/<id>.yaml`: `label`, `about`, `skill`;
   `skillTemplateFileSchema`) are what the console offers to start a skill from; `pnpm validate`
   reads each and makes its `SKILL.md`. `[[…]]` (`TEMPLATE_PLACEHOLDER`, which may span a folded

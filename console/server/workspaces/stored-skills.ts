@@ -1,16 +1,17 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 import { STORED_SKILLS_MANIFEST } from "../../../engine/agent-skills";
 import { SKILL_SOURCE } from "../../../engine/skills";
+import { HttpError } from "../http-error";
 import type { IStoredSkillFile, IStoredSkillRef } from "../types";
 
 // The skills of the console's store a tests run's `agent` steps may name (docs/guide.md → Skill
 // store): written into the run's folder, stored-skills/<name>/skill.yaml and stored-skills.json,
 // which the run's engine reads (E2E_STORED_SKILLS) before the repo's hermes/skills. The run never
-// reads the store. A retry takes its parent's files, so it runs the versions its parent ran
-// whatever the store holds now.
+// reads the store. A retry takes the versions its parent's record names, from the store (whose
+// versions never change once written), whatever the store's newest is now: never from the
+// parent's folder, which branch code could write in.
 
 export const STORED_SKILLS_DIR = "stored-skills";
 
@@ -67,99 +68,42 @@ export function placeStoredSkills(
   return folder;
 }
 
-const manifestSchema = z.array(
-  z.object({ name: z.string(), version: z.number().int().positive() })
-);
-
-// A folder of the parent's, itself (never a link a branch put in its place).
-function realFolder(folder: string): void {
-  const stat = fs.lstatSync(folder, { throwIfNoEntry: false });
-  if (stat === undefined || !stat.isDirectory()) {
-    throw new Error(`${folder} is not a folder`);
-  }
-}
-
-// A file of the parent's folder, read without following a link: the console reads it, and branch
-// code (which wrote in that folder) must not point it at a file of the console's.
-function readOwnFile(file: string): string {
-  let descriptor: number;
-  try {
-    descriptor = fs.openSync(
-      file,
-      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
-    );
-  } catch (error) {
-    throw new Error(
-      `${file} is not a file: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  }
-  try {
-    if (!fs.fstatSync(descriptor).isFile()) {
-      throw new Error(`${file} is not a file`);
+/** A retry: the versions its parent ran (its record), as the store keeps them. */
+function parentSkills(
+  refs: IStoredSkillRef[],
+  yamlOf: (name: string, version: number) => string | null
+): IStoredSkillFile[] {
+  return refs.map((ref) => {
+    const yaml = yamlOf(ref.name, ref.version);
+    if (yaml === null) {
+      throw new HttpError(
+        409,
+        `The run it retries ran the stored skill ${ref.name} v${ref.version}, which the store no longer has: start a new run instead`
+      );
     }
-    return fs.readFileSync(descriptor, "utf8");
-  } finally {
-    fs.closeSync(descriptor);
-  }
-}
-
-/** A retry: the skills its parent ran, copied from the parent's folder into its own; their list. */
-export function copyParentSkills(
-  parentDir: string,
-  runDir: string
-): IStoredSkillRef[] {
-  const from = path.join(parentDir, STORED_SKILLS_DIR);
-  realFolder(from);
-  const manifestFile = path.join(from, STORED_SKILLS_MANIFEST);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readOwnFile(manifestFile));
-  } catch (error) {
-    throw new Error(
-      `${manifestFile}: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  }
-  const parsed = manifestSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new Error(`${manifestFile}: ${z.prettifyError(parsed.error)}`);
-  }
-  const skills = parsed.data.map((entry): IStoredSkillFile => {
-    checkName(entry.name);
-    realFolder(path.join(from, entry.name));
-    return {
-      name: entry.name,
-      version: entry.version,
-      yaml: readOwnFile(path.join(from, entry.name, SKILL_SOURCE)),
-    };
+    return { name: ref.name, version: ref.version, yaml };
   });
-  placeStoredSkills(runDir, skills);
-  return skills.map(({ name, version }) => ({ name, version }));
 }
 
 /**
- * What a tests run takes of the store's skills, placed in its folder: a retry its parent's (none
- * when its parent took none), never the store's; a commit whose engine has no agent step none;
- * else the store's (`resolve`). The list of what it took, for its record.
+ * What a tests run takes of the store's skills, placed in its folder: a retry the versions its
+ * parent's record names (none when its parent took none), read from the store (`yamlOf`), never
+ * the store's newest; a commit whose engine has no agent step none; else the store's (`resolve`).
+ * The list of what it took, for its record.
  */
 export async function placeSkillsOfRun(input: {
   runDir: string;
-  parent: { dir: string; skills: IStoredSkillRef[] | null } | null;
+  parent: { skills: IStoredSkillRef[] | null } | null;
   supported: () => Promise<boolean>;
   resolve: () => Promise<IStoredSkillFile[]>;
+  yamlOf: (name: string, version: number) => string | null;
 }): Promise<IStoredSkillRef[]> {
-  if (input.parent !== null) {
-    return (input.parent.skills ?? []).length === 0
-      ? []
-      : copyParentSkills(input.parent.dir, input.runDir);
-  }
-  if (!(await input.supported())) {
-    return [];
-  }
-  const skills = await input.resolve();
+  const skills =
+    input.parent !== null
+      ? parentSkills(input.parent.skills ?? [], input.yamlOf)
+      : (await input.supported())
+      ? await input.resolve()
+      : [];
   if (skills.length === 0) {
     return [];
   }

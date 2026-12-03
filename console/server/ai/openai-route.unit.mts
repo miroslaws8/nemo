@@ -35,6 +35,9 @@ function setup(
     settings?: IAiSettings | null;
     dailyUsd?: number;
     reply?: () => Response;
+    // In place of the fake that answers at once.
+    fetch?: typeof fetch;
+    timeoutMs?: number;
   } = {}
 ): { route: OpenAiRoute; calls: ICall[]; ledger: SpendLedger } {
   const calls: ICall[] = [];
@@ -86,7 +89,8 @@ function setup(
       options.settings === undefined ? SETTINGS : options.settings,
     ledger,
     dailyUsd: () => options.dailyUsd ?? 20,
-    fetch: fakeFetch,
+    fetch: options.fetch ?? fakeFetch,
+    timeoutMs: options.timeoutMs ?? 60_000,
   });
   return { route, calls, ledger };
 }
@@ -189,6 +193,44 @@ describe("the OpenAI route of the model proxy", () => {
     assert.equal(answer.status, 502);
     assert.ok(!answer.body.includes("console-key"));
     assert.match(answer.body, /\*\*\*/);
+  });
+
+  it("an upstream error's text is cut short, redacted before it is cut", async () => {
+    const { route } = setup({
+      reply: () =>
+        new Response(`${"a".repeat(460)}console-key${"b".repeat(5000)}`, {
+          status: 400,
+        }),
+    });
+    const answer = await route.complete(RUN, {
+      model: "gpt-6-luna",
+      messages: MESSAGES,
+    });
+    assert.equal(answer.status, 502);
+    const message: unknown = JSON.parse(answer.body).error.message;
+    assert.ok(typeof message === "string");
+    assert.ok(message.length < 600, `${message.length} characters`);
+    assert.ok(!message.includes("console"));
+    assert.match(message, /\*\*\*/);
+  });
+
+  it("an upstream call that does not answer in time is 502, and not charged", async () => {
+    const { route, ledger } = setup({
+      timeoutMs: 50,
+      fetch: (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
+        }),
+    });
+    const answer = await route.complete(RUN, {
+      model: "gpt-6-luna",
+      messages: MESSAGES,
+    });
+    assert.equal(answer.status, 502);
+    assert.match(answer.body, /did not answer within/);
+    assert.equal(ledger.spentBy("r1"), 0);
   });
 
   it("a 2xx answer without usage is 502 and charges an estimate of the request", async () => {

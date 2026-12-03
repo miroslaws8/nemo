@@ -1,10 +1,14 @@
 import { AGENT_NOTE, agentNoteSchema } from "../../engine/hermes/agent-note";
+import { AGENT_STEP_ANNOTATION } from "../../engine/step-tree";
 import { aiCheckNoteOf, markedName } from "./ai-check";
 import type { IAgentNote, IStepAgent, IStepState, ITestState } from "./types";
 
 // What each `agent` step of a test did, by the step: the agent steps that ran leave one note each,
 // in the order they ran (engine/steps/agent.ts), and its checks and screenshots name their
 // attachments (agent-<n>-<file>). Notes arrive with the test's end, so a running test has none yet.
+
+/** The marker that gave a test the agent browser: nothing to show. */
+export { AGENT_STEP_ANNOTATION };
 
 // "<number> agent: <skill>[ <arguments>]" (engine/runner.ts); a skipped one left no note.
 const AGENT_STEP = /^\S+ agent: /;

@@ -10,7 +10,6 @@ import { skillsOnChannel } from "./agents/agent-runs.ts";
 import { runVariables } from "./run-manager.ts";
 import { ConsoleSkills } from "./skills/skill-stores.ts";
 import {
-  copyParentSkills,
   placeSkillsOfRun,
   placeStoredSkills,
   storedSkillsHash,
@@ -115,6 +114,7 @@ describe("the store's skills of a tests run", () => {
       parent: null,
       supported: async () => true,
       resolve: async () => prod,
+      yamlOf: (name, version) => store.yamlOf(name, version),
     });
     assert.deepEqual(taken, [{ name: "qa-store-only", version: 1 }]);
     assert.equal(
@@ -129,20 +129,15 @@ describe("the store's skills of a tests run", () => {
     ]);
   });
 
-  it("a retry copies its parent's skills, not the store's newer version", async () => {
-    const parentDir = tempDir("parent-");
-    placeStoredSkills(parentDir, [
-      { name: "qa-store-only", version: 1, yaml: V1 },
-    ]);
+  it("a retry takes its parent's skills from the store's recorded versions, not the store's newer version", async () => {
+    const store = await storeWithSkills();
     const dir = tempDir("run-");
     const taken = await placeSkillsOfRun({
       runDir: dir,
-      parent: {
-        dir: parentDir,
-        skills: [{ name: "qa-store-only", version: 1 }],
-      },
+      parent: { skills: [{ name: "qa-store-only", version: 1 }] },
       supported: async () => true,
       resolve: async () => [{ name: "qa-store-only", version: 2, yaml: V2 }],
+      yamlOf: (name, version) => store.yamlOf(name, version),
     });
     assert.deepEqual(taken, [{ name: "qa-store-only", version: 1 }]);
     assert.equal(
@@ -150,7 +145,7 @@ describe("the store's skills of a tests run", () => {
         path.join(dir, "stored-skills", "qa-store-only", "skill.yaml"),
         "utf8"
       ),
-      V1
+      store.yamlOf("qa-store-only", 1)
     );
 
     // A retry of a run that took none takes none, whatever the store holds now.
@@ -158,50 +153,53 @@ describe("the store's skills of a tests run", () => {
     assert.deepEqual(
       await placeSkillsOfRun({
         runDir: none,
-        parent: { dir: tempDir("parent-"), skills: null },
+        parent: { skills: null },
         supported: async () => true,
         resolve: async () => [{ name: "qa-store-only", version: 2, yaml: V2 }],
+        yamlOf: (name, version) => store.yamlOf(name, version),
       }),
       []
     );
     assert.equal(fs.existsSync(path.join(none, "stored-skills")), false);
   });
 
-  it("a retry never copies through a link branch code left in its parent's folder", () => {
+  it("a retry never reads its parent's folder: a file branch code changed there is not what it runs", async () => {
+    const store = await storeWithSkills();
+    // The parent's folder, as its branch code may have left it.
     const parentDir = tempDir("parent-");
     placeStoredSkills(parentDir, [
-      { name: "qa-store-only", version: 1, yaml: V1 },
+      { name: "qa-store-only", version: 1, yaml: "title: tampered\n" },
     ]);
-    const secret = path.join(tempDir("console-"), "skill.yaml");
-    fs.writeFileSync(secret, "the console's own file\n");
-    const file = path.join(
-      parentDir,
-      "stored-skills",
-      "qa-store-only",
-      "skill.yaml"
+    const dir = tempDir("run-");
+    await placeSkillsOfRun({
+      runDir: dir,
+      parent: { skills: [{ name: "qa-store-only", version: 1 }] },
+      supported: async () => true,
+      resolve: async () => [],
+      yamlOf: (name, version) => store.yamlOf(name, version),
+    });
+    const placed = fs.readFileSync(
+      path.join(dir, "stored-skills", "qa-store-only", "skill.yaml"),
+      "utf8"
     );
-    fs.rmSync(file);
-    fs.symlinkSync(secret, file);
-    assert.throws(
-      () => copyParentSkills(parentDir, tempDir("run-")),
-      /not a file/
-    );
+    assert.doesNotMatch(placed, /tampered/);
+    assert.equal(placed, store.yamlOf("qa-store-only", 1));
+  });
 
-    const linkedFolder = tempDir("parent-");
-    placeStoredSkills(linkedFolder, [
-      { name: "qa-store-only", version: 1, yaml: V1 },
-    ]);
-    const skillFolder = path.join(
-      linkedFolder,
-      "stored-skills",
-      "qa-store-only"
+  it("a retry whose parent's version the store no longer has is refused, never run with another", async () => {
+    const store = await storeWithSkills();
+    const dir = tempDir("run-");
+    await assert.rejects(
+      placeSkillsOfRun({
+        runDir: dir,
+        parent: { skills: [{ name: "qa-gone", version: 3 }] },
+        supported: async () => true,
+        resolve: async () => [],
+        yamlOf: (name, version) => store.yamlOf(name, version),
+      }),
+      /qa-gone v3/
     );
-    fs.rmSync(skillFolder, { recursive: true });
-    fs.symlinkSync(path.dirname(secret), skillFolder);
-    assert.throws(
-      () => copyParentSkills(linkedFolder, tempDir("run-")),
-      /not a folder/
-    );
+    assert.equal(fs.existsSync(path.join(dir, "stored-skills")), false);
   });
 
   it("a commit without the feature gets none and no E2E_STORED_SKILLS", async () => {
@@ -211,6 +209,7 @@ describe("the store's skills of a tests run", () => {
       parent: null,
       supported: async () => false,
       resolve: async () => [{ name: "qa-store-only", version: 1, yaml: V1 }],
+      yamlOf: () => null,
     });
     assert.deepEqual(taken, []);
     assert.equal(fs.existsSync(path.join(dir, "stored-skills")), false);

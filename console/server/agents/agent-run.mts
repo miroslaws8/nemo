@@ -234,9 +234,9 @@ class AgentCheck {
   }
 
   /**
-   * Stop (the console's Stop, or past the budget): Hermes's gateway ends the chat. A Stop also
-   * hands Hermes the SIGINT (its chat runs in a process group of its own, out of the console's
-   * reach), so it ends the chat with its result.
+   * Stop (the console's Stop, or past the budget): Hermes gets the SIGINT first (its chat runs in
+   * a process group of its own, out of the console's reach), so it ends the chat with its result,
+   * then its gateway stops, which ends the work Hermes handed over to it.
    */
   stop(reason: "interrupted" | "timedout"): void {
     if (this.stopReason !== null) {
@@ -248,9 +248,7 @@ class AgentCheck {
         ? "\n■ Stopped: stopping Hermes"
         : `\n■ Over the run budget (${this.config.runBudgetSeconds} s): stopping Hermes`
     );
-    if (reason === "interrupted") {
-      this.hermesChat?.interrupt();
-    }
+    this.hermesChat?.interrupt();
     this.stopGateway();
   }
 

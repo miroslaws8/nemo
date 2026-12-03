@@ -17,6 +17,7 @@ import { RunTokens } from "../ai/run-tokens";
 import type { IConsoleMode } from "../../shared/types";
 import { createSkillStore } from "../skills/create-skill-store";
 import type { ISkillStore } from "../skills/skill-stores";
+import { OPENAI_ROUTE_TIMEOUT_MS } from "../settings";
 import { SseHub } from "../sse-hub";
 import { IssueLedger } from "../trackers/issue-ledger";
 import { IssueService } from "../trackers/issue-service";
@@ -75,8 +76,6 @@ export interface ICoreParts {
 export class CoreModule {
   static forRoot(parts: ICoreParts): DynamicModule {
     const { settings, runners, access, runFiles } = parts;
-    // One ledger for every route of the model proxy: each instance keeps what it read.
-    const proxyLedger = new SpendLedger(settings.stateDir);
     return {
       module: CoreModule,
       providers: [
@@ -97,11 +96,20 @@ export class CoreModule {
           provide: TEST_STORE,
           useFactory: () => createTestStore(settings),
         },
+        // One ledger for the console's AI (agent checks, AI work, both routes of the model
+        // proxy): each instance keeps what it read, so two would each miss the other's spend.
+        {
+          provide: SpendLedger,
+          useFactory: () => new SpendLedger(settings.stateDir),
+        },
         {
           provide: AgentRuns,
-          useFactory: (workspace: IWorkspace, skills: ISkillStore) =>
-            new AgentRuns(settings, runners, workspace, skills),
-          inject: [WORKSPACE, SKILL_STORE],
+          useFactory: (
+            workspace: IWorkspace,
+            skills: ISkillStore,
+            ledger: SpendLedger
+          ) => new AgentRuns(settings, runners, workspace, skills, ledger),
+          inject: [WORKSPACE, SKILL_STORE, SpendLedger],
         },
         { provide: AuthorRuns, useFactory: () => new AuthorRuns() },
         {
@@ -135,27 +143,30 @@ export class CoreModule {
         { provide: RunTokens, useFactory: () => new RunTokens() },
         {
           provide: ModelProxy,
-          useFactory: () =>
+          useFactory: (ledger: SpendLedger) =>
             new ModelProxy({
               settingsFor: (env, profile) =>
                 resolveAiSettingsFrom(loadE2eConfig(), env, profile),
               keyOf: (variable) => process.env[variable]?.trim() ?? "",
-              ledger: proxyLedger,
+              ledger,
               dailyUsd: () => settings.agents.dailyUsd,
               protocols: MODEL_PROTOCOLS,
             }),
+          inject: [SpendLedger],
         },
         {
           provide: OpenAiRoute,
-          useFactory: () =>
+          useFactory: (ledger: SpendLedger) =>
             new OpenAiRoute({
               apiKey: () => settings.agents.apiKeys.openai ?? "",
               settingsFor: (env, profile) =>
                 resolveAiSettingsFrom(loadE2eConfig(), env, profile),
-              ledger: proxyLedger,
+              ledger,
               dailyUsd: () => settings.agents.dailyUsd,
               fetch,
+              timeoutMs: OPENAI_ROUTE_TIMEOUT_MS,
             }),
+          inject: [SpendLedger],
         },
         {
           provide: CiSource,
