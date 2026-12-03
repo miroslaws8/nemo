@@ -594,6 +594,29 @@ export interface IExploreWalk {
   turns: IAuthorTurn[];
 }
 
+/** What a finding came to: critical fails the step, review is critical but unconfirmed. */
+export type IFindingOutcome = "critical" | "warning" | "review";
+
+/** The second look's answer about a critical finding (engine/ai/explore/confirm.ts). */
+export interface IConfirmAnswer {
+  verdict: "yes" | "no" | "unsure";
+  reason: string;
+}
+
+export interface IJudgedFinding {
+  finding: IRawFinding;
+  outcome: IFindingOutcome;
+  // "yes: <reason>" from the second look; null: it had none.
+  secondLook: string | null;
+}
+
+export interface IExploreVerdict {
+  judged: IJudgedFinding[];
+  // How many the step's accept list left out.
+  accepted: number;
+  criticals: IJudgedFinding[];
+}
+
 /** What the explorer's walk is given (engine/ai/explore/walk.ts). */
 export interface IExploreDeps {
   client: IModelClient;
