@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { IStepAiCheck, IStepState } from "@shared/types";
+import type { IStepAiCheck, IStepExplore, IStepState } from "@shared/types";
 import { computed, ref } from "vue";
 import { elapsed, formatDuration } from "@/lib/format";
 import { STEP_STATUS_LOOKS } from "@/lib/status";
 import StatusIcon from "./StatusIcon.vue";
 import StepAiCheck from "./StepAiCheck.vue";
+import StepExploreFindings from "./StepExploreFindings.vue";
 import YamlSnippet from "./YamlSnippet.vue";
 
 // A test's steps as a tree (YAML steps, and setup and template steps inside them). A step's
@@ -15,6 +16,8 @@ const props = defineProps<{
   steps: IStepState[];
   now: number;
   aiChecks: ReadonlyMap<string, IStepAiCheck>;
+  // What each explore step found; none where the test has no explore step.
+  explores?: ReadonlyMap<string, IStepExplore>;
   filesAllowed: boolean;
 }>();
 
@@ -22,6 +25,7 @@ const rows = computed(() =>
   props.steps.map((step) => ({
     step,
     aiCheck: props.aiChecks.get(step.stepId) ?? null,
+    explore: props.explores?.get(step.stepId) ?? null,
   }))
 );
 
@@ -53,7 +57,7 @@ function firstLine(text: string): string {
 <template>
   <ol class="text-sm">
     <li
-      v-for="{ step, aiCheck } in rows"
+      v-for="{ step, aiCheck, explore } in rows"
       :key="step.stepId"
       class="py-0.5"
       :style="{ paddingLeft: `${step.depth * 1.25}rem` }"
@@ -87,6 +91,12 @@ function firstLine(text: string): string {
             v-if="aiCheck !== null"
             :run-id="runId"
             :check="aiCheck"
+            :files-allowed="filesAllowed"
+          />
+          <StepExploreFindings
+            v-if="explore !== null"
+            :run-id="runId"
+            :explore="explore"
             :files-allowed="filesAllowed"
           />
         </div>

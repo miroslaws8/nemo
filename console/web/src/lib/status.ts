@@ -2,6 +2,7 @@ import { ACTIVE_RUN_STATUSES } from "@shared/api";
 import type {
   IAiCheckNote,
   ICiStatus,
+  IExploreNote,
   ICiStepStatus,
   IRunCounts,
   IRunPhase,
@@ -173,6 +174,16 @@ export const AI_CHECK_LOOKS: Record<IAiCheckNote["outcome"], IStatusLook> = {
     live: false,
   },
   off: { label: "AI off", tone: "idle", glyph: "minus", live: false },
+};
+
+/** How a finding of an explore step looks (engine/ai/explore/verdict.ts). */
+export const EXPLORE_FINDING_LOOKS: Record<
+  IExploreNote["findings"][number]["outcome"],
+  IStatusLook
+> = {
+  critical: { label: "Critical", tone: "fail", glyph: "cross", live: false },
+  warning: { label: "Warning", tone: "flaky", glyph: "bang", live: false },
+  review: { label: "AI review", tone: "flaky", glyph: "bang", live: false },
 };
 
 export const TONE_CLASSES: Record<ITone, IToneClasses> = {

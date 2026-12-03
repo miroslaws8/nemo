@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { exploresByStep } from "@shared/explore";
 import { failureGroups } from "@shared/failures";
 import type { IIssueProposal, IRunRecord, IRunState } from "@shared/types";
 import { computed } from "vue";
@@ -12,6 +13,7 @@ import {
 } from "@/lib/run-summary";
 import { TONE_CLASSES } from "@/lib/status";
 import ProgressBar from "./ProgressBar.vue";
+import SummaryExplore from "./SummaryExplore.vue";
 import SummaryFailures from "./SummaryFailures.vue";
 import SummarySlowest from "./SummarySlowest.vue";
 import SummaryTimeline from "./SummaryTimeline.vue";
@@ -37,6 +39,18 @@ const NO_VALUE = "—";
 const figures = computed(() => summaryFigures(props.state));
 const hasTests = computed(() => figures.value.total > 0);
 const groups = computed(() => failureGroups(props.state));
+// Tests whose explore steps left warnings or findings for review (critical ones fail the test).
+const exploreFindings = computed(() =>
+  Object.values(props.state.tests)
+    .map((test) => ({
+      testId: test.testId,
+      title: test.title,
+      count: [...exploresByStep(test).values()]
+        .flatMap((explore) => explore.note.findings)
+        .filter((finding) => finding.outcome !== "critical").length,
+    }))
+    .filter((test) => test.count > 0)
+);
 const setupMiss = computed(() => notRunBecauseOfSetup(props.state));
 const slowTests = computed(() => slowestTests(props.state, SLOWEST));
 const slowSteps = computed(() => slowestSteps(props.state, SLOWEST));
@@ -145,6 +159,7 @@ const cells = computed(() => {
         :proposals="proposals"
         @open="emit('open', $event)"
       />
+      <SummaryExplore :tests="exploreFindings" @open="emit('open', $event)" />
       <SummarySlowest
         :tests="slowTests"
         :steps="slowSteps"
