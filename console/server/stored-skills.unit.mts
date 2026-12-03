@@ -116,7 +116,10 @@ describe("the store's skills of a tests run", () => {
       resolve: async () => prod,
       yamlOf: (name, version) => store.yamlOf(name, version),
     });
-    assert.deepEqual(taken, [{ name: "qa-store-only", version: 1 }]);
+    assert.deepEqual(taken, {
+      skills: [{ name: "qa-store-only", version: 1 }],
+      skipped: null,
+    });
     assert.equal(
       fs.readFileSync(
         path.join(dir, "stored-skills", "qa-store-only", "skill.yaml"),
@@ -139,7 +142,10 @@ describe("the store's skills of a tests run", () => {
       resolve: async () => [{ name: "qa-store-only", version: 2, yaml: V2 }],
       yamlOf: (name, version) => store.yamlOf(name, version),
     });
-    assert.deepEqual(taken, [{ name: "qa-store-only", version: 1 }]);
+    assert.deepEqual(taken, {
+      skills: [{ name: "qa-store-only", version: 1 }],
+      skipped: null,
+    });
     assert.equal(
       fs.readFileSync(
         path.join(dir, "stored-skills", "qa-store-only", "skill.yaml"),
@@ -158,7 +164,7 @@ describe("the store's skills of a tests run", () => {
         resolve: async () => [{ name: "qa-store-only", version: 2, yaml: V2 }],
         yamlOf: (name, version) => store.yamlOf(name, version),
       }),
-      []
+      { skills: [], skipped: null }
     );
     assert.equal(fs.existsSync(path.join(none, "stored-skills")), false);
   });
@@ -186,20 +192,59 @@ describe("the store's skills of a tests run", () => {
     assert.equal(placed, store.yamlOf("qa-store-only", 1));
   });
 
-  it("a retry whose parent's version the store no longer has is refused, never run with another", async () => {
+  it("a retry whose parent's version the store no longer has skips it with a note and marks it unavailable, never another version", async () => {
     const store = await storeWithSkills();
     const dir = tempDir("run-");
-    await assert.rejects(
-      placeSkillsOfRun({
-        runDir: dir,
-        parent: { skills: [{ name: "qa-gone", version: 3 }] },
-        supported: async () => true,
-        resolve: async () => [],
-        yamlOf: (name, version) => store.yamlOf(name, version),
-      }),
-      /qa-gone v3/
+    const taken = await placeSkillsOfRun({
+      runDir: dir,
+      parent: {
+        skills: [
+          { name: "qa-gone", version: 3 },
+          { name: "qa-store-only", version: 1 },
+        ],
+      },
+      supported: async () => true,
+      resolve: async () => [{ name: "qa-gone", version: 4, yaml: V2 }],
+      yamlOf: (name, version) => store.yamlOf(name, version),
+    });
+    // Recorded as the parent ran them: a retry of this retry knows the same.
+    assert.deepEqual(taken.skills, [
+      { name: "qa-gone", version: 3 },
+      { name: "qa-store-only", version: 1 },
+    ]);
+    assert.match(taken.skipped ?? "", /qa-gone v3/);
+    assert.equal(
+      fs.existsSync(path.join(dir, "stored-skills", "qa-gone")),
+      false
     );
-    assert.equal(fs.existsSync(path.join(dir, "stored-skills")), false);
+    assert.ok(
+      fs.existsSync(
+        path.join(dir, "stored-skills", "qa-store-only", "skill.yaml")
+      )
+    );
+    assert.deepEqual(readManifest(dir), [
+      { name: "qa-gone", version: 3, unavailable: true },
+      { name: "qa-store-only", version: 1 },
+    ]);
+  });
+
+  it("a run with no agent step retries fine after its skill was deleted from the store", async () => {
+    const store = await storeWithSkills();
+    // The parent took every stored skill of its channel, though none of its tests names one.
+    await store.remove("qa-unpromoted");
+    const dir = tempDir("run-");
+    const taken = await placeSkillsOfRun({
+      runDir: dir,
+      parent: { skills: [{ name: "qa-unpromoted", version: 1 }] },
+      supported: async () => true,
+      resolve: async () => [],
+      yamlOf: (name, version) => store.yamlOf(name, version),
+    });
+    assert.deepEqual(taken.skills, [{ name: "qa-unpromoted", version: 1 }]);
+    assert.match(taken.skipped ?? "", /qa-unpromoted v1/);
+    assert.deepEqual(readManifest(dir), [
+      { name: "qa-unpromoted", version: 1, unavailable: true },
+    ]);
   });
 
   it("a commit without the feature gets none and no E2E_STORED_SKILLS", async () => {
@@ -211,9 +256,9 @@ describe("the store's skills of a tests run", () => {
       resolve: async () => [{ name: "qa-store-only", version: 1, yaml: V1 }],
       yamlOf: () => null,
     });
-    assert.deepEqual(taken, []);
+    assert.deepEqual(taken, { skills: [], skipped: null });
     assert.equal(fs.existsSync(path.join(dir, "stored-skills")), false);
-    const variables = runVariables(record(taken), dir, "hermes");
+    const variables = runVariables(record(taken.skills), dir, "hermes");
     assert.equal("E2E_STORED_SKILLS" in variables, false);
   });
 

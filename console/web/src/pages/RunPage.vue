@@ -414,6 +414,13 @@ async function confirmRetry(options: {
         >
           {{ run.storedTestsSkipped }}
         </NoteBanner>
+        <NoteBanner
+          v-if="run.storedSkillsSkipped !== null"
+          tone="flaky"
+          role="status"
+        >
+          {{ run.storedSkillsSkipped }}
+        </NoteBanner>
         <CiSilence :run="run" :state="liveRun" :going="going" :now="nowMs" />
 
         <ul v-if="liveRun.runErrors.length > 0" class="space-y-2">

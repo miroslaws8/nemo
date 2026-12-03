@@ -224,7 +224,8 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   `skill_channel`) written into its folder for its agent steps (`stored-skills/`,
   `E2E_STORED_SKILLS`, `placeSkillsOfRun`) and recorded (`storedSkills`); a retry takes the
   versions its parent's record names from the store (never from the parent's folder; one the store
-  no longer has refuses the retry), and the engine finds a placed skill before the repo's (`findAgentSkill`). A skill.yaml is read with
+  no longer has is marked `unavailable` in the manifest and noted, `storedSkillsSkipped`: an agent
+  step naming it fails, `unavailableSkill`), and the engine finds a placed skill before the repo's (`findAgentSkill`). A skill.yaml is read with
   `parseSkillSource` (engine) plus `skill-lint.ts`, and a `SKILL.md` is only ever written by
   `renderSkill`, as `pnpm skills` does, in one of two renderings: `check` (an agent check: Hermes
   opens its own browser, logs in from the vault, starts at `start_at`) or `attached` (an agent

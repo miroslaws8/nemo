@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { agentSkillProblem, findAgentSkill } from "./agent-skills";
+import {
+  agentSkillProblem,
+  findAgentSkill,
+  unavailableSkill,
+} from "./agent-skills";
 import { loadE2eConfig } from "./config";
 import { environmentVariables } from "./environment";
 import { containsPlaceholder, normalizeSteps } from "./normalize";
@@ -402,7 +406,11 @@ function checkAgentSteps(
     const skill = containsPlaceholder(step.args)
       ? null
       : agentSkillOf(step.args);
-    const problem = skill === null ? null : agentSkillProblem(skill, lookup);
+    // One unavailable in this run (a retry's, gone from the store) loads: its step fails then.
+    const problem =
+      skill === null || unavailableSkill(skill) !== null
+        ? null
+        : agentSkillProblem(skill, lookup);
     if (problem !== null) {
       throw new Error(`${step.location.label}: agent: ${problem}`);
     }

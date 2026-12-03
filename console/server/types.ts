@@ -527,6 +527,21 @@ export interface IStoredSkillRef {
   version: number;
 }
 
+/** What a tests run took of the store's skills (its record), and why some are not there. */
+export interface IRunSkills {
+  skills: IStoredSkillRef[];
+  // The versions of the run it retries that the store no longer has; null: none.
+  skipped: string | null;
+}
+
+/** A skill as a run's folder gets it: its file, or none (yaml null) when the store lost it. */
+export interface IPlacedSkill {
+  name: string;
+  version: number;
+  // null: a retry's version the store no longer has, marked unavailable in the manifest.
+  yaml: string | null;
+}
+
 /** The tests written in the console (console/server/tests/test-stores.ts), by path under tests/. */
 export interface ITestStore {
   readonly kind: "working-tree" | "console" | "registry";

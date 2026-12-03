@@ -241,6 +241,18 @@ describe("checkVerdicts: several in one command", () => {
     );
   });
 
+  it("reads echoes chained across a line continued with a backslash", () => {
+    assert.deepEqual(
+      summary(
+        'echo "VERDICT 1 · yes · 0.9 · whole" && \\\necho "VERDICT 2 · no · 0.7 · cut"'
+      ),
+      [
+        [1, "pass", "whole"],
+        [2, "fail", "cut"],
+      ]
+    );
+  });
+
   it("keeps a ; or && inside the quotes as part of why", () => {
     assert.deepEqual(
       summary(

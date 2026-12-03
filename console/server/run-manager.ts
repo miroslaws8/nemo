@@ -857,6 +857,7 @@ export class RunManager implements ISweeper {
       author: null,
       storedTests: request.storedTests,
       storedTestsSkipped: null,
+      storedSkillsSkipped: null,
       storedSkills: null,
     });
     live.ingestNext = 0;
@@ -1114,6 +1115,7 @@ export class RunManager implements ISweeper {
       author: plan.author,
       storedTests: null,
       storedTestsSkipped: null,
+      storedSkillsSkipped: null,
       storedSkills: null,
     };
     // A run of tests takes the store's tests and skills (a retry its parent's), written into its
@@ -1121,9 +1123,7 @@ export class RunManager implements ISweeper {
     if (plan.agent === null && plan.author === null) {
       const parent =
         plan.parentId === null ? null : this.recordOf(plan.parentId);
-      // First: a retry whose parent's skill versions the store no longer has is refused before
-      // anything of it is written.
-      record.storedSkills = await placeSkillsOfRun({
+      const skills = await placeSkillsOfRun({
         runDir: runDirectory(id),
         parent: parent === null ? null : { skills: parent.storedSkills },
         supported: () =>
@@ -1131,6 +1131,8 @@ export class RunManager implements ISweeper {
         resolve: () => this.agents.skillsForSteps(plan.source, plan.env),
         yamlOf: (name, version) => this.agents.storedSkillYaml(name, version),
       });
+      record.storedSkills = skills.skills;
+      record.storedSkillsSkipped = skills.skipped;
       const decided = storedTestsOfRun({
         parentTests: parent === null ? null : parent.storedTests ?? [],
         supportsStored: await this.workspace.supports(

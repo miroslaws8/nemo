@@ -21,8 +21,12 @@ const storedSkillsManifestSchema = z.array(
   z.object({
     name: z.string().min(1),
     version: z.number().int().positive().nullable(),
+    // A retry's skill whose version the store no longer has: not placed, and never the repo's.
+    unavailable: z.boolean().optional(),
   })
 );
+
+type IManifestEntry = z.infer<typeof storedSkillsManifestSchema>[number];
 
 /** The folder of the console's stored skills for this run (E2E_STORED_SKILLS), or null. */
 export function storedSkillsFolder(): string | null {
@@ -30,7 +34,8 @@ export function storedSkillsFolder(): string | null {
   return folder === "" ? null : path.resolve(E2E_ROOT, folder);
 }
 
-function storedVersion(folder: string, name: string): number | null {
+// The manifest's entry for a skill, or null.
+function manifestEntry(folder: string, name: string): IManifestEntry | null {
   const file = path.join(folder, STORED_SKILLS_MANIFEST);
   if (!fs.existsSync(file)) {
     return null;
@@ -49,7 +54,20 @@ function storedVersion(folder: string, name: string): number | null {
   if (!parsed.success) {
     throw new Error(`${file}: ${z.prettifyError(parsed.error)}`);
   }
-  return parsed.data.find((entry) => entry.name === name)?.version ?? null;
+  return parsed.data.find((entry) => entry.name === name) ?? null;
+}
+
+/**
+ * Why a skill the console placed for this run cannot run (a retry of a run whose version of it
+ * the store no longer has), or null. A test naming it still loads; its agent step fails with this.
+ */
+export function unavailableSkill(name: string): string | null {
+  const stored = storedSkillsFolder();
+  const entry = stored === null ? null : manifestEntry(stored, name);
+  if (entry === null || entry.unavailable !== true) {
+    return null;
+  }
+  return `${name} v${entry.version ?? "?"} is no longer in the store`;
 }
 
 /** A skill by name: the console's placed one first, else the repo's; null when there is none. */
@@ -65,12 +83,16 @@ export const findAgentSkill: IAgentSkillLookup = (name) => {
   }
   const stored = storedSkillsFolder();
   if (stored !== null) {
+    // Unavailable in this run: never the repo's skill of that name in its place.
+    if (unavailableSkill(name) !== null) {
+      return null;
+    }
     const source = path.join(stored, name, SKILL_SOURCE);
     if (fs.existsSync(source)) {
       return {
         name,
         origin: "store",
-        version: storedVersion(stored, name),
+        version: manifestEntry(stored, name)?.version ?? null,
         yaml: fs.readFileSync(source, "utf8"),
         folder: null,
       };

@@ -285,6 +285,33 @@ test("an unknown skill is refused", () => {
   );
 });
 
+test("a test whose agent step names a skill unavailable in this run still loads (the step fails when it runs)", () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "stored-skills-"));
+  fs.writeFileSync(
+    path.join(folder, "stored-skills.json"),
+    JSON.stringify([{ name: "qa-gone", version: 3, unavailable: true }])
+  );
+  const before = process.env.E2E_STORED_SKILLS;
+  process.env.E2E_STORED_SKILLS = folder;
+  try {
+    assert.equal(
+      parseTestSuite(
+        "tests/demo/agent.test.yaml",
+        parseYamlText(AGENT_SUITE("ai", "qa-gone"), "agent"),
+        buildEnvironment("demo")
+      ).cases.length,
+      1
+    );
+  } finally {
+    if (before === undefined) {
+      delete process.env.E2E_STORED_SKILLS;
+    } else {
+      process.env.E2E_STORED_SKILLS = before;
+    }
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("a creates_data skill is refused", () => {
   const writer = REPO_SKILL.replace(
     "safety: read_only",

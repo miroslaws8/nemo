@@ -7,6 +7,7 @@ import {
   agentSkillProblem,
   findAgentSkill,
   STORED_SKILLS_MANIFEST,
+  unavailableSkill,
 } from "./agent-skills";
 
 function skillYaml(safety: string, summary = "Looks."): string {
@@ -27,7 +28,7 @@ function skillYaml(safety: string, summary = "Looks."): string {
 
 function storedFolder(
   skills: Record<string, string>,
-  manifest: { name: string; version: number }[]
+  manifest: { name: string; version: number; unavailable?: boolean }[]
 ): string {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "stored-skills-"));
   for (const [name, yaml] of Object.entries(skills)) {
@@ -82,6 +83,23 @@ test("a placed stored skill wins over the repo's, with its version from the mani
   assert.equal(found.version, 4);
   assert.equal(found.folder, null);
   assert.ok(found.yaml.includes("From the store."));
+});
+
+test("a placed skill marked unavailable (its version gone from the store) is never the repo's, and says so", () => {
+  const folder = storedFolder({}, [
+    { name: "qa-landing-mobile", version: 3, unavailable: true },
+  ]);
+  withStored(folder, () => {
+    assert.equal(findAgentSkill("qa-landing-mobile"), null);
+    assert.equal(
+      unavailableSkill("qa-landing-mobile"),
+      "qa-landing-mobile v3 is no longer in the store"
+    );
+    assert.equal(unavailableSkill("qa-other"), null);
+  });
+  withStored(null, () => {
+    assert.equal(unavailableSkill("qa-landing-mobile"), null);
+  });
 });
 
 test("an unknown name says where it looked", () => {

@@ -109,7 +109,8 @@ interface IRecorded {
 }
 
 // Where a segment ends: `&&`, `;` or a new line outside quotes. A backslash outside single quotes
-// escapes the next character; inside double quotes it stays (VERDICT_COMMAND reads it).
+// escapes the next character; inside double quotes it stays (VERDICT_COMMAND reads it). A backslash
+// before a new line joins the lines.
 const SEGMENT_ENDS = ["&&", ";", "\n"];
 
 /** A command's parts as the shell runs them one after another (`a && b`, `a; b`, one a line). */
@@ -120,7 +121,10 @@ function segmentsOf(command: string): string[] {
   for (let index = 0; index < command.length; index += 1) {
     const character = command[index] ?? "";
     if (character === "\\" && quote !== "'") {
-      current += command.slice(index, index + 2);
+      // A backslash at a line's end continues the line, as the shell reads it: both go.
+      if (command[index + 1] !== "\n") {
+        current += command.slice(index, index + 2);
+      }
       index += 1;
       continue;
     }

@@ -4,7 +4,11 @@ import type { TestInfo } from "@playwright/test";
 import { z } from "zod";
 import { withWritesBlocked } from "../ai/author/page-guards";
 import { DEFAULT_AUTHOR_IGNORE_WRITES } from "../ai/settings-schema";
-import { agentSkillProblem, findAgentSkill } from "../agent-skills";
+import {
+  agentSkillProblem,
+  findAgentSkill,
+  unavailableSkill,
+} from "../agent-skills";
 import { attachedTargetProblem, strayPages } from "../agent-browser";
 import { loadE2eConfig } from "../config";
 import { AGENT_NOTE, agentNoteSchema } from "../hermes/agent-note";
@@ -291,6 +295,10 @@ export const agentStep = defineStep({
   },
   run: async (args, context) => {
     const options = optionsOf(args);
+    const unavailable = unavailableSkill(options.skill);
+    if (unavailable !== null) {
+      throw new Error(`agent: ${unavailable}`);
+    }
     // Its arguments may come from ${…} (a template): checked again here.
     const problem = agentSkillProblem(options.skill, findAgentSkill);
     const skill = findAgentSkill(options.skill);

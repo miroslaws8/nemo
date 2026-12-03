@@ -194,6 +194,8 @@ export const runRecordSchema = z.object({
     .default(null),
   // Why it ran no stored tests though the store has some (a branch older than the store).
   storedTestsSkipped: z.string().nullable().default(null),
+  // The stored skill versions of the run it retries that the store no longer has (a retry).
+  storedSkillsSkipped: z.string().nullable().default(null),
   // The skills from the console's store its agent steps could name, by name and version; null: none.
   storedSkills: z
     .array(z.object({ name: z.string(), version: z.number() }))

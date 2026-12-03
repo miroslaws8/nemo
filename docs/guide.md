@@ -789,8 +789,10 @@ the Pixel 7 page.
 **Which skills.** The repo's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
 store's version for the environment's `skill_channel`, which the console writes into the run's
 folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs the versions
-its parent ran, taken from the store again (never from the parent's folder), and is refused when
-the store no longer has one.
+its parent ran, taken from the store again (never from the parent's folder). A version the store
+no longer has (its skill was deleted) is left out, with a note on the run: an agent step naming it
+fails ("agent: <skill> v<n> is no longer in the store"), never running the repo's skill of that
+name or another version; every other test runs as before.
 Of two skills with one name, the step runs the store's where the store wins (the skill store) and
 it has a version on the environment's channel, else the repo's: unlike an agent check, which
 offers no skill of that name until a version is promoted to prod, a step on prod then runs the
