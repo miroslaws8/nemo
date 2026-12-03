@@ -10,15 +10,16 @@ import {
 import { agentTestPath, runPath } from "@/lib/paths";
 import { linkOrigin, SAFETY_WORDS } from "@/lib/skills";
 import { RUN_STATUS_LOOKS, TONE_CLASSES } from "@/lib/status";
-import { KIND_WORDS, TEST_ROW_COLUMNS } from "@/lib/test-list";
+import { AI_BADGE, TEST_ROW_COLUMNS } from "@/lib/test-list";
 import { toneOfEnvironment } from "@/state/runs";
+import SkillChip from "./SkillChip.vue";
 import SkillChips from "./SkillChips.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StatusIcon from "./StatusIcon.vue";
 
-// An agent test in the Tests page's list: its safety as a dot · title · kind · name · description ·
-// its markers (where it comes from, what prod runs, a problem, why the console cannot run it, where
-// CI runs it) · its last check. The title is the row's link and stretches over it; what has a title
+// An agent test in the Tests page's list: its safety as a dot · title and the AI badge · name ·
+// description · its markers (where it comes from, what prod runs, a problem, why the console cannot
+// run it, where CI runs it) · its last check. The title is the row's link and stretches over it; what has a title
 // of its own (the dot, the markers, the last check, a link to its run) sits above that. Below `lg`
 // the name and CI's environments go, the description below `md`, the chips below `sm`, where the
 // last check also keeps only its own width: the title stays readable. The grid is the one every
@@ -68,16 +69,19 @@ const lastRun = computed(() => {
     >
       <span v-if="safety !== null" class="sr-only">{{ safety.label }}</span>
     </span>
-    <RouterLink
-      :to="agentTestPath(skill.name, linkOrigin(skill), branch)"
-      class="truncate font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-      >{{ skill.title ?? skill.name }}</RouterLink
-    >
-    <span
-      class="relative z-1 text-xs text-muted-foreground"
-      :title="KIND_WORDS.agent.title"
-      >{{ KIND_WORDS.agent.label }}</span
-    >
+    <span class="flex min-w-0 items-center gap-2">
+      <RouterLink
+        :to="agentTestPath(skill.name, linkOrigin(skill), branch)"
+        class="truncate font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        >{{ skill.title ?? skill.name }}</RouterLink
+      >
+      <SkillChip
+        tone="idle"
+        :label="AI_BADGE.agent.label"
+        :title="AI_BADGE.agent.title"
+        class="relative z-1 shrink-0"
+      />
+    </span>
     <span class="truncate font-mono text-xs text-faint max-lg:hidden">{{
       skill.name
     }}</span>

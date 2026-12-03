@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { testListSchema } from "@shared/api";
 import type { ITestProblem } from "@shared/types";
-import { SparklesIcon } from "@lucide/vue";
+import { ChevronRightIcon, SparklesIcon } from "@lucide/vue";
 import { useDebounceFn, useTitle } from "@vueuse/core";
 import { computed, ref, useId, watch } from "vue";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
+import AgentStepSkills from "@/components/AgentStepSkills.vue";
 import AuthorTestPanel from "@/components/AuthorTestPanel.vue";
 import NoteBanner from "@/components/NoteBanner.vue";
 import PageBar from "@/components/PageBar.vue";
@@ -20,20 +21,17 @@ import {
   useStoredTest,
 } from "@/composables/useTests";
 import { getJson, messageOf } from "@/lib/api";
-import {
-  newTestPath,
-  testPath as storedTestPath,
-  testsPath,
-} from "@/lib/paths";
+import { testPath as storedTestPath, testsPath } from "@/lib/paths";
 import { mayEditTests } from "@/state/access";
 import { openNewRun } from "@/state/dialogs";
 import type { ICrumb } from "@/types";
 
-// Writing a test in the console's store (docs/console-help.md → Tests): a new one (from a scaffold
-// or blank), or a new version of a stored one. The console checks the YAML at every pause (its
-// problems by line); Save adds it, or a version of it. Try it opens New run; Write with AI opens a
-// panel that has AI write it (an author run) and puts its draft in the editor, to be checked and
-// saved like any test. Leaving with text not saved asks first.
+// Writing a test in the console's store (docs/console-help.md → Tests): a new one (New test opens
+// it: from a scaffold or blank), or a new version of a stored one. The console checks the YAML at
+// every pause (its problems by line); Save adds it, or a version of it. Try it opens New run; Write
+// with AI opens a panel that has AI write it (an author run) and puts its draft in the editor, to
+// be checked and saved like any test. Its help lists the agent tests (skills) an `agent` step may name, loaded
+// when asked for. Leaving with text not saved asks first.
 
 const props = defineProps<{ path: string | null }>();
 const router = useRouter();
@@ -47,6 +45,7 @@ const checking = ref(false);
 const saving = ref(false);
 const saveError = ref<string | null>(null);
 const writingWithAi = ref(false);
+const skillsShown = ref(false);
 const draftNote = ref<{ tone: "pass" | "flaky"; text: string } | null>(null);
 
 const { value: current } = useStoredTest(() => props.path);
@@ -56,7 +55,7 @@ const editing = computed(() => mayEditTests());
 useTitle(
   computed(() =>
     props.path === null
-      ? "New YAML test · Tests · Nemo"
+      ? "New test · Tests · Nemo"
       : `New version of ${props.path} · Tests · Nemo`
   )
 );
@@ -68,12 +67,14 @@ watch(current, (test) => {
   }
 });
 
-const crumbs = computed((): ICrumb[] => [
-  { label: "Tests", to: testsPath() },
+const crumbs = computed((): ICrumb[] =>
   props.path === null
-    ? { label: "New test", to: newTestPath("yaml") }
-    : { label: props.path, to: storedTestPath(props.path), mono: true },
-]);
+    ? [{ label: "Tests", to: testsPath() }]
+    : [
+        { label: "Tests", to: testsPath() },
+        { label: props.path, to: storedTestPath(props.path), mono: true },
+      ]
+);
 
 /** The suite name a scaffold gets: the test file's name in words. */
 function suiteOf(path: string): string {
@@ -196,7 +197,7 @@ onBeforeRouteLeave(
 
 <template>
   <PageBar :crumbs="crumbs">
-    {{ path === null ? "New YAML test" : "New version" }}
+    {{ path === null ? "New test" : "New version" }}
   </PageBar>
 
   <div class="mx-auto w-full max-w-4xl space-y-5 px-4 py-6">
@@ -256,6 +257,23 @@ onBeforeRouteLeave(
         class="min-h-96 font-mono text-xs"
         spellcheck="false"
       />
+      <div class="space-y-1.5">
+        <Button
+          variant="ghost"
+          size="xs"
+          class="-mx-2 text-muted-foreground"
+          :aria-expanded="skillsShown"
+          @click="skillsShown = !skillsShown"
+        >
+          <ChevronRightIcon
+            class="transition-transform"
+            :class="skillsShown ? 'rotate-90' : ''"
+            aria-hidden="true"
+          />
+          Use an agent test (skill) by name
+        </Button>
+        <AgentStepSkills v-if="skillsShown" />
+      </div>
     </div>
 
     <ul v-if="problems.length > 0" class="space-y-1" aria-label="Problems">

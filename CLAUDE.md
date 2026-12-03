@@ -116,7 +116,10 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   (`console/server/authoring/`, `IRunKind`; `record.author`); adding a draft to the tests goes
   through `IWorkspace.saveTest` (the working tree writes, a git snapshot refuses).
 - The `agent` step (`engine/steps/agent.ts`, docs/guide.md → Agent steps) runs Hermes with a skill
-  in the test's own browser, attached over CDP. `engine/hermes/` holds what it shares with agent
+  in the test's own browser, attached over CDP: a skill by name, or the agent's part written in the
+  step (`agent: { do, fail_if, checks }`), which `engine/inline-agent.ts` fills into a skill.yaml
+  and renders like a named one (never a second path for Hermes); only its `fail_if` fails, the
+  rest it finds is an `ai review` note. `engine/hermes/` holds what it shares with agent
   checks (the dependency-free `.mts` modules: config, stream, verdicts, screenshots, spend) and
   its own `step.ts` (a Hermes home per step under the run folder, the time cap, the kill). Only a
   test that `yaml.spec.ts` annotates `agent-step` (`caseDetails` in `engine/step-tree.ts`) gets
@@ -249,8 +252,10 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   YAML tests (the test store and the branch's files) and agent tests (skills: the skill store and
   the branch's). Its words are "YAML test" and "agent test", never "skill" (the files keep their
   names: `skill.yaml`, `SKILL.md`); the old `/skills…` routes redirect to `/tests…`
-  (`lib/legacy-routes.ts`). **New test** asks the kind (`TestNewPage.vue`), each greyed by its
-  own rule (`mayEditTests`, `mayEditSkills`). An agent step's note shows on its step's row
+  (`lib/legacy-routes.ts`). The list has no kind column: an "AI" badge marks an agent test and a
+  YAML test with an `agent` step. **New test** is the YAML editor (`TestEditPage.vue`: a scaffold,
+  blank, or Write with AI), never a choice of kind; agent tests are still made and edited on their
+  own pages (`/tests/new/agent…`, `mayEditSkills`). An agent step's note shows on its step's row
   (`StepAgentResult.vue`, `console/shared/agent-step.ts`).
 - The model proxy (`console/server/ai/`): a server console's runs call `POST /api/ai/complete` with
   a run token (`RunTokens`, `QA_AI_PROXY_*`), and the console takes the model, host, key and prices

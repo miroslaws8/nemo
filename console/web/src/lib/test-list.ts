@@ -4,23 +4,28 @@ import type { ITestListGroup, ITestListRow, ITestKind } from "@/types";
 // The Tests page's one list: an environment's YAML tests (the branch's files and the test store's)
 // and its agent tests (the branch's and the skill store's), grouped by where they come from (the
 // console's stores first, then the repo), YAML before agent in each. Both kinds of row share one
-// grid (TEST_ROW_COLUMNS): dot · name · kind · its id (from `lg`) · description (from `md`) ·
-// markers · last check. Every column template is a whole class name, so Tailwind finds it.
+// grid (TEST_ROW_COLUMNS): dot · name (with the AI badge) · its id (from `lg`) · description
+// (from `md`) · markers · last check. Every column template is a whole class name, so Tailwind
+// finds it.
 
 export const TEST_ROW_COLUMNS =
-  "grid-cols-[6px_minmax(0,1fr)_3rem_minmax(0,auto)_auto] sm:grid-cols-[6px_minmax(8rem,1fr)_3rem_minmax(0,12rem)_9rem] md:grid-cols-[6px_minmax(8rem,2fr)_3rem_minmax(0,3fr)_minmax(0,10rem)_9rem] lg:grid-cols-[6px_minmax(8rem,2fr)_3rem_10rem_minmax(0,3fr)_minmax(0,10rem)_9rem] xl:grid-cols-[6px_minmax(8rem,2fr)_3rem_10rem_minmax(0,3fr)_minmax(0,12rem)_9rem]";
+  "grid-cols-[6px_minmax(0,1fr)_minmax(0,auto)_auto] sm:grid-cols-[6px_minmax(8rem,1fr)_minmax(0,12rem)_9rem] md:grid-cols-[6px_minmax(8rem,2fr)_minmax(0,3fr)_minmax(0,10rem)_9rem] lg:grid-cols-[6px_minmax(8rem,2fr)_10rem_minmax(0,3fr)_minmax(0,10rem)_9rem] xl:grid-cols-[6px_minmax(8rem,2fr)_10rem_minmax(0,3fr)_minmax(0,12rem)_9rem]";
 
-/** How the Kind column says a kind. */
-export const KIND_WORDS: Record<ITestKind, { label: string; title: string }> = {
-  yaml: { label: "YAML", title: "A YAML test: Playwright runs its steps" },
+/** The AI badge's words: on an agent test (a skill), and on a YAML test with an `agent` step. */
+export const AI_BADGE: Record<ITestKind, { label: string; title: string }> = {
+  yaml: {
+    label: "AI",
+    title: "An AI agent looks at the page in this test (an agent step)",
+  },
   agent: {
-    label: "Agent",
-    title: "An agent test: an AI agent follows it in the browser",
+    label: "AI",
+    title: "An agent test (skill): an AI agent follows it in the browser",
   },
 };
 
 function yamlRows(list: ITestList, stored: boolean): ITestListRow[] {
   const shadowed = new Set(list.shadowed);
+  const agent = new Set(list.agent);
   return stored
     ? list.stored.map((test) => ({
         kind: "yaml",
@@ -29,6 +34,7 @@ function yamlRows(list: ITestList, stored: boolean): ITestListRow[] {
         stored: test,
         shadowed: false,
         replaces: shadowed.has(test.path),
+        agent: agent.has(test.path),
       }))
     : list.repo.map((file) => ({
         kind: "yaml",
@@ -37,6 +43,7 @@ function yamlRows(list: ITestList, stored: boolean): ITestListRow[] {
         stored: null,
         shadowed: shadowed.has(file),
         replaces: false,
+        agent: agent.has(file),
       }));
 }
 

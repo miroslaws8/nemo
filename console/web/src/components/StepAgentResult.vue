@@ -11,8 +11,9 @@ import StatusGlyph from "./StatusGlyph.vue";
 import StepAiCheck from "./StepAiCheck.vue";
 
 // What an `agent` step did, under its step's row: how it ended (and why), the skill it ran (the
-// repo's, or the console's store's version), each check the skill recorded as an ai_check's row
-// shows it, the screenshots it saved, and Hermes's report, folded until asked for.
+// repo's, the console's store's version, or the agent's part written in the test), each check the
+// skill recorded as an ai_check's row shows it, the screenshots it saved, and Hermes's report,
+// folded until asked for.
 
 const props = defineProps<{
   runId: string;
@@ -27,6 +28,9 @@ const look = computed(() => AGENT_STEP_LOOKS[props.agent.note.outcome]);
 
 const skill = computed(() => {
   const note = props.agent.note;
+  if (note.inline === true) {
+    return "written in the test";
+  }
   return note.origin === "store"
     ? `${note.skill} v${note.version ?? "?"} (the console's store)`
     : note.skill;

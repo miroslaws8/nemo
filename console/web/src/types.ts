@@ -245,6 +245,8 @@ export type ITestListRow =
       shadowed: boolean;
       // A stored test that replaces the branch's file of its path.
       replaces: boolean;
+      // Its text has an `agent` step (the AI badge).
+      agent: boolean;
     }
   | { kind: "agent"; key: string; skill: ISkillSummary };
 

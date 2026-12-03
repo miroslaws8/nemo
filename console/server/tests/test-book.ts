@@ -1,3 +1,4 @@
+import { hasAgentStep } from "../../shared/agent-step";
 import type { IStoredTest, ITestCheck, ITestList } from "../../shared/types";
 import { HttpError } from "../http-error";
 import type { ISkillStore } from "../skills/skill-stores";
@@ -10,8 +11,20 @@ import { checkStoredPath } from "./test-stores";
 
 /** The repository's tests a branch has for an environment, by path under tests/. */
 export interface ITestRepoView {
-  files(env: string): Promise<string[]>;
+  files(env: string): Promise<ITestRepoFiles>;
 }
+
+/** A branch's tests: their paths under tests/, the commit they come from and how to read one. */
+export interface ITestRepoFiles {
+  paths: string[];
+  // null: the working tree, which changes (what is read from it is never kept).
+  sha: string | null;
+  // A test's text by its path under tests/ (null: it has none).
+  read(testPath: string): Promise<string | null>;
+}
+
+// A commit's files never change: whether one has an agent step is kept, up to this many files.
+const AGENT_FILES_KEPT = 5000;
 
 export class TestBook {
   constructor(
@@ -21,16 +34,30 @@ export class TestBook {
     private readonly skills: ISkillStore
   ) {}
 
+  // Whether a commit's file has an agent step, by "<sha>:<path>".
+  private readonly agentFiles = new Map<string, boolean>();
+
   async list(env: string): Promise<ITestList> {
-    const repo = [...new Set(await this.repo.files(env))].sort();
+    const files = await this.repo.files(env);
+    const repo = [...new Set(files.paths)].sort();
     const stored = this.store.list().map((entry) => this.detailOf(entry));
     const inRepo = new Set(repo);
+    const storedPaths = new Set(stored.map((test) => test.path));
+    // A path the store has is told by the stored text (both of its rows get its badge).
+    const repoAgent = await this.agentPaths(
+      files,
+      repo.filter((path) => !storedPaths.has(path))
+    );
+    const storedAgent = stored
+      .filter((test) => hasAgentStep(test.yaml))
+      .map((test) => test.path);
     return {
       repo,
       stored,
       shadowed: this.store.wins
         ? stored.map((test) => test.path).filter((path) => inRepo.has(path))
         : [],
+      agent: [...new Set([...repoAgent, ...storedAgent])].sort(),
     };
   }
 
@@ -90,6 +117,32 @@ export class TestBook {
   async remove(testPath: string): Promise<{ deleted: string }> {
     await this.store.remove(checkStoredPath(testPath));
     return { deleted: testPath };
+  }
+
+  /** The paths among `paths` whose file on the branch has an agent step. */
+  private async agentPaths(
+    files: ITestRepoFiles,
+    paths: string[]
+  ): Promise<string[]> {
+    const found = await Promise.all(
+      paths.map(async (testPath) => {
+        const key = files.sha === null ? null : `${files.sha}:${testPath}`;
+        const known = key === null ? undefined : this.agentFiles.get(key);
+        if (known !== undefined) {
+          return known;
+        }
+        const text = await files.read(testPath);
+        const agent = text !== null && hasAgentStep(text);
+        if (key !== null) {
+          if (this.agentFiles.size >= AGENT_FILES_KEPT) {
+            this.agentFiles.clear();
+          }
+          this.agentFiles.set(key, agent);
+        }
+        return agent;
+      })
+    );
+    return paths.filter((_testPath, index) => found[index] === true);
   }
 
   private requireClean(testPath: string, yaml: string): void {

@@ -10,7 +10,6 @@ import AgentTestNewPage from "@/pages/AgentTestNewPage.vue";
 import AgentTestPage from "@/pages/AgentTestPage.vue";
 import AgentTestUploadPage from "@/pages/AgentTestUploadPage.vue";
 import TestEditPage from "@/pages/TestEditPage.vue";
-import TestNewPage from "@/pages/TestNewPage.vue";
 import TestPage from "@/pages/TestPage.vue";
 import TestsPage from "@/pages/TestsPage.vue";
 import TrackerPage from "@/pages/TrackerPage.vue";
@@ -58,17 +57,16 @@ export const router = createRouter({
       }),
     },
     {
+      // A new test is the editor; ?kind=agent (the old kind chooser's) the agent test pages.
       path: "/tests/new",
       name: "new-test",
-      component: TestNewPage,
-      props: (route) => ({ kind: kindOf(route.query.kind) }),
-    },
-    {
-      path: "/tests/new/yaml",
-      name: "new-yaml-test",
       component: TestEditPage,
       props: { path: null },
+      beforeEnter: (to) =>
+        kindOf(to.query.kind) === "agent" ? { name: "new-agent-test" } : true,
     },
+    // The editor's old address.
+    { path: "/tests/new/yaml", redirect: { name: "new-test" } },
     {
       path: "/tests/new/agent",
       name: "new-agent-test",

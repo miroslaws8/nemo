@@ -470,6 +470,8 @@ export const testListSchema = z.object({
   repo: z.array(z.string()),
   stored: z.array(storedTestSchema),
   shadowed: z.array(z.string()),
+  // The paths (repo's and store's) whose text has an `agent` step: the list's AI badge.
+  agent: z.array(z.string()),
 });
 
 export const testProblemSchema = z.object({

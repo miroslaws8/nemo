@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { agentStepsByStep } from "../shared/agent-step.ts";
+import { agentStepsByStep, hasAgentStep } from "../shared/agent-step.ts";
 
 // An `agent` step's row (console/shared/agent-step.ts): the n-th agent note of the test belongs to
 // the n-th agent step that ran; its checks name their screenshots by attachment.
@@ -102,5 +102,51 @@ describe("agentStepsByStep", () => {
       attachments: [],
     });
     assert.equal(rows.size, 0);
+  });
+});
+
+describe("an inline agent step's note", () => {
+  it("keeps inline: true, which the step's row says instead of a skill", () => {
+    const inline = JSON.parse(note("The menu opens", "RESULT: PASS", null));
+    const rows = agentStepsByStep({
+      steps: [{ stepId: "s1", title: "1 agent: Open the menu" }],
+      annotations: [
+        {
+          type: "agent",
+          description: JSON.stringify({
+            ...inline,
+            origin: "repo",
+            inline: true,
+          }),
+        },
+      ],
+      attachments: [],
+    });
+    assert.equal(rows.get("s1")?.note.inline, true);
+    assert.equal(rows.get("s1")?.note.origin, "repo");
+  });
+});
+
+describe("hasAgentStep", () => {
+  it("finds a step naming a skill, a skill with arguments and the agent's part written inline", () => {
+    assert.equal(hasAgentStep("steps:\n  - agent: qa-landing-mobile\n"), true);
+    assert.equal(
+      hasAgentStep("steps:\n      - agent:\n          skill: qa-menu\n"),
+      true
+    );
+    assert.equal(
+      hasAgentStep("steps:\n  - agent: { do: Open the menu, fail_if: x }\n"),
+      true
+    );
+    assert.equal(hasAgentStep("steps:\n  - { agent: qa-menu }\n"), true);
+    assert.equal(hasAgentStep("steps:\r\n  - agent: qa-menu\r\n"), true);
+  });
+
+  it("does not take a comment, another step or a word in a value for one", () => {
+    assert.equal(hasAgentStep("steps:\n  # - agent: qa-menu\n"), false);
+    assert.equal(hasAgentStep("steps:\n  - goto: /agent\n"), false);
+    assert.equal(hasAgentStep("steps:\n  - click: agent: x\n"), false);
+    assert.equal(hasAgentStep("steps:\n  - agents: qa-menu\n"), false);
+    assert.equal(hasAgentStep(""), false);
   });
 });

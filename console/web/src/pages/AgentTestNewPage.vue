@@ -31,7 +31,6 @@ import { useSkillList, useSkillTemplates } from "@/composables/useSkills";
 import {
   agentTestsPath,
   composeAgentTestPath,
-  newTestPath,
   uploadAgentTestPath,
   writtenAgentTestPath,
 } from "@/lib/paths";
@@ -156,12 +155,7 @@ function copy(): void {
 </script>
 
 <template>
-  <PageBar
-    :crumbs="[
-      { label: 'Tests', to: agentTestsPath() },
-      { label: 'New test', to: newTestPath('agent') },
-    ]"
-  >
+  <PageBar :crumbs="[{ label: 'Tests', to: agentTestsPath() }]">
     New agent test
   </PageBar>
 

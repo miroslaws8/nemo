@@ -64,3 +64,13 @@ export function agentStepsByStep(
   }
   return rows;
 }
+
+// A step of a test file that is an `agent` step, from its text: `- agent: …` (a skill's name, the
+// skill with arguments, or the agent's part written inline) or `- { agent: … }`. A comment is
+// not a step; text inside a block scalar that looks like one is taken for one (cheap, rare).
+const AGENT_STEP_LINE = /^[ \t]*-[ \t]+(?:\{[ \t]*)?agent[ \t]*:/m;
+
+/** Whether a test file's text has an `agent` step (the Tests page's AI badge). */
+export function hasAgentStep(text: string): boolean {
+  return AGENT_STEP_LINE.test(text);
+}

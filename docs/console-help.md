@@ -206,7 +206,8 @@ test ends, under that step you see:
 | **Agent: out of time** (grey) | The agent did not finish within its time limit. | fails |
 | **Agent did not run** (grey) | No agent ran: AI is off here, the run's AI budget is spent, or no AI key. | passes, but **you should look** |
 
-Next to it: the agent test's name (with its version when it comes from the console) and the model.
+Next to it: the agent test's name (with its version when it comes from the console), or **written
+in the test** when the agent's part is written in the step itself, and the model.
 Below: each of its questions as **AI: yes**, **AI: no** or **AI unsure**, with how sure and the
 screenshot (as in [AI answers in an agent check](#ai-answers-in-an-agent-check)); the agent's
 screenshots (click one for full size; a dashed camera means your role may not open this
@@ -303,17 +304,17 @@ on one step does not fail it by itself. The agent test decides which problems ar
 
 ## Tests
 
-**Tests** in the sidebar lists an environment's tests (pick it at the top), of two kinds, shown in
-the **Kind** column:
+**Tests** in the sidebar lists an environment's tests (pick it at the top) in one list:
 
-- **YAML**: steps written in a test file, which the computer runs exactly as written.
-- **Agent**: a plan an AI agent follows in the browser — where to go, what to do, which
-  screenshots to take, which questions to answer and when to fail. An agent check runs one on its
-  own; a YAML test can run one as a step.
+- **YAML tests**: steps written in a test file, which the computer runs exactly as written.
+- **Agent tests** (skills): a plan an AI agent follows in the browser — where to go, what to do,
+  which screenshots to take, which questions to answer and when to fail. An agent check runs one
+  on its own; a YAML test can run one as a step.
 
-**All** / **YAML** / **Agent** at the top narrows the list. Tests are grouped by where they come
-from: **Written in the console** first, then **In the repo** (the branch's own, from git,
-read-only). A YAML test written here with the path of a branch's file replaces it in runs; the
+A small **AI** tag marks an agent test, and a YAML test with an agent step (an AI agent looks at
+the page in it). **All** / **YAML** / **Agent** at the top narrows the list. Tests are grouped by
+where they come from: **Written in the console** first, then **In the repo** (the branch's own,
+from git, read-only). A YAML test written here with the path of a branch's file replaces it in runs; the
 branch's is then crossed out and marked **Replaced**.
 
 An agent row shows a dot for what it changes — **Read-only** (nothing), **Records activity**
@@ -324,22 +325,29 @@ not run it; and its last check (or **No check yet**).
 
 ### New test
 
-Click **New test** and pick the kind: **YAML test** or **Agent test**. A greyed-out kind says why
-(often the role: on a team console a YAML test takes a runner, an agent test an operator).
+Click **New test**: the editor opens. A greyed-out button says why (often the role: on a team
+console a test takes a runner).
 
-- **YAML test**: give its path under tests/ (`staging/pricing.test.yaml`: the first folder decides
-  where it runs), start from a scaffold or blank, and write it. Or click **Write with AI**: say
-  in plain words what to check, pick an environment that is not guarded and click **Write the
-  test**. The AI walks it in the browser (the panel shows its step; **Open the run** shows it
-  all), runs the test once, and puts the draft in the editor (and its path, if you gave none). The
-  console checks it as you type and lists any problem with its line. **Save the test** keeps it.
-- **Agent test**: write in the box at the top what the agent should check and click **Write the
-  test** (**⌘↵**): the AI writes it and opens it in the form, already checked. **Or start from** a
-  template, **Copy an existing agent test** or **Upload or paste a skill.yaml**. In the form, give
-  it a **Name** (`qa-` then lowercase letters, digits and hyphens). **Form** / **YAML** switches
-  between the form and the file. **What the console finds** checks it as you type and lists each
-  problem at its field, or says **Ready to add**. Click **Add agent test**; the line beside the
-  button says where it goes on this console.
+Give its path under tests/ (`staging/pricing.test.yaml`: the first folder decides where it runs),
+start from a scaffold or blank, and write it. Or click **Write with AI**: say in plain words what
+to check, pick an environment that is not guarded and click **Write the test**. The AI walks it in
+the browser (the panel shows its step; **Open the run** shows it all), runs the test once, and puts
+the draft in the editor (and its path, if you gave none). The console checks it as you type and
+lists any problem with its line. **Save the test** keeps it.
+
+To have an AI agent look at the page in a test, write its part in a step
+(`- agent: { do: …, fail_if: …, checks: … }`, docs/guide.md → Agent steps), or name an agent test:
+**Use an agent test (skill) by name** under the editor lists the ones a step may name, each with its
+step (`- agent: <name>`) to copy.
+
+A new agent test is made on its own pages: pick **Agent** at the top of Tests, then **New agent
+test** (or open `/tests/new/agent`; on a team console it takes an operator). Write in the box at the
+top what the agent should check and click **Write the test** (**⌘↵**): the AI writes it and opens
+it in the form, already checked. **Or start from** a template, **Copy an existing agent test** or
+**Upload or paste a skill.yaml**. In the form, give it a **Name** (`qa-` then lowercase letters,
+digits and hyphens). **Form** / **YAML** switches between the form and the file. **What the console
+finds** checks it as you type and lists each problem at its field, or says **Ready to add**. Click
+**Add agent test**; the line beside the button says where it goes on this console.
 
 ### A YAML test
 

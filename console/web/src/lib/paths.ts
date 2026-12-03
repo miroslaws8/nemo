@@ -44,7 +44,7 @@ export function agentTestPath(
   }`;
 }
 
-/** Where a new test starts: YAML or agent (`kind` puts that one first). */
+/** Where a new test starts: the editor; `kind` "agent" a new agent test (its own pages). */
 export function newTestPath(kind: ITestKind | null = null): string {
   return kind === null
     ? "/tests/new"
@@ -150,7 +150,7 @@ export function testPath(testPath: string): string {
 /** The editor: a new test (null), or a new version of a stored one. */
 export function editTestPath(testPath: string | null): string {
   return testPath === null
-    ? "/tests/new/yaml"
+    ? "/tests/new"
     : `/tests/edit/${encodeURIComponent(testPath)}`;
 }
 

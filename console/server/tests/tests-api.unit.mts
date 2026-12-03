@@ -22,15 +22,38 @@ const GOOD = [
 // A console without skills of its own: agent steps name the repo's.
 const NO_STORED_SKILLS = new WorkingTreeSkills();
 
-function book(repoFiles: string[] = []): TestBook {
+const AGENT_STEP =
+  "\n      - agent: { do: Open the menu, fail_if: It does not open }\n";
+
+// The branch's files: each path with its text (null: GOOD), read as the list asks.
+function book(
+  repoFiles: string[] | Record<string, string> = [],
+  sha: string | null = null
+): { book: TestBook; reads: string[] } {
   const store = new ConsoleTests(
     fs.mkdtempSync(path.join(os.tmpdir(), "book-"))
   );
-  return new TestBook(
-    store,
-    { files: async () => repoFiles },
-    NO_STORED_SKILLS
-  );
+  const texts: Record<string, string> = Array.isArray(repoFiles)
+    ? Object.fromEntries(repoFiles.map((file) => [file, GOOD]))
+    : repoFiles;
+  const reads: string[] = [];
+  return {
+    book: new TestBook(
+      store,
+      {
+        files: async () => ({
+          paths: Object.keys(texts),
+          sha,
+          read: async (file: string) => {
+            reads.push(file);
+            return texts[file] ?? null;
+          },
+        }),
+      },
+      NO_STORED_SKILLS
+    ),
+    reads,
+  };
 }
 
 describe("checking a test", () => {
@@ -108,7 +131,7 @@ describe("checking a test", () => {
 
 describe("the test book", () => {
   it("a nested path is added, read back and refused when it has errors", async () => {
-    const tests = book();
+    const { book: tests } = book();
     const detail = await tests.add(
       "regression/quizzes/x.test.yaml",
       GOOD,
@@ -123,7 +146,7 @@ describe("the test book", () => {
   });
 
   it("a stale basedOn is refused with 409", async () => {
-    const tests = book();
+    const { book: tests } = book();
     await tests.add("demo/x.test.yaml", GOOD, "ann");
     await assert.rejects(
       tests.replace(
@@ -137,7 +160,7 @@ describe("the test book", () => {
   });
 
   it("a stored path that is also the branch's file is shadowed", async () => {
-    const tests = book(["demo/x.test.yaml", "demo/other.test.yaml"]);
+    const { book: tests } = book(["demo/x.test.yaml", "demo/other.test.yaml"]);
     await tests.add("demo/x.test.yaml", GOOD, "ann");
     const list = await tests.list("demo");
     assert.deepEqual(list.shadowed, ["demo/x.test.yaml"]);
@@ -146,6 +169,52 @@ describe("the test book", () => {
       list.stored.map((entry) => entry.path),
       ["demo/x.test.yaml"]
     );
+  });
+
+  it("names the tests whose text has an agent step, the repo's and the store's", async () => {
+    const { book: tests } = book({
+      "demo/plain.test.yaml": GOOD,
+      "demo/looks.test.yaml": `${GOOD}${AGENT_STEP}`,
+      "demo/named.test.yaml": `${GOOD}\n      - agent: qa-landing-mobile\n`,
+    });
+    await tests.add(
+      "regression/stored-looks.test.yaml",
+      `${GOOD.replace("tier: smoke", "tier: ai")}${AGENT_STEP}`,
+      "ann"
+    );
+    await tests.add("regression/stored-plain.test.yaml", GOOD, "ann");
+    const list = await tests.list("demo");
+    assert.deepEqual(list.agent, [
+      "demo/looks.test.yaml",
+      "demo/named.test.yaml",
+      "regression/stored-looks.test.yaml",
+    ]);
+  });
+
+  it("a stored test decides for its path: the repo's file of that path is not read", async () => {
+    const { book: tests, reads } = book({
+      "demo/x.test.yaml": `${GOOD}${AGENT_STEP}`,
+    });
+    await tests.add("demo/x.test.yaml", GOOD, "ann");
+    const list = await tests.list("demo");
+    assert.deepEqual(list.agent, []);
+    assert.deepEqual(reads, []);
+  });
+
+  it("a commit's files are read once; the working tree's at every listing", async () => {
+    const commit = book(
+      { "demo/x.test.yaml": `${GOOD}${AGENT_STEP}` },
+      "abc123"
+    );
+    await commit.book.list("demo");
+    assert.deepEqual((await commit.book.list("demo")).agent, [
+      "demo/x.test.yaml",
+    ]);
+    assert.deepEqual(commit.reads, ["demo/x.test.yaml"]);
+    const tree = book({ "demo/x.test.yaml": GOOD });
+    await tree.book.list("demo");
+    await tree.book.list("demo");
+    assert.deepEqual(tree.reads, ["demo/x.test.yaml", "demo/x.test.yaml"]);
   });
 });
 

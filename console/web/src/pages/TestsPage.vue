@@ -23,17 +23,19 @@ import { useTestList } from "@/composables/useTests";
 import { newTestPath, testPath, testsPath } from "@/lib/paths";
 import { sourceWords, STORE_WORDS } from "@/lib/skills";
 import { TONE_CLASSES } from "@/lib/status";
-import { KIND_WORDS, TEST_ROW_COLUMNS, testListGroups } from "@/lib/test-list";
+import { AI_BADGE, TEST_ROW_COLUMNS, testListGroups } from "@/lib/test-list";
 import { mayEditSkills, mayEditTests } from "@/state/access";
 import { consoleConfig, environmentNamed } from "@/state/config";
 import type { IPermission, ITestKind } from "@/types";
 
-// The tests of an environment (docs/console-help.md → Tests), of two kinds: YAML tests (Playwright
-// runs them) and agent tests (Hermes follows them). Each kind comes from the branch (read-only:
-// they change in git) and from the console's store, where a person writes them; `kind` shows one
-// kind only. A stored YAML test with the path of a branch's file replaces it in runs; of two agent
-// tests of one name, the row says which runs. `branch` (the old Skills page's ref) picks the
-// branch of the agent tests; by default it is the environment's.
+// The tests of an environment in one list (docs/console-help.md → Tests): YAML tests (Playwright
+// runs them) and agent tests (skills: Hermes follows them), each with an AI badge when an AI agent
+// looks at the page in it. Each comes from the branch (read-only: they change in git) and from the
+// console's store, where a person writes them; `kind` shows one kind only. A stored YAML test with
+// the path of a branch's file replaces it in runs; of two agent tests of one name, the row says
+// which runs. `branch` (the old Skills page's ref) picks the branch of the agent tests; by default
+// it is the environment's. New test opens the editor; with the agent tests shown, the agent test
+// pages (/tests/new?kind=agent).
 
 const props = defineProps<{
   env: string | null;
@@ -135,22 +137,19 @@ const testStore = computed(
 );
 const storeWords = computed(() => STORE_WORDS[testStore.value.kind]);
 
-// New test opens the chooser while either kind may be added (it greys the other, saying why).
-const writing = computed((): IPermission => {
-  const permissions = [mayEditTests(), mayEditSkills()];
-  if (permissions.some((permission) => permission.allowed)) {
-    return { allowed: true, reason: null };
-  }
-  const reasons = [
-    ...new Set(permissions.map((permission) => permission.reason ?? "")),
-  ].filter((reason) => reason !== "");
-  return { allowed: false, reason: reasons.join(" ") };
-});
+// New test: the YAML editor; with only the agent tests shown, a new agent test (its own pages,
+// its own rule of who may add one).
+const writing = computed(
+  (): IPermission => (props.kind === "agent" ? mayEditSkills() : mayEditTests())
+);
+const newLabel = computed(() =>
+  props.kind === "agent" ? "New agent test" : "New test"
+);
 
 const KIND_FILTERS: { value: "all" | ITestKind; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "yaml", label: KIND_WORDS.yaml.label },
-  { value: "agent", label: KIND_WORDS.agent.label },
+  { value: "yaml", label: "YAML" },
+  { value: "agent", label: "Agent" },
 ];
 const SKELETON_ROWS = 6;
 
@@ -212,12 +211,12 @@ function pickKind(value: unknown): void {
         <Button v-if="writing.allowed" size="sm" as-child>
           <RouterLink :to="newTestPath(kind)">
             <PlusIcon aria-hidden="true" />
-            <span class="max-sm:sr-only">New test</span>
+            <span class="max-sm:sr-only">{{ newLabel }}</span>
           </RouterLink>
         </Button>
         <Button v-else size="sm" disabled :aria-describedby="describedBy">
           <PlusIcon aria-hidden="true" />
-          <span class="max-sm:sr-only">New test</span>
+          <span class="max-sm:sr-only">{{ newLabel }}</span>
         </Button>
       </DisabledReason>
     </template>
@@ -281,7 +280,7 @@ function pickKind(value: unknown): void {
           :branch="branch"
           :now="now"
         />
-        <!-- A YAML test, on the same grid: its path · kind · where it comes from. -->
+        <!-- A YAML test, on the same grid: its path (and the AI badge) · where it comes from. -->
         <div
           v-else
           class="relative grid h-[38px] items-center gap-3 border-b border-border/60 px-4 text-sm transition-colors hover:bg-muted has-[a:focus-visible]:bg-muted"
@@ -292,25 +291,29 @@ function pickKind(value: unknown): void {
             :class="TONE_CLASSES.idle.bar"
             aria-hidden="true"
           />
-          <RouterLink
-            v-if="row.stored !== null"
-            :to="testPath(row.path)"
-            class="truncate font-mono text-xs font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-            :title="row.path"
-            >{{ row.path }}</RouterLink
-          >
-          <span
-            v-else
-            class="truncate font-mono text-xs"
-            :class="row.shadowed ? 'text-muted-foreground line-through' : ''"
-            :title="row.path"
-            >{{ row.path }}</span
-          >
-          <span
-            class="relative z-1 text-xs text-muted-foreground"
-            :title="KIND_WORDS.yaml.title"
-            >{{ KIND_WORDS.yaml.label }}</span
-          >
+          <span class="flex min-w-0 items-center gap-2">
+            <RouterLink
+              v-if="row.stored !== null"
+              :to="testPath(row.path)"
+              class="truncate font-mono text-xs font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+              :title="row.path"
+              >{{ row.path }}</RouterLink
+            >
+            <span
+              v-else
+              class="truncate font-mono text-xs"
+              :class="row.shadowed ? 'text-muted-foreground line-through' : ''"
+              :title="row.path"
+              >{{ row.path }}</span
+            >
+            <SkillChip
+              v-if="row.agent"
+              tone="idle"
+              :label="AI_BADGE.yaml.label"
+              :title="AI_BADGE.yaml.title"
+              class="relative z-1 shrink-0"
+            />
+          </span>
           <span class="max-lg:hidden" />
           <span class="max-md:hidden" />
           <span
