@@ -104,7 +104,8 @@ An environment can run as a device (`device: Pixel 7`) and without an account;
 ### 🖥️ A console for the team
 
 Start runs, watch each step live with its screenshot, stop, retry the failed tests, clean up,
-follow CI runs, file a failure in [Jira or ClickUp](docs/trackers.md) in two clicks. Locally with no sign-in, or on a server with OAuth sign-in, roles (viewer,
+follow CI runs, file a failure in [Jira or ClickUp](docs/trackers.md) in two clicks. QA people
+write and version tests right in the console, no git needed ([Test store](docs/guide.md#test-store)). Locally with no sign-in, or on a server with OAuth sign-in, roles (viewer,
 runner, operator), guarded environments and an audit log.
 
 </td>

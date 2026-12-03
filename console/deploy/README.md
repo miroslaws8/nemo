@@ -76,8 +76,8 @@ you control.
   cannot have a spend limit), with a monthly limit → `QA_CONSOLE_ANTHROPIC_API_KEY`.
 
 With neither key the console runs no agent checks. Besides the providers' limits, the console
-stops checks for the rest of the day (UTC) once they spent `QA_CONSOLE_AGENT_DAILY_USD` (default
-`5`, at list prices, both providers together).
+stops its AI for the rest of the day (UTC) once agent checks and runs' model calls together spent
+`QA_CONSOLE_AI_DAILY_USD` (default $20, at list prices, both providers together).
 
 ### 1.4 The skill store (optional)
 
@@ -121,7 +121,8 @@ QA_CONSOLE_USERS_FILE: /config/users.yaml
 QA_CONSOLE_GIT_URL: https://github.com/<owner>/nemo.git
 QA_CONSOLE_MAX_ACTIVE_RUNS: "1"
 # QA_CONSOLE_BITBUCKET_REPOSITORY: <workspace>/<repository>   # the CI tab, with its token
-# QA_CONSOLE_AGENT_DAILY_USD: "5"
+# QA_CONSOLE_AI_DAILY_USD: "20"           # the console's whole AI, a day
+# QA_CONSOLE_TESTS_STORE: s3              # tests written in the console, in the skill bucket
 # QA_CONSOLE_SKILLS_BUCKET: nemo-skills   # step 4, together with the key in the Secret
 ```
 

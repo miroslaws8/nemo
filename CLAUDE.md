@@ -213,6 +213,19 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   and the pages share `useSkillEditor` and `SkillCheckPanel`. A problem names its place by `path`
   (the form's field) and line (the file); one found by its place in the text gets its path from
   `pathAt` (`engine/yaml-document.ts`).
+- Tests written in the console (docs/guide.md → Test store; `console/server/tests/`) live in the test
+  store (`ITestStore`, `createTestStore` by `QA_CONSOLE_TESTS_STORE`: `folder` | `s3`), built on
+  the same versioned folder and bucket mirror as the skill store (`console/server/stores/`). A
+  test's id is its path under tests/ (`STORED_TEST_PATH`). A run gets its stored tests written into
+  its folder at enqueue (`stored-tests/`, `E2E_STORED_TESTS`) and recorded (`storedTests`); a retry
+  copies its parent's; branch code never reads the store. CI fetches them through
+  `GET /api/ingest/stored-tests`, pinned per CI run (`StoredPins`). A stored file that does not load
+  fails alone (`ITestSuite.loadError`).
+- The model proxy (`console/server/ai/`): a server console's runs call `POST /api/ai/complete` with
+  a run token (`RunTokens`, `QA_AI_PROXY_*`), and the console takes the model, host, key and prices
+  from its OWN config, never the branch's; the cost counts against the run's budget and
+  `QA_CONSOLE_AI_DAILY_USD` (`SpendLedger`). The engine picks its transport
+  (`engine/ai/transports.ts`), never an `if` on the mode.
 - Skill templates (`hermes/skill-templates/<id>.yaml`: `label`, `about`, `skill`;
   `skillTemplateFileSchema`) are what the console offers to start a skill from; `pnpm validate`
   reads each and makes its `SKILL.md`. `[[…]]` (`TEMPLATE_PLACEHOLDER`, which may span a folded

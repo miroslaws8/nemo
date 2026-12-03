@@ -332,6 +332,22 @@ In the form, give it a **Name** (`qa-` then lowercase letters, digits and hyphen
 type and lists each problem at its field, or says **Ready to add**. Click **Add skill**; the line
 beside the button says where the skill goes on this console.
 
+## Tests
+
+**Tests** in the sidebar lists an environment's tests (pick it at the top): the ones written in the
+console, and the branch's own (from git, read-only). A test written here with the path of a
+branch's file replaces it in runs; the branch's is then crossed out.
+
+- **New test**: give its path under tests/ (`staging/pricing.test.yaml`: the first folder decides
+  where it runs), start from a scaffold or blank (or **Write with AI**), and write it. The console
+  checks it as you type and lists any problem with its line. **Save the test** keeps it.
+- **Try it** opens New run: pick the test and run it on staging. A run is the final word; the
+  console's check cannot know everything a branch has.
+- A test's page shows its versions. Staging runs the newest; prod runs only the version an operator
+  promoted (**Promote to prod**). **New version** changes it; **Delete** (an operator) removes it.
+
+On a developer's own console, a test written here is a file in tests/, to commit as usual.
+
 ## Write a test with AI
 
 Describe a test in plain words; the AI tries it in a browser and writes the test for you.

@@ -261,7 +261,7 @@ models whose provider's key the console has and greys the others with why; with 
 Hermes, it says why.
 
 What checks may spend: each one stops after 60 model turns or 15 minutes, and all of them
-together may spend `QA_CONSOLE_AGENT_DAILY_USD` a day (UTC; default $5, at list prices). Once
+together may spend `QA_CONSOLE_AI_DAILY_USD` a day (UTC; default $20, at list prices — the console's one AI limit, shared with its runs' model calls, below). Once
 that is spent, New run and **Run again** refuse checks until the next day; New run shows the
 day's spend. The console keeps it in `<data dir>/state/agent-spend.ndjson`, one line per check
 (a check counts once it is over).
@@ -391,6 +391,56 @@ pnpm skills:pull                      # the store's skills into ~/.hermes/skills
 Without `QA_CONSOLE_SKILLS_*` a console keeps skills as before: a Mac in its working copy, a server
 in its data folder.
 
+### Test store
+
+QA people write tests in the console, without git (**Tests** in the sidebar). A test's id is its
+path under `tests/` (`staging/pricing.test.yaml`, folders allowed); the first folder decides which
+environments run it, as for a repository file. **New test** starts from a scaffold
+(`scaffolds/`), blank, or **Write with AI**; the editor checks the YAML at every pause with the
+console's own engine (problems by line), and **Save** adds it, or a new version. A run is the final
+word: **Try it**.
+
+Where the tests are kept is `QA_CONSOLE_TESTS_STORE`:
+
+| | Local console | Server console |
+|---|---|---|
+| `folder` (default) | the working tree's `tests/` itself: every file there, no versions (commit them) | `<data dir>/tests/<path>/meta.json` and `v<n>/test.yaml` |
+| `s3` | the skill store's bucket (`QA_CONSOLE_SKILLS_*`), under `<prefix>tests/`, mirrored in `<data dir>/tests-registry` | the same |
+
+A stored test has versions that never change once written. An environment runs the newest
+(`test_channel: latest`, the default) or only the one an operator promoted
+(`test_channel: prod`, prod here): **Promote to prod** on the test's page. A stored test with the
+path of a branch's file replaces that file in runs (the Tests page marks it). A runner writes
+tests; promoting and deleting take an operator.
+
+**How a run gets them.** The console resolves the environment's stored tests when a run is
+queued, writes them into the run's folder (`stored-tests/`, with `stored-tests.json`) and records
+their versions on the run; the engine lists them beside `tests/` (`E2E_STORED_TESTS`), and a
+report names one `store:<path>@v<n>`. A retry runs its parent's versions. A stored test that does
+not load (a template the branch lacks) fails alone, as one test in its own tier; the others run. A
+branch older than the store (no `"stored-tests"` in `engine/console-protocol.json`) runs none, and
+the run says so.
+
+**CI.** `ci/run.sh` fetches them before the run (`node ci/ingest.mts stored-tests`, with
+`QA_CONSOLE_INGEST_URL` and `_TOKEN`; GitHub Actions too) into `reports/stored-tests/`. The console
+pins its first answer to the CI run (`bitbucket-<build>`, `github-<run id>`; 30 days in
+`state/ci-stored-tests/`), so a re-run step runs the same versions. A console that does not answer
+leaves a warning and the Slack line "Stored tests not fetched": the repository's tests run all the
+same.
+
+### Model proxy
+
+A server console's runs reach their models through the console: each run gets
+`QA_AI_PROXY_URL` and a token valid until it ends (`QA_AI_PROXY_TOKEN`), and its model calls go to
+`POST /api/ai/complete` with only the role and the request. The console takes everything else from
+**its own** `e2e.config.yaml` — the model, `base_url`, key variable (from the console's
+environment, e.g. `QA_AI_OPENAI_KEY`) and prices — never the branch's, so a branch cannot point the
+console's key elsewhere. It counts the cost against the run's `budget_usd_per_run` and the
+console's daily limit (`QA_CONSOLE_AI_DAILY_USD`); past either, the call is refused as "budget
+spent", which the step turns into `ai review`. So `ai_check`, `explore` and **Write a test with AI**
+work on the team's console, and an AI-written test is saved into the test store. CI and a local
+console call the models directly with their own keys, as before.
+
 ### Issue trackers
 
 A failure of a run can become an issue in Jira or ClickUp. The console drafts it from the run;
@@ -484,7 +534,8 @@ Set up wrong, it does not start: it lists what to fix.
 | `QA_CONSOLE_ANTHROPIC_API_KEY` | — | Agent checks (above): the Claude models' API key |
 | `QA_CONSOLE_OPENAI_API_KEY` | — | Agent checks: the OpenAI models' API key (GPT-6 Luna). Neither key: no agent checks |
 | `QA_CONSOLE_HERMES` | `hermes`; the image `/usr/local/bin/qa-hermes` | Agent checks: the Hermes Agent command |
-| `QA_CONSOLE_AGENT_DAILY_USD` | `5` | Agent checks: what they may spend in a day (UTC), in dollars at list prices |
+| `QA_CONSOLE_AI_DAILY_USD` | `20` | What the console's AI may spend in a day (UTC), in dollars at list prices: agent checks and runs' model calls together (`QA_CONSOLE_AGENT_DAILY_USD`, its old name, is still read when this is unset) |
+| `QA_CONSOLE_TESTS_STORE` | `folder` | [Test store](#test-store): `folder` (the working tree on a Mac, the data folder on a server) or `s3` (the skill store's bucket, under `tests/`) |
 | `QA_CONSOLE_SKILLS_BUCKET` | — | [Skill store](#skill-store): the S3 bucket skills live in, e.g. `nemo-skills`. None: skills stay where the mode keeps them. With it go its key, both or neither: |
 | `QA_CONSOLE_SKILLS_ACCESS_KEY_ID`, `QA_CONSOLE_SKILLS_SECRET_ACCESS_KEY` | — | The bucket's key, one that may read and write: every console adds, promotes and deletes skills (a key that may only read: the console lists and runs them, and its changes fail) |
 | `QA_CONSOLE_SKILLS_ENDPOINT` | `https://s3.amazonaws.com` | The S3 API's address (https, except for 127.0.0.1 / localhost) |
