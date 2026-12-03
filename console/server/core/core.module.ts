@@ -11,6 +11,7 @@ import { loadE2eConfig } from "../../../engine/config";
 import { MODEL_PROTOCOLS } from "../../../engine/ai/protocols";
 import { resolveAiSettingsFrom } from "../../../engine/ai/settings";
 import { SpendLedger } from "../agents/spend-ledger";
+import { OpenAiRoute } from "../ai/openai-route";
 import { ModelProxy } from "../ai/proxy";
 import { RunTokens } from "../ai/run-tokens";
 import type { IConsoleMode } from "../../shared/types";
@@ -74,6 +75,8 @@ export interface ICoreParts {
 export class CoreModule {
   static forRoot(parts: ICoreParts): DynamicModule {
     const { settings, runners, access, runFiles } = parts;
+    // One ledger for every route of the model proxy: each instance keeps what it read.
+    const proxyLedger = new SpendLedger(settings.stateDir);
     return {
       module: CoreModule,
       providers: [
@@ -137,9 +140,21 @@ export class CoreModule {
               settingsFor: (env, profile) =>
                 resolveAiSettingsFrom(loadE2eConfig(), env, profile),
               keyOf: (variable) => process.env[variable]?.trim() ?? "",
-              ledger: new SpendLedger(settings.stateDir),
+              ledger: proxyLedger,
               dailyUsd: () => settings.agents.dailyUsd,
               protocols: MODEL_PROTOCOLS,
+            }),
+        },
+        {
+          provide: OpenAiRoute,
+          useFactory: () =>
+            new OpenAiRoute({
+              apiKey: () => settings.agents.apiKeys.openai ?? "",
+              settingsFor: (env, profile) =>
+                resolveAiSettingsFrom(loadE2eConfig(), env, profile),
+              ledger: proxyLedger,
+              dailyUsd: () => settings.agents.dailyUsd,
+              fetch,
             }),
         },
         {
@@ -201,6 +216,7 @@ export class CoreModule {
         RunManager,
         RunTokens,
         ModelProxy,
+        OpenAiRoute,
         CiSource,
         IngestService,
         TRACKERS,

@@ -47,6 +47,36 @@ function dollars(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
+/** The refusal when the run's budget or the console's day is spent, else null (shared by every route of the proxy). */
+export function budgetRefusal(
+  run: IProxiedRun,
+  budgetUsdPerRun: number,
+  ledger: SpendLedger,
+  dailyUsd: number
+): AiProxyRefusal | null {
+  const runSpent = ledger.spentBy(run.runId);
+  if (runSpent >= budgetUsdPerRun) {
+    return new AiProxyRefusal(
+      429,
+      "budget",
+      `the run's AI budget is spent (${dollars(runSpent)} of ${dollars(
+        budgetUsdPerRun
+      )})`
+    );
+  }
+  const today = ledger.spentOn();
+  if (today >= dailyUsd) {
+    return new AiProxyRefusal(
+      429,
+      "budget",
+      `the console's AI spent ${dollars(today)} today, its limit of ${dollars(
+        dailyUsd
+      )} (QA_CONSOLE_AI_DAILY_USD): it starts again tomorrow (UTC)`
+    );
+  }
+  return null;
+}
+
 export class ModelProxy {
   constructor(private readonly deps: IModelProxyDeps) {}
 
@@ -82,26 +112,14 @@ export class ModelProxy {
         `${String(model.keyVariable)} is not set on this console`
       );
     }
-    const runSpent = this.deps.ledger.spentBy(run.runId);
-    if (runSpent >= settings.budgetUsdPerRun) {
-      throw new AiProxyRefusal(
-        429,
-        "budget",
-        `the run's AI budget is spent (${dollars(runSpent)} of ${dollars(
-          settings.budgetUsdPerRun
-        )})`
-      );
-    }
-    const today = this.deps.ledger.spentOn();
-    const daily = this.deps.dailyUsd();
-    if (today >= daily) {
-      throw new AiProxyRefusal(
-        429,
-        "budget",
-        `the console's AI spent ${dollars(today)} today, its limit of ${dollars(
-          daily
-        )} (QA_CONSOLE_AI_DAILY_USD): it starts again tomorrow (UTC)`
-      );
+    const refusal = budgetRefusal(
+      run,
+      settings.budgetUsdPerRun,
+      this.deps.ledger,
+      this.deps.dailyUsd()
+    );
+    if (refusal !== null) {
+      throw refusal;
     }
     let reply: IModelReply;
     try {

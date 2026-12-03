@@ -5,7 +5,7 @@ import { ACCESS, SETTINGS } from "../core/tokens";
 import { HttpError } from "../http-error";
 import type { IAccessControl, IConsoleSettings } from "../types";
 import { RunTokens } from "../ai/run-tokens";
-import { AI_COMPLETE_PATH, aiProxyCaller, shouldAudit } from "./request-rules";
+import { aiProxyCaller, isAiProxyPath, shouldAudit } from "./request-rules";
 import { auditDetail } from "./audit-details";
 import { requestState, setRequestState } from "./request-state";
 
@@ -111,7 +111,7 @@ export class RequestMiddleware implements NestMiddleware {
     });
     if (
       (request.method !== "GET" || !PROBE_PATHS.has(pathname)) &&
-      pathname !== AI_COMPLETE_PATH
+      !isAiProxyPath(pathname)
     ) {
       this.checkRequest(request, pathname);
     }
@@ -133,7 +133,7 @@ export class RequestMiddleware implements NestMiddleware {
     }
     // A model call's token is checked before its large body is read.
     if (
-      pathname === AI_COMPLETE_PATH &&
+      isAiProxyPath(pathname) &&
       aiProxyCaller(request.headers.authorization, this.tokens) === null
     ) {
       throw new HttpError(401, "not a token of a run that is going");
@@ -141,7 +141,7 @@ export class RequestMiddleware implements NestMiddleware {
     if (request.method === "POST") {
       request.body = await readJsonBody(
         request,
-        pathname === AI_COMPLETE_PATH ? MAX_AI_BODY_BYTES : MAX_BODY_BYTES
+        isAiProxyPath(pathname) ? MAX_AI_BODY_BYTES : MAX_BODY_BYTES
       );
     }
     return true;

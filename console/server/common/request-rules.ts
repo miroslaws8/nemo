@@ -11,8 +11,16 @@ export const SKILL_CHECK_PATH = "/api/skills/check";
 export const TEST_CHECK_PATH = "/api/tests/check";
 // A run's model calls (the model proxy): authorised by the run's token, from the run's process —
 // no browser, no Origin, the console's own loopback Host; many calls, none audited. Screenshots
-// make them large.
-export const AI_COMPLETE_PATH = "/api/ai/complete";
+// make them large. The OpenAI-compatible routes are Hermes's (an agent check).
+const AI_PROXY_PATHS: ReadonlySet<string> = new Set([
+  "/api/ai/complete",
+  "/api/ai/v1/chat/completions",
+  "/api/ai/v1/models",
+]);
+
+export function isAiProxyPath(pathname: string): boolean {
+  return AI_PROXY_PATHS.has(pathname);
+}
 
 export function shouldAudit(
   method: string,
@@ -25,7 +33,7 @@ export function shouldAudit(
       !INGEST_EVENTS_PATH.test(pathname) &&
       pathname !== SKILL_CHECK_PATH &&
       pathname !== TEST_CHECK_PATH &&
-      pathname !== AI_COMPLETE_PATH) ||
+      !isAiProxyPath(pathname)) ||
     status === 403
   );
 }
