@@ -182,6 +182,18 @@ export const runRecordSchema = z.object({
   agent: agentRunSchema.nullable().default(null),
   // A test being written from a description; null: not an author run.
   author: authorRunSchema.nullable().default(null),
+  // The tests from the console's store it ran, by path under tests/ and version; null: none.
+  storedTests: z
+    .array(
+      z.object({
+        path: z.string(),
+        version: z.number().int().positive().nullable(),
+      })
+    )
+    .nullable()
+    .default(null),
+  // Why it ran no stored tests though the store has some (a branch older than the store).
+  storedTestsSkipped: z.string().nullable().default(null),
 });
 
 /** GET /api/runs: newest first. */

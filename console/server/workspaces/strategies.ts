@@ -21,12 +21,14 @@ import type {
   IConsoleSettings,
   IGitSettings,
   IPreparedRun,
+  IResolvedStoredTest,
   IRunners,
   IWorkspace,
 } from "../types";
 import { BrowserCache, type IBrowsers } from "./browsers";
 import { DepsCache } from "./deps-cache";
 import { GitRepo } from "./git-repo";
+import { placeStoredTests, storedListHash } from "./stored-tests";
 import { runnerEnvironment } from "./runner-env";
 import { makeSnapshot, removeSnapshot } from "./snapshots";
 
@@ -43,7 +45,12 @@ const RUN_VARIABLES = ["E2E_RUN_DIR", "E2E_RUN_ID", "E2E_SKIP_NEEDS"];
 
 const NO_SOURCE: IRunSource = { ref: null, sha: null };
 
-const protocolSchema = z.object({ version: z.number().int() });
+const protocolSchema = z.object({
+  version: z.number().int(),
+  features: z.array(z.string()).default([]),
+});
+// What an engine must say it does to be handed stored tests (E2E_STORED_TESTS).
+const STORED_TESTS_FEATURE = "stored-tests";
 // Only what the console checks of a branch's e2e.config.yaml; the run validates the rest.
 const branchConfigSchema = z.object({
   environments: z.record(z.string(), z.unknown()),
@@ -176,7 +183,9 @@ class WorkingTree implements IWorkspace {
     env: string,
     profile: string,
     _source: IRunSource,
-    refresh: boolean
+    refresh: boolean,
+    // The working tree's store is tests/ itself: a listing has them already.
+    _stored: IResolvedStoredTest[]
   ): Promise<ICatalogTest[]> {
     const key = `${env}|${profile}`;
     const kept = this.listings.get(key);
@@ -194,6 +203,10 @@ class WorkingTree implements IWorkspace {
     });
     this.listings.set(key, { at: Date.now(), tests });
     return tests;
+  }
+
+  async storedTestsSupported(): Promise<boolean> {
+    return true;
   }
 
   async pin(): Promise<void> {
@@ -338,18 +351,21 @@ class GitSnapshots implements IWorkspace {
     env: string,
     profile: string,
     source: IRunSource,
-    refresh: boolean
+    refresh: boolean,
+    stored: IResolvedStoredTest[]
   ): Promise<ICatalogTest[]> {
     const sha = this.shaOf(source);
-    const key = `${sha}|${env}|${profile}`;
+    const key = `${sha}|${env}|${profile}|${storedListHash(stored)}`;
     const kept = this.listings.get(key);
     if (kept !== undefined && !refresh) {
       return kept;
     }
-    const listing = this.list(sha, env, profile).catch((error: unknown) => {
-      this.listings.delete(key);
-      throw error;
-    });
+    const listing = this.list(sha, env, profile, stored).catch(
+      (error: unknown) => {
+        this.listings.delete(key);
+        throw error;
+      }
+    );
     this.listings.set(key, listing);
     for (const old of this.listings.keys()) {
       if (this.listings.size <= COMMIT_LISTINGS_KEPT) {
@@ -362,6 +378,20 @@ class GitSnapshots implements IWorkspace {
 
   async pin(runId: string, source: IRunSource): Promise<void> {
     await this.repo.pin(runId, this.shaOf(source));
+  }
+
+  async storedTestsSupported(source: IRunSource): Promise<boolean> {
+    const marker = await this.repo.show(
+      this.shaOf(source),
+      "engine/console-protocol.json"
+    );
+    const protocol =
+      marker === null ? null : protocolSchema.safeParse(JSON.parse(marker));
+    return (
+      protocol !== null &&
+      protocol.success &&
+      protocol.data.features.includes(STORED_TESTS_FEATURE)
+    );
   }
 
   async prepare(
@@ -511,7 +541,8 @@ class GitSnapshots implements IWorkspace {
   private async list(
     sha: string,
     env: string,
-    profile: string
+    profile: string,
+    stored: IResolvedStoredTest[]
   ): Promise<ICatalogTest[]> {
     const folder = path.join(
       this.workDir,
@@ -523,6 +554,9 @@ class GitSnapshots implements IWorkspace {
       env,
       new AbortController().signal
     );
+    // The stored tests go inside the snapshot, removed with it.
+    const storedFolder =
+      stored.length === 0 ? null : placeStoredTests(folder, stored);
     try {
       return await listTests({
         cwd: folder,
@@ -530,6 +564,7 @@ class GitSnapshots implements IWorkspace {
           ...this.runners.variables(env),
           E2E_ENV: env,
           E2E_PROFILE: profile,
+          ...(storedFolder === null ? {} : { E2E_STORED_TESTS: storedFolder }),
         }),
         playwright: (args) => this.runners.node(env, [cliIn(folder), ...args]),
       });

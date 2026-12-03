@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { buildEnvironment } from "../../engine/environment";
 import { newRunId } from "../../engine/run-info";
 import type { ILiveEvent } from "../../engine/types";
@@ -66,16 +67,23 @@ import {
 } from "./settings";
 import type { SseHub } from "./sse-hub";
 import { sweepRun } from "./sweep-runner";
+import {
+  placeStoredTests,
+  STORED_TESTS_DIR,
+  storedTestsOfRun,
+} from "./workspaces/stored-tests";
 import { isLoginProject, testListLine } from "../shared/test-list";
 import type {
   IEnvironmentActivity,
   ILiveRun,
   IPreparedRun,
+  IResolvedStoredTest,
   IRunKind,
   IRunners,
   IRunPlan,
   ISpawnedProcess,
   ISweeper,
+  ITestStore,
   IWorkspace,
 } from "./types";
 
@@ -175,6 +183,15 @@ function runVariables(record: IRunRecord): Record<string, string> {
     E2E_RUN_DIR: runDirectory(record.id),
     FORCE_COLOR: "0",
     ...(record.skipNeeds ? { E2E_SKIP_NEEDS: "1" } : {}),
+    // The tests from the console's store it runs, written into its folder (enqueue).
+    ...((record.storedTests ?? []).length > 0
+      ? {
+          E2E_STORED_TESTS: path.join(
+            runDirectory(record.id),
+            STORED_TESTS_DIR
+          ),
+        }
+      : {}),
   };
 }
 
@@ -323,7 +340,8 @@ export class RunManager implements ISweeper {
     private readonly workspace: IWorkspace,
     private readonly runners: IRunners,
     private readonly agents: AgentRuns,
-    authors: AuthorRuns
+    authors: AuthorRuns,
+    private readonly tests: ITestStore
   ) {
     this.kinds = { tests: TEST_RUNS, agent: agents, author: authors };
   }
@@ -819,6 +837,8 @@ export class RunManager implements ISweeper {
       alongsideCi: false,
       agent: null,
       author: null,
+      storedTests: null,
+      storedTestsSkipped: null,
     });
     live.ingestNext = 0;
     return { record: live.record, next: 0 };
@@ -937,6 +957,11 @@ export class RunManager implements ISweeper {
     }
   }
 
+  /** The store's tests an environment's runs take now (its test_channel). */
+  storedFor(env: string): IResolvedStoredTest[] {
+    return this.tests.resolve(buildEnvironment(env).testChannel);
+  }
+
   private async planFor(
     env: string,
     profile: string,
@@ -956,9 +981,15 @@ export class RunManager implements ISweeper {
     const testIds = request.selection?.testIds;
     if (testIds !== undefined) {
       const catalog = new Map(
-        (await this.workspace.catalog(env, profile, source, false)).map(
-          (test) => [test.testId, test]
-        )
+        (
+          await this.workspace.catalog(
+            env,
+            profile,
+            source,
+            false,
+            this.storedFor(env)
+          )
+        ).map((test) => [test.testId, test])
       );
       const tests = testIds.flatMap((testId) => {
         const test = catalog.get(testId);
@@ -1032,7 +1063,25 @@ export class RunManager implements ISweeper {
       ci: null,
       agent: plan.agent,
       author: plan.author,
+      storedTests: null,
+      storedTestsSkipped: null,
     };
+    // A run of tests takes the store's tests (a retry its parent's), written into its folder.
+    if (plan.agent === null && plan.author === null) {
+      const decided = storedTestsOfRun({
+        parentRunDir:
+          plan.parentId === null ? null : runDirectory(plan.parentId),
+        supportsStored: await this.workspace.storedTestsSupported(plan.source),
+        resolve: () => this.storedFor(plan.env),
+      });
+      fs.mkdirSync(runDirectory(id), { recursive: true });
+      placeStoredTests(runDirectory(id), decided.tests);
+      record.storedTests = decided.tests.map(({ path: testPath, version }) => ({
+        path: testPath,
+        version,
+      }));
+      record.storedTestsSkipped = decided.skipped;
+    }
     this.save(record);
     if (plan.listLines !== null) {
       fs.writeFileSync(

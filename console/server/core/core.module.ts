@@ -20,6 +20,7 @@ import type {
   IConsoleSettings,
   IRunners,
   ITracker,
+  ITestStore,
   IWorkspace,
 } from "../types";
 import { createWorkspace } from "../workspaces/strategies";
@@ -83,9 +84,10 @@ export class CoreModule {
             hub: SseHub,
             workspace: IWorkspace,
             agents: AgentRuns,
-            authors: AuthorRuns
-          ) => new RunManager(hub, workspace, runners, agents, authors),
-          inject: [SseHub, WORKSPACE, AgentRuns, AuthorRuns],
+            authors: AuthorRuns,
+            tests: ITestStore
+          ) => new RunManager(hub, workspace, runners, agents, authors, tests),
+          inject: [SseHub, WORKSPACE, AgentRuns, AuthorRuns, TEST_STORE],
         },
         {
           provide: CiSource,

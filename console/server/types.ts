@@ -250,12 +250,16 @@ export interface IWorkspace {
   ): Promise<IRunSource>;
   // The commit a retry tests: its parent's (a run from before commits were kept: the branch's).
   retrySource(parent: IRunRecord): Promise<IRunSource>;
+  // The tests a run of this environment and profile would have; `stored`: the store's for it.
   catalog(
     env: string,
     profile: string,
     source: IRunSource,
-    refresh: boolean
+    refresh: boolean,
+    stored: IResolvedStoredTest[]
   ): Promise<ICatalogTest[]>;
+  // Whether the commit's engine runs stored tests (its console-protocol.json features).
+  storedTestsSupported(source: IRunSource): Promise<boolean>;
   // Keeps the run's commit as long as its folder (a branch may be force-pushed meanwhile).
   pin(runId: string, source: IRunSource): Promise<void>;
   // Gets a run ready; `variables` are its E2E_* settings; the signal cancels it.

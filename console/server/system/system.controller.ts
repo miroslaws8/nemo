@@ -141,7 +141,8 @@ export class SystemController {
       env,
       profile,
       source,
-      query.get("refresh") === "1"
+      query.get("refresh") === "1",
+      this.manager.storedFor(env)
     );
     return { source, tests };
   }
