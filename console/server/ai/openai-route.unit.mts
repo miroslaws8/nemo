@@ -190,6 +190,37 @@ describe("the OpenAI route of the model proxy", () => {
     assert.match(answer.body, /\*\*\*/);
   });
 
+  it("a 2xx answer without usage is 502 and charges an estimate of the request", async () => {
+    const { route, calls, ledger } = setup({
+      reply: () => Response.json({ id: "x", choices: [] }),
+    });
+    const answer = await route.complete(RUN, {
+      model: "gpt-6-luna",
+      messages: MESSAGES,
+      max_tokens: 1000,
+    });
+    assert.equal(answer.status, 502);
+    const sent = JSON.stringify(calls[0]?.body);
+    const expected =
+      (Math.ceil(sent.length / 4) * 0.1 + 1000 * 0.5) / 1_000_000;
+    assert.ok(expected > 0);
+    assert.ok(Math.abs(ledger.spentBy("r1") - expected) < 1e-12);
+    const unparsable = setup({ reply: () => new Response("not json") });
+    await unparsable.route.complete(RUN, {
+      model: "gpt-6-luna",
+      messages: MESSAGES,
+    });
+    assert.ok(unparsable.ledger.spentBy("r1") > 0);
+  });
+
+  it("an upstream non-2xx is not charged", async () => {
+    const { route, ledger } = setup({
+      reply: () => new Response("{}", { status: 500 }),
+    });
+    await route.complete(RUN, { model: "gpt-6-luna", messages: MESSAGES });
+    assert.equal(ledger.spentBy("r1"), 0);
+  });
+
   it("no QA_CONSOLE_OPENAI_API_KEY is 503, AI off on the environment 409", async () => {
     const noKey = setup({ key: "" });
     const answer = await noKey.route.complete(RUN, {

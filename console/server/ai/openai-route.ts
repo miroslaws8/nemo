@@ -120,6 +120,33 @@ function asStream(completion: ICompletion): IOpenAiAnswer {
   };
 }
 
+function parseJsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+const DEFAULT_MAX_COMPLETION_TOKENS = 4096;
+
+// What a 2xx answer without usable usage is charged: the request's size over four as prompt
+// tokens, and the most it allowed as completion tokens.
+function estimateUsd(
+  price: { input: number; output: number },
+  upstreamBody: string,
+  request: Record<string, unknown>
+): number {
+  const limit = [request.max_completion_tokens, request.max_tokens].find(
+    (value): value is number => typeof value === "number" && value >= 0
+  );
+  return (
+    (Math.ceil(upstreamBody.length / 4) * price.input +
+      (limit ?? DEFAULT_MAX_COMPLETION_TOKENS) * price.output) /
+    PER_MILLION
+  );
+}
+
 export class OpenAiRoute {
   constructor(private readonly deps: IOpenAiRouteDeps) {}
 
@@ -184,6 +211,7 @@ export class OpenAiRoute {
         refusal.message
       );
     }
+    const upstreamBody = JSON.stringify({ ...forwarded, stream: false });
     const redact = (text: string): string => text.split(key).join("***");
     let completion: ICompletion;
     try {
@@ -193,7 +221,7 @@ export class OpenAiRoute {
           "content-type": "application/json",
           authorization: `Bearer ${key}`,
         },
-        body: JSON.stringify({ ...forwarded, stream: false }),
+        body: upstreamBody,
       });
       const text = await upstream.text();
       if (!upstream.ok) {
@@ -204,8 +232,13 @@ export class OpenAiRoute {
           redact(`the model provider answered ${upstream.status}: ${text}`)
         );
       }
-      const answer = completionSchema.safeParse(JSON.parse(text));
+      const answer = completionSchema.safeParse(parseJsonOrNull(text));
       if (!answer.success) {
+        // OpenAI billed this call: count a conservative estimate so it cannot escape the budget.
+        this.deps.ledger.addTo(
+          run.runId,
+          estimateUsd(model.usdPerMillion, upstreamBody, forwarded)
+        );
         return failure(
           502,
           "invalid_request_error",
