@@ -174,6 +174,57 @@ describe("ai settings", () => {
     assert.ok(issueAt(text, "ai.models.fast.base_url") !== null);
   });
 
+  test("ai.explore resolves with defaults", () => {
+    const result = parseConfig(
+      configText(
+        MINIMAL_AI.replace(
+          "judge: { model: fast }",
+          "judge: { model: fast }\n  explore: { model: fast }"
+        )
+      )
+    );
+    assert.ok(result.success, String(result.error));
+    const explore = resolveAiSettingsFrom(
+      result.data,
+      "demo",
+      "smoke"
+    )?.explore;
+    assert.ok(explore !== null && explore !== undefined);
+    assert.equal(explore.model, "fast");
+    assert.equal(explore.maxActions, 30);
+    assert.equal(explore.minConfidence, 0.7);
+    assert.equal(explore.timeCapMs, 600_000);
+    assert.deepEqual(
+      explore.checklist.map((line) => line.category),
+      ["functional", "visual", "text", "data"]
+    );
+    assert.deepEqual(explore.readPosts, []);
+    assert.ok(explore.avoid.includes("delete"));
+    assert.ok(explore.critical.length > 20);
+  });
+
+  test("no ai.explore → explore null", () => {
+    const result = parseConfig(configText(MINIMAL_AI));
+    assert.ok(result.success, String(result.error));
+    assert.equal(
+      resolveAiSettingsFrom(result.data, "demo", "smoke")?.explore,
+      null
+    );
+  });
+
+  test("explore model without vision", () => {
+    const text = configText(
+      `${MINIMAL_AI.replace(
+        "judge: { model: fast }",
+        "judge: { model: fast }\n  explore: { model: blind }"
+      )}`.replace(
+        "  judge:",
+        "    blind: { protocol: openai, model: m-2, key: null, vision: false, usd_per_million: { input: 0, output: 0 } }\n  judge:"
+      )
+    );
+    assert.match(issueAt(text, "ai.explore.model") ?? "", /vision: true/);
+  });
+
   test("a console setting as key", () => {
     const text = configText(MINIMAL_AI.replace("QA_AI_KEY", "QA_CONSOLE_KEY"));
     assert.ok(issueAt(text, "ai.models.fast.key") !== null);

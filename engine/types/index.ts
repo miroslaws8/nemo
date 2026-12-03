@@ -19,7 +19,7 @@ import type {
 import type { skillFileSchema } from "../skill-schema";
 import type { aiCheckNoteSchema } from "../ai/check-note";
 import type { judgeAnswerSchema } from "../ai/json-answer";
-import type { AI_PROTOCOLS } from "../ai/settings-schema";
+import type { AI_PROTOCOLS, FINDING_CATEGORIES } from "../ai/settings-schema";
 
 export type IE2eConfig = z.infer<typeof e2eConfigSchema>;
 export type ICleanupPolicy = IE2eConfig["cleanup"]["on_pass"];
@@ -66,6 +66,8 @@ export interface IEnvironment {
   // Its folder under tests/ (`tests`); null: every test no other environment claims.
   testsFolder: string | null;
   guarded: boolean;
+  // Its explore steps walk (`explore`, else its `ai`); off, they are skipped with a note.
+  explores: boolean;
   // The branch a server QA console runs its tests from.
   branch: string;
   // Only a developer's machine reaches it: a server QA console leaves it out.
@@ -91,6 +93,8 @@ export interface IResolvedTier {
   retries: number;
   needs: string[];
   readOnly: boolean;
+  // The explore step may be used in this tier's tests (`explore: true`).
+  explore: boolean;
 }
 
 export interface IRunSelection {
@@ -478,6 +482,24 @@ export interface IAiSettings {
   budgetUsdPerRun: number;
   // pnpm author's settings; null: no `ai.author` section.
   author: IAuthorSettings | null;
+  // The explore step's settings; null: no `ai.explore` section.
+  explore: IExploreSettings | null;
+}
+
+/** A kind of bug the explorer hunts for (FINDING_CATEGORIES). */
+export type IFindingCategory = (typeof FINDING_CATEGORIES)[number];
+
+export interface IExploreSettings {
+  model: string;
+  maxActions: number;
+  minConfidence: number;
+  timeCapMs: number;
+  avoid: string[];
+  // Paths whose POSTs only read: let through though the explorer's writes are off.
+  readPosts: RegExp[];
+  checklist: { category: IFindingCategory; hunt: string }[];
+  // What makes a finding critical, in words the model reads.
+  critical: string;
 }
 
 /** A step the test author kept: it worked; `submits` when it sent a form (it writes data). */

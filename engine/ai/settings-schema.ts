@@ -102,11 +102,71 @@ const authorSchema = z.strictObject({
   ignore_writes: z.array(regexSource).default(DEFAULT_AUTHOR_IGNORE_WRITES),
 });
 
+/** What the explorer hunts for (engine/ai/explore/), one category per kind of bug. */
+export const FINDING_CATEGORIES = [
+  "functional",
+  "visual",
+  "text",
+  "data",
+] as const;
+
+/** The explorer's checklist when ai.explore.checklist is not set (docs/guide.md → Exploring). */
+export const DEFAULT_EXPLORE_CHECKLIST: {
+  category: (typeof FINDING_CATEGORIES)[number];
+  hunt: string;
+}[] = [
+  {
+    category: "functional",
+    hunt: "a button or link that does nothing or goes to the wrong place, a form or control that does not respond, an error page, a 404 or 500, a dead end",
+  },
+  {
+    category: "visual",
+    hunt: "overlapping elements, cut-off text, broken images, sideways scrolling on a phone, tap targets too small, unreadable contrast, layout broken at this size",
+  },
+  {
+    category: "text",
+    hunt: "typos and grammar, mixed or untranslated language, placeholder text on screen (undefined, NaN, null, {{name}}, lorem ipsum)",
+  },
+  {
+    category: "data",
+    hunt: "prices, dates or numbers that disagree between pages, empty lists where data belongs, the wrong currency or format",
+  },
+];
+
+/** What makes a finding critical when ai.explore.critical is not set. */
+export const DEFAULT_CRITICAL_RULE =
+  "A finding is critical when it stops a person from doing what the page is for: the page does not load or is unusable, a main action does not work, an error is shown, prices or data are wrong, or text cannot be read on the device. Anything else is a warning.";
+
+const exploreSchema = z.strictObject({
+  // A role with tool calling and vision.
+  model: roleNameSchema,
+  max_actions: z.number().int().min(5).max(100).default(30),
+  // A critical finding below this confidence is left for a person (ai review).
+  min_confidence: z.number().min(0).max(1).default(0.7),
+  // How long one explore step may walk, in seconds.
+  time_cap_s: z.number().int().min(30).max(3600).default(600),
+  avoid: z.array(z.string().min(1)).default(DEFAULT_AUTHOR_AVOID),
+  // Paths whose POSTs only read (search, GraphQL queries): let through though writes are off.
+  read_posts: z.array(regexSource).default([]),
+  checklist: z
+    .array(
+      z.strictObject({
+        category: z.enum(FINDING_CATEGORIES),
+        hunt: z.string().min(3),
+      })
+    )
+    .min(1)
+    .default(DEFAULT_EXPLORE_CHECKLIST),
+  critical: z.string().min(10).default(DEFAULT_CRITICAL_RULE),
+});
+
 export const aiSettingsSchema = z.strictObject({
   models: z.record(roleNameSchema, modelSchema),
   judge: judgeSchema,
   // pnpm author: the model that walks a described case and writes its test.
   author: authorSchema.optional(),
+  // The explore step: the model that walks a page and hunts for bugs.
+  explore: exploreSchema.optional(),
   budget_usd_per_run: z.number().positive().default(2),
 });
 
@@ -125,6 +185,7 @@ export function checkAiReferences(
     [["judge", "model"], ai.judge.model],
     [["judge", "escalate_to"], ai.judge.escalate_to],
     [["author", "model"], ai.author?.model],
+    [["explore", "model"], ai.explore?.model],
   ];
   for (const [field, role] of used) {
     if (role === undefined) {

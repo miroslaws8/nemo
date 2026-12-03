@@ -77,6 +77,8 @@ const environmentSettingsSchema = z.strictObject({
   author_writes: z.boolean().default(false),
   // `ai: false`: no AI here, whatever the `ai` section says.
   ai: aiSwitchSchema,
+  // `explore: false`: explore steps are skipped here; unset, they walk where AI is on.
+  explore: z.boolean().optional(),
   // Runs write real data with the shared QA account: tools ask for an explicit confirmation.
   guarded: z.boolean().default(false),
   // The git branch the QA console's server runs this environment's tests from.
@@ -103,6 +105,8 @@ const tierSettingsSchema = z.strictObject({
   retries: z.number().int().min(0).max(3).default(0),
   needs: z.array(nameSchema).default([]),
   read_only: z.boolean().default(false),
+  // Its tests may use the explore step (an AI walk that costs credits).
+  explore: z.boolean().default(false),
 });
 
 const profileSettingsSchema = z.strictObject({

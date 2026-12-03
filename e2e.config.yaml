@@ -56,6 +56,7 @@ tiers:
     retries: 1
   ai:
     description: AI generation spends credits, so it waits for a green smoke tier and never retries.
+    explore: true # its tests may use the explore step
     workers: 2
     retries: 0
     needs: [smoke]
@@ -129,3 +130,7 @@ ai:
   budget_usd_per_run: 1 # past it, AI answers nothing more in this run
   # pnpm author: the model that walks a described case and writes its test (tool calling + vision).
   author: { model: tools, max_actions: 30 }
+  # The explore step: the model that walks a page from where a test is and hunts for bugs
+  # (functional, visual, text, data). Its checklist and what counts as critical have defaults;
+  # docs/guide.md → Exploring.
+  explore: { model: tools, max_actions: 30 }
