@@ -45,18 +45,38 @@ describe("the AI start check", () => {
   test("stops a CI run whose tests ask the judge without its key", () => {
     delete process.env[KEY];
     assert.match(
-      aiStartProblem(SETTINGS, true, true) ?? "",
+      aiStartProblem(SETTINGS, ["fast"], true) ?? "",
       /ai\.models\.fast\.key: QA_AI_START_CHECK_KEY is not set/
+    );
+  });
+
+  test("stops a CI run whose explore steps have no key for their model", () => {
+    delete process.env[KEY];
+    const withExplore = {
+      ...SETTINGS,
+      models: {
+        ...SETTINGS.models,
+        tools: {
+          ...SETTINGS.models.fast,
+          keyVariable: "QA_AI_EXPLORE_CHECK_KEY",
+        },
+      },
+    };
+    process.env[KEY] = "secret";
+    delete process.env.QA_AI_EXPLORE_CHECK_KEY;
+    assert.match(
+      aiStartProblem(withExplore, ["tools"], true) ?? "",
+      /ai\.models\.tools\.key: QA_AI_EXPLORE_CHECK_KEY is not set/
     );
   });
 
   test("lets it go without an ai_check, outside CI, with AI off, or with the key", () => {
     delete process.env[KEY];
-    assert.equal(aiStartProblem(SETTINGS, false, true), null);
-    assert.equal(aiStartProblem(SETTINGS, true, false), null);
-    assert.equal(aiStartProblem(null, true, true), null);
+    assert.equal(aiStartProblem(SETTINGS, [], true), null);
+    assert.equal(aiStartProblem(SETTINGS, ["fast"], false), null);
+    assert.equal(aiStartProblem(null, ["fast"], true), null);
     process.env[KEY] = "secret";
-    assert.equal(aiStartProblem(SETTINGS, true, true), null);
+    assert.equal(aiStartProblem(SETTINGS, ["fast"], true), null);
   });
 
   test("a missing escalation key does not stop the run", () => {
@@ -73,7 +93,7 @@ describe("the AI start check", () => {
       },
       judge: { ...SETTINGS.judge, escalateTo: "strong" },
     };
-    assert.equal(aiStartProblem(withEscalation, true, true), null);
+    assert.equal(aiStartProblem(withEscalation, ["fast"], true), null);
   });
 
   test("finds ai_check inside a repeat and a template", () => {

@@ -1,48 +1,25 @@
-import type { IAiSettings, IStepNode, ITemplateDefinition } from "../types";
+import type { IAiSettings } from "../types";
 import { missingKeys } from "./client";
 
-// In CI, a run whose tests ask the AI judge while its key is not set stops before any test:
-// every ai_check would be "not judged", and a forgotten secret would look like passing checks.
+export { stepsUse } from "../step-tree";
+
+// In CI, a run whose tests ask the AI judge (ai_check) or explore while their model's key is not
+// set stops before any test: every check would be "not judged", every walk "not explored", and a
+// forgotten secret would look like passing tests.
 // It runs as Playwright's global setup (engine/ai/global-setup.ts), so listing tests (`--list`,
 // ci/validate.sh) and runs without an ai_check never trip it.
 
-/** Whether the steps (inside templates and repeats too) use the step `keyword`. */
-export function stepsUse(
-  steps: IStepNode[],
-  keyword: string,
-  templates: ReadonlyMap<string, ITemplateDefinition>
-): boolean {
-  return steps.some((step) => {
-    switch (step.kind) {
-      case "action":
-        return step.keyword === keyword;
-      case "template": {
-        const template = templates.get(step.template);
-        return (
-          template !== undefined && stepsUse(template.steps, keyword, templates)
-        );
-      }
-      case "repeat":
-        return stepsUse(step.steps, keyword, templates);
-      default: {
-        const unknownStep: never = step;
-        return Boolean(unknownStep);
-      }
-    }
-  });
-}
-
-/** Why the run must not start, or null. */
+/** Why the run must not start, or null; `usedRoles`: the models the run's AI steps call. */
 export function aiStartProblem(
   settings: IAiSettings | null,
-  usesAiCheck: boolean,
+  usedRoles: readonly string[],
   isCi: boolean
 ): string | null {
-  if (settings === null || !usesAiCheck || !isCi) {
+  if (settings === null || usedRoles.length === 0 || !isCi) {
     return null;
   }
-  const missing = missingKeys(settings);
+  const missing = missingKeys(settings, usedRoles);
   return missing.length === 0
     ? null
-    : `${missing.join("; ")} (CI: the run's tests use ai_check)`;
+    : `${missing.join("; ")} (CI: the run's tests use ai_check or explore)`;
 }

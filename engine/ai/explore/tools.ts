@@ -1,6 +1,13 @@
 import { z } from "zod";
-import { STEPS_BY_KEYWORD } from "../../steps";
-import type { IModelTool } from "../../types";
+import {
+  expectHiddenStep,
+  expectStep,
+  expectVisibleStep,
+} from "../../steps/assertions";
+import { clickStep, pressStep } from "../../steps/interaction";
+import { expectFitsWidthStep } from "../../steps/layout";
+import { expectUrlStep, gotoStep } from "../../steps/navigation";
+import type { IModelTool, IRegisteredStep } from "../../types";
 import { argsTool, bare } from "../agent/tools";
 import { regionSchema } from "../json-answer";
 import { FINDING_CATEGORIES } from "../settings-schema";
@@ -34,6 +41,18 @@ const DESCRIPTIONS: Record<(typeof EXPLORE_STEP_KEYWORDS)[number], string> = {
     "Check that the page fits the window's width (nothing scrolls sideways). args: true.",
 };
 
+// The steps themselves, not the registry: the registry holds the explore step, which uses these.
+const STEPS: Record<(typeof EXPLORE_STEP_KEYWORDS)[number], IRegisteredStep> = {
+  goto: gotoStep,
+  click: clickStep,
+  press: pressStep,
+  expect: expectStep,
+  expect_visible: expectVisibleStep,
+  expect_hidden: expectHiddenStep,
+  expect_url: expectUrlStep,
+  expect_fits_width: expectFitsWidthStep,
+};
+
 export const findingInputSchema = z.strictObject({
   category: z.enum(FINDING_CATEGORIES),
   severity: z.enum(["critical", "warning"]),
@@ -48,13 +67,9 @@ export const exploreFinishSchema = z.strictObject({
 });
 
 export function exploreTools(): IModelTool[] {
-  const steps = EXPLORE_STEP_KEYWORDS.map((keyword) => {
-    const step = STEPS_BY_KEYWORD.get(keyword);
-    if (step === undefined) {
-      throw new Error(`No step "${keyword}" in the registry`);
-    }
-    return argsTool(keyword, DESCRIPTIONS[keyword], step.schema);
-  });
+  const steps = EXPLORE_STEP_KEYWORDS.map((keyword) =>
+    argsTool(keyword, DESCRIPTIONS[keyword], STEPS[keyword].schema)
+  );
   return [
     ...steps,
     {

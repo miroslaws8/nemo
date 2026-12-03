@@ -9,6 +9,7 @@ export function defineStep<TArgs>(
     schema: definition.schema,
     createsData: definition.createsData ?? false,
     observesOnly: definition.observesOnly ?? false,
+    neverReplay: definition.neverReplay ?? false,
     describe: (args) => definition.describe(definition.schema.parse(args)),
     run: (args, context) =>
       definition.run(definition.schema.parse(args), context),

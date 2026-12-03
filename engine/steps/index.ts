@@ -8,6 +8,7 @@ import {
 } from "./assertions";
 import { clickStep, fillStep, pressStep } from "./interaction";
 import { expectFitsWidthStep } from "./layout";
+import { exploreStep } from "./explore";
 import { expectUrlStep, gotoStep } from "./navigation";
 import { trackStep } from "./track";
 
@@ -24,6 +25,7 @@ export const STEPS: readonly IRegisteredStep[] = [
   expectNoErrorsStep,
   expectFitsWidthStep,
   aiCheckStep,
+  exploreStep,
   trackStep,
 ];
 

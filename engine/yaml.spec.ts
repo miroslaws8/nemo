@@ -35,6 +35,7 @@ function createTestBody(testCase: ITestCase): ITestBody {
           ...structuredClone(testCase.variables),
         },
         aiCheckCount: 0,
+        exploreCount: 0,
         stepLog: [],
         ai,
       });

@@ -13,18 +13,18 @@ export default async function globalSetup(): Promise<void> {
   }
   const templates = loadTemplates();
   const tierNames = run.tiers.map((tier) => tier.name);
-  const usesAiCheck = loadTestSuites(run.environment)
+  const cases = loadTestSuites(run.environment)
     .filter((suite) => tierNames.includes(suite.tier))
-    .some((suite) =>
-      suite.cases.some((testCase) =>
-        stepsUse(testCase.steps, "ai_check", templates)
-      )
-    );
-  const problem = aiStartProblem(
-    settings,
-    usesAiCheck,
-    Boolean(process.env.CI)
-  );
+    .flatMap((suite) => suite.cases);
+  const uses = (keyword: string): boolean =>
+    cases.some((testCase) => stepsUse(testCase.steps, keyword, templates));
+  const usedRoles = [
+    ...(uses("ai_check") ? [settings.judge.model] : []),
+    ...(settings.explore !== null && run.environment.explores && uses("explore")
+      ? [settings.explore.model]
+      : []),
+  ];
+  const problem = aiStartProblem(settings, usedRoles, Boolean(process.env.CI));
   if (problem !== null) {
     throw new Error(problem);
   }

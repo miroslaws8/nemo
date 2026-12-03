@@ -18,6 +18,7 @@ import type {
 } from "../schema";
 import type { skillFileSchema } from "../skill-schema";
 import type { aiCheckNoteSchema } from "../ai/check-note";
+import type { exploreNoteSchema } from "../ai/explore/note";
 import type { judgeAnswerSchema } from "../ai/json-answer";
 import type { findingInputSchema } from "../ai/explore/tools";
 import type { AI_PROTOCOLS, FINDING_CATEGORIES } from "../ai/settings-schema";
@@ -447,6 +448,8 @@ export type IJudgementOutcome = IVerdict | "not_judged";
 
 /** What an ai_check notes on its test (engine/ai/check-note.ts). */
 export type IAiCheckNote = z.infer<typeof aiCheckNoteSchema>;
+/** What an explore step notes on its test (engine/ai/explore/note.ts). */
+export type IExploreNote = z.infer<typeof exploreNoteSchema>;
 
 /** The judge's decision on an ai_check, with every attempt that led to it. */
 export interface IJudgement {
@@ -845,6 +848,8 @@ export interface IRunContext {
   testInfo: TestInfo;
   variables: IVariables;
   aiCheckCount: number;
+  // Explore steps run so far in this attempt: names their screenshots (explore-<n>-<k>).
+  exploreCount: number;
   // What the test did so far, one line per step (the AI judge reads it).
   stepLog: string[];
   // The run's AI (engine/ai/); null where AI is off.
@@ -856,6 +861,8 @@ export interface IAiRunContext {
   settings: IAiSettings;
   primary: IModelClient;
   escalation: IModelClient | null;
+  // The explore step's model; null: no `ai.explore` section.
+  explore: IModelClient | null;
 }
 
 export interface IE2eTestFixtures {
@@ -877,6 +884,8 @@ export interface IStepDefinition<TArgs> {
   // Steps that only look at the page (no click, typing or data), so running them twice changes
   // nothing: the runner may run them again after the API rate limit (see runSteps).
   observesOnly?: boolean;
+  // Never run again after the API rate limit, even right after a goto (a walk would be paid twice).
+  neverReplay?: boolean;
   describe: (args: TArgs) => string;
   run: (args: TArgs, context: IRunContext) => Promise<void>;
 }
@@ -886,6 +895,7 @@ export interface IRegisteredStep {
   schema: z.ZodType;
   createsData: boolean;
   observesOnly: boolean;
+  neverReplay: boolean;
   describe: (args: unknown) => string;
   run: (args: unknown, context: IRunContext) => Promise<void>;
 }

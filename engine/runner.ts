@@ -346,15 +346,18 @@ function observesOnly(step: IStepNode): boolean {
 
 /**
  * Whether the steps from a goto up to a failed step can run again: everything in between only
- * looked at the page, and the failed step is a single action, so nothing is done twice.
+ * looked at the page, and the failed step is a single action that may run again (not an explore
+ * walk, paid for once), so nothing is done twice.
  */
 function canReplay(
   steps: IStepNode[],
   gotoIndex: number,
   failedIndex: number
 ): boolean {
+  const failed = steps[failedIndex];
   return (
-    steps[failedIndex].kind === "action" &&
+    failed.kind === "action" &&
+    !(STEPS_BY_KEYWORD.get(failed.keyword)?.neverReplay ?? false) &&
     steps.slice(gotoIndex + 1, failedIndex).every(observesOnly)
   );
 }

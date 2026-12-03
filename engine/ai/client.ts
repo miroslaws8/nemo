@@ -79,14 +79,18 @@ export function createModelClient(
 }
 
 /**
- * The judge's own model, when its key variable is unset, as a config error (CI stops on it). A
- * missing escalation key does not count: the judge skips a model it cannot ask.
+ * The models of `roles` (by default the judge's own) whose key variable is unset, as config errors
+ * (CI stops on them). A missing escalation key does not count: the judge skips a model it cannot
+ * ask, and the explorer's second look leaves the finding for review.
  */
-export function missingKeys(settings: IAiSettings): string[] {
-  const role = settings.judge.model;
-  const variable = settings.models[role]?.keyVariable ?? null;
-  if (variable === null || keyOf(variable) !== "") {
-    return [];
-  }
-  return [`ai.models.${role}.key: ${variable} is not set`];
+export function missingKeys(
+  settings: IAiSettings,
+  roles: readonly string[] = [settings.judge.model]
+): string[] {
+  return [...new Set(roles)].flatMap((role) => {
+    const variable = settings.models[role]?.keyVariable ?? null;
+    return variable === null || keyOf(variable) !== ""
+      ? []
+      : [`ai.models.${role}.key: ${variable} is not set`];
+  });
 }

@@ -106,6 +106,7 @@ test(`author: ${goal}`, async ({
       test: testVariables(goal),
     },
     aiCheckCount: 0,
+    exploreCount: 0,
     stepLog: [],
     ai: aiRunContext(environment),
   };
@@ -233,6 +234,7 @@ test(`author: ${goal}`, async ({
                 page: freshPage,
                 errorMonitor: monitor,
                 aiCheckCount: 0,
+                exploreCount: 0,
                 stepLog: [],
               });
               await assertNoErrors(freshPage, monitor);
