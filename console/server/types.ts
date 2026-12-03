@@ -14,6 +14,8 @@ import type {
   IRunSource,
   IRunState,
   IRunSelection,
+  ISkillPromotion,
+  ISkillVersion,
   ISweepResult,
   ITestSource,
   ITrackerFieldType,
@@ -443,6 +445,45 @@ export interface ITrackerRequest {
   describeError: (body: unknown) => string | null;
   // Default 15000.
   timeoutMs?: number;
+}
+
+/** What a versioned store keeps (console/server/stores/): skills or tests. */
+export interface IStoreFiles {
+  // The file of each version: v<n>/<fileName>.
+  fileName: string;
+  // Its folder in a bucket, under the settings' prefix ("skills/", "tests/").
+  registryFolder: string;
+  // Its mirror's folder in the data folder.
+  mirrorDir: string;
+  // Names may hold "/" (a test's path under tests/); a skill's may not.
+  nested: boolean;
+  // The text a version is stored as (a skill gets its schema header).
+  asStored: (yaml: string) => string;
+}
+
+/** One name of a versioned store: its newest text and every version. */
+export interface IStoredEntry {
+  name: string;
+  yaml: string;
+  hash: string;
+  version: number | null;
+  versions: ISkillVersion[];
+  prod: ISkillPromotion | null;
+}
+
+/** An object of a bucket: its key and ETag. */
+export interface IBucketObject {
+  key: string;
+  etag: string;
+}
+
+/** A bucket, through the S3 API (SkillBucket): list a folder, read, write, remove. */
+export interface IBucket {
+  list(folder: string): Promise<IBucketObject[]>;
+  read(key: string): Promise<string>;
+  // `onlyIfNew`: refused (409) when the key is there already.
+  write(key: string, text: string, onlyIfNew: boolean): Promise<void>;
+  remove(key: string): Promise<void>;
 }
 
 export interface ISkillRegistrySettings {

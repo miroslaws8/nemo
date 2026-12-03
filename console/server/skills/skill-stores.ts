@@ -1,8 +1,5 @@
-import { execFileSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 import {
   SKILL_FILE,
   SKILL_SOURCE,
@@ -16,6 +13,24 @@ import type {
   ISkillVersion,
 } from "../../shared/types";
 import { HttpError } from "../http-error";
+import { SKILL_FILES } from "../stores/files";
+import { VersionedFolder } from "../stores/versioned-folder";
+import {
+  hashOf,
+  isInGit,
+  metaSchema,
+  metaText,
+  readText,
+  writeWhole,
+} from "../stores/meta";
+
+export {
+  hashOf,
+  metaSchema,
+  metaText,
+  readText,
+  writeWhole,
+} from "../stores/meta";
 
 // Where a skill added in the console goes, by the console's mode: a local console writes it into
 // the working tree (hermes/skills/<name>/, which the developer commits); a server console keeps it
@@ -92,52 +107,10 @@ export function versionOn(
   return CHANNEL_VERSIONS[channel](skill);
 }
 
-/** meta.json: a skill's versions, and the one promoted to prod. */
-export function metaText(
-  versions: ISkillVersion[],
-  prod: ISkillPromotion | null
-): string {
-  return `${JSON.stringify({ versions, prod }, null, 2)}\n`;
-}
-
-export function hashOf(text: string): string {
-  return crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
-}
-
 /** The file as it is kept: one header line for the editor, no BOM, a final newline. */
 export function asStored(yaml: string): string {
   const text = withSchemaHeader(yaml.replace(/^﻿/, ""));
   return text.endsWith("\n") ? text : `${text}\n`;
-}
-
-/** Writes a file whole or not at all: a temporary file beside it, then a rename. */
-export function writeWhole(file: string, content: string, mode: number): void {
-  const temporary = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, content, { mode });
-  fs.renameSync(temporary, file);
-}
-
-export function readText(file: string): string | null {
-  try {
-    return fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-// Whether git keeps anything in a folder (it cannot tell without git: then it does, to be safe).
-function isInGit(folder: string): boolean {
-  try {
-    return (
-      execFileSync("git", ["ls-files", "--", folder], {
-        cwd: path.dirname(folder),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim() !== ""
-    );
-  } catch {
-    return true;
-  }
 }
 
 export function changedSince(name: string): HttpError {
@@ -235,26 +208,6 @@ export class WorkingTreeSkills implements ISkillStore {
   }
 }
 
-const promotionSchema = z.object({
-  version: z.number().int().positive(),
-  by: z.string().nullable(),
-  at: z.string(),
-});
-
-export const metaSchema = z.object({
-  versions: z
-    .array(
-      z.object({
-        version: z.number().int().positive(),
-        by: z.string().nullable(),
-        at: z.string(),
-        hash: z.string(),
-      })
-    )
-    .min(1),
-  prod: promotionSchema.nullable().default(null),
-});
-
 /** A version promoted to prod: the one asked for, which the skill must have. */
 export function promotion(
   skill: IStoredSkill,
@@ -272,43 +225,25 @@ export class ConsoleSkills implements ISkillStore {
   readonly kind = "console";
   readonly readOnly = null;
   readonly wins = false;
+  private readonly folder: VersionedFolder;
 
-  constructor(private readonly root: string) {
-    fs.mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    fs.chmodSync(this.root, 0o700);
+  constructor(root: string) {
+    this.folder = new VersionedFolder(root, SKILL_FILES);
   }
 
   list(): IStoredSkill[] {
-    return fs
-      .readdirSync(this.root)
-      .sort()
-      .flatMap((name) => {
-        const skill = this.current(name);
-        return skill === null ? [] : [skill];
-      });
+    return this.folder.names().flatMap((name) => {
+      const skill = this.current(name);
+      return skill === null ? [] : [skill];
+    });
   }
 
   current(name: string): IStoredSkill | null {
-    const meta = this.metaOf(name);
-    const latest = meta?.versions.at(-1);
-    if (meta === null || latest === undefined) {
-      return null;
-    }
-    const yaml = this.yamlOf(name, latest.version);
-    return yaml === null
-      ? null
-      : {
-          name,
-          yaml,
-          hash: latest.hash,
-          version: latest.version,
-          versions: meta.versions,
-          prod: meta.prod,
-        };
+    return this.folder.entry(name);
   }
 
   yamlOf(name: string, version: number): string | null {
-    return readText(path.join(this.root, name, `v${version}`, SKILL_SOURCE));
+    return this.folder.yamlOf(name, version);
   }
 
   async add(
@@ -317,13 +252,13 @@ export class ConsoleSkills implements ISkillStore {
     _skillMd: string,
     by: string | null
   ): Promise<void> {
-    if (fs.existsSync(path.join(this.root, name))) {
+    if (this.folder.has(name)) {
       throw new HttpError(
         409,
         `${name} is in this console already: open it to replace it`
       );
     }
-    this.writeVersion(name, [], null, yaml, by);
+    await this.folder.writeVersion(name, [], null, yaml, by);
   }
 
   async replace(
@@ -340,7 +275,7 @@ export class ConsoleSkills implements ISkillStore {
     if (now.hash !== basedOn) {
       throw changedSince(name);
     }
-    this.writeVersion(name, now.versions, now.prod, yaml, by);
+    await this.folder.writeVersion(name, now.versions, now.prod, yaml, by);
   }
 
   async promote(
@@ -352,10 +287,10 @@ export class ConsoleSkills implements ISkillStore {
     if (now === null) {
       throw new HttpError(404, `${name} is not a skill of this console`);
     }
-    writeWhole(
-      path.join(this.root, name, "meta.json"),
-      metaText(now.versions, promotion(now, version, by)),
-      0o600
+    await this.folder.writeMeta(
+      name,
+      now.versions,
+      promotion(now, version, by)
     );
   }
 
@@ -367,47 +302,6 @@ export class ConsoleSkills implements ISkillStore {
     if (!this.removable(name)) {
       throw new HttpError(404, `${name} is not a skill of this console`);
     }
-    fs.rmSync(path.join(this.root, name), { recursive: true });
-  }
-
-  private metaOf(name: string): {
-    versions: ISkillVersion[];
-    prod: ISkillPromotion | null;
-  } | null {
-    const text = readText(path.join(this.root, name, "meta.json"));
-    if (text === null) {
-      return null;
-    }
-    try {
-      const parsed = metaSchema.safeParse(JSON.parse(text));
-      return parsed.success ? parsed.data : null;
-    } catch {
-      return null;
-    }
-  }
-
-  // The new version's file first, then meta.json naming it: a crash in between leaves the
-  // previous version current.
-  private writeVersion(
-    name: string,
-    earlier: ISkillVersion[],
-    prod: ISkillPromotion | null,
-    yaml: string,
-    by: string | null
-  ): void {
-    const stored = asStored(yaml);
-    const version = (earlier.at(-1)?.version ?? 0) + 1;
-    const folder = path.join(this.root, name, `v${version}`);
-    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-    writeWhole(path.join(folder, SKILL_SOURCE), stored, 0o600);
-    const versions: ISkillVersion[] = [
-      ...earlier,
-      { version, by, at: new Date().toISOString(), hash: hashOf(stored) },
-    ];
-    writeWhole(
-      path.join(this.root, name, "meta.json"),
-      metaText(versions, prod),
-      0o600
-    );
+    await this.folder.remove(name);
   }
 }

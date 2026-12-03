@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import {
   DeleteObjectCommand,
@@ -17,19 +16,18 @@ import {
   REGISTRY_SYNC_MS,
   REGISTRY_TIMEOUT_MS,
 } from "../settings";
-import type { ISkillRegistrySettings } from "../types";
+import { BucketMirror } from "../stores/bucket-mirror";
+import { SKILL_FILES } from "../stores/files";
+import type { IBucket, IBucketObject, ISkillRegistrySettings } from "../types";
 import {
   asStored,
   changedSince,
-  ConsoleSkills,
   hashOf,
   type ISkillStore,
   type IStoredSkill,
   metaSchema,
   metaText,
   promotion,
-  readText,
-  writeWhole,
 } from "./skill-stores";
 
 // Skills in an S3 bucket every console shares (S3-compatible; QA_CONSOLE_SKILLS_*): the
@@ -42,20 +40,16 @@ import {
 // and each Mac's (docs/guide.md → Skill store). A skill here wins over the repo's of the same name.
 
 // What the mirror takes from the bucket: a skill's meta.json and its versions' skill.yaml.
+// A skill's meta.json and versions in the bucket (one level: a skill's name holds no "/").
 const MIRRORED = /^[a-z0-9][a-z0-9-]*\/(meta\.json|v[1-9][0-9]*\/skill\.yaml)$/;
 const META = "meta.json";
-
-interface IBucketObject {
-  key: string;
-  etag: string;
-}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 /** The bucket, through the S3 API: what is in a folder, and reading and writing one object. */
-export class SkillBucket {
+export class SkillBucket implements IBucket {
   private readonly client: S3Client;
 
   constructor(private readonly settings: ISkillRegistrySettings) {
@@ -228,13 +222,7 @@ export async function writeSkill(
 export class RegistrySkills implements ISkillStore {
   readonly kind = "registry";
   readonly wins = true;
-  private readonly bucket: SkillBucket;
-  private readonly mirror: ConsoleSkills;
-  private readonly mirrorRoot: string;
-  // The ETag of each object the mirror holds, by its path under the folder.
-  private readonly indexFile: string;
-  private readonly folder: string;
-  private syncing: Promise<void> | null = null;
+  private readonly store: BucketMirror;
 
   constructor(
     settings: ISkillRegistrySettings,
@@ -242,25 +230,28 @@ export class RegistrySkills implements ISkillStore {
     // Why this console only reads the bucket; null: it writes too.
     readonly readOnly: string | null
   ) {
-    this.bucket = new SkillBucket(settings);
-    this.mirrorRoot = path.join(dataDir, REGISTRY_MIRROR_DIR);
-    this.indexFile = `${this.mirrorRoot}.etags.json`;
-    this.mirror = new ConsoleSkills(this.mirrorRoot);
-    this.folder = registryFolder(settings);
-    void this.syncQuietly();
-    setInterval(() => void this.syncQuietly(), REGISTRY_SYNC_MS).unref();
+    this.store = new BucketMirror(
+      new SkillBucket(settings),
+      registryFolder(settings),
+      path.join(dataDir, REGISTRY_MIRROR_DIR),
+      SKILL_FILES
+    );
+    this.store.keepSynced(REGISTRY_SYNC_MS, "Skill store");
   }
 
   list(): IStoredSkill[] {
-    return this.mirror.list();
+    return this.store.local.names().flatMap((name) => {
+      const skill = this.current(name);
+      return skill === null ? [] : [skill];
+    });
   }
 
   current(name: string): IStoredSkill | null {
-    return this.mirror.current(name);
+    return this.store.local.entry(name);
   }
 
   yamlOf(name: string, version: number): string | null {
-    return this.mirror.yamlOf(name, version);
+    return this.store.local.yamlOf(name, version);
   }
 
   async add(
@@ -271,13 +262,13 @@ export class RegistrySkills implements ISkillStore {
   ): Promise<void> {
     this.requireWritable();
     await this.sync();
-    if (this.mirror.current(name) !== null) {
+    if (this.current(name) !== null) {
       throw new HttpError(
         409,
         `${name} is in the skill store already: open it to replace it`
       );
     }
-    await this.publish(name, [], null, yaml, by);
+    await this.store.publish(name, [], null, yaml, by);
   }
 
   async replace(
@@ -289,35 +280,27 @@ export class RegistrySkills implements ISkillStore {
   ): Promise<void> {
     this.requireWritable();
     await this.sync();
-    const now = this.mirror.current(name);
+    const now = this.current(name);
     if (now === null) {
       throw new HttpError(404, `${name} is not in the skill store`);
     }
     if (now.hash !== basedOn) {
       throw changedSince(name);
     }
-    await this.publish(name, now.versions, now.prod, yaml, by);
+    await this.store.publish(name, now.versions, now.prod, yaml, by);
   }
 
   removable(name: string): boolean {
-    return this.readOnly === null && this.mirror.current(name) !== null;
+    return this.readOnly === null && this.current(name) !== null;
   }
 
-  // meta.json first (the skill is gone for every console at once), then its versions' files.
   async remove(name: string): Promise<void> {
     this.requireWritable();
     await this.sync();
-    if (this.mirror.current(name) === null) {
+    if (this.current(name) === null) {
       throw new HttpError(404, `${name} is not in the skill store`);
     }
-    const objects = (await this.bucket.list(`${this.folder}${name}/`)).sort(
-      (first, second) =>
-        Number(second.key.endsWith(META)) - Number(first.key.endsWith(META))
-    );
-    for (const object of objects) {
-      await this.bucket.remove(object.key);
-    }
-    await this.sync();
+    await this.store.removeAll(name);
   }
 
   async promote(
@@ -327,113 +310,21 @@ export class RegistrySkills implements ISkillStore {
   ): Promise<void> {
     this.requireWritable();
     await this.sync();
-    const now = this.mirror.current(name);
+    const now = this.current(name);
     if (now === null) {
       throw new HttpError(404, `${name} is not in the skill store`);
     }
-    await this.bucket.write(
-      `${this.folder}${name}/${META}`,
-      metaText(now.versions, promotion(now, version, by)),
-      false
-    );
-    await this.sync();
+    await this.store.writeMeta(name, now.versions, promotion(now, version, by));
   }
 
   /** The mirror made the bucket's (one sync at a time; a caller during one waits for it). */
   sync(): Promise<void> {
-    this.syncing ??= this.pull().finally(() => {
-      this.syncing = null;
-    });
-    return this.syncing;
-  }
-
-  // The version's file (refused when another console wrote that version first), then meta.json
-  // naming it, then the mirror.
-  private async publish(
-    name: string,
-    earlier: ISkillVersion[],
-    prod: ISkillPromotion | null,
-    yaml: string,
-    by: string | null
-  ): Promise<void> {
-    const stored = asStored(yaml);
-    const version = (earlier.at(-1)?.version ?? 0) + 1;
-    await this.bucket.write(
-      `${this.folder}${name}/v${version}/${SKILL_SOURCE}`,
-      stored,
-      true
-    );
-    const versions: ISkillVersion[] = [
-      ...earlier,
-      { version, by, at: new Date().toISOString(), hash: hashOf(stored) },
-    ];
-    await this.bucket.write(
-      `${this.folder}${name}/${META}`,
-      metaText(versions, prod),
-      false
-    );
-    await this.sync();
-  }
-
-  // What changed comes down (the versions' files before the meta.json naming them); what went
-  // leaves the mirror. A bucket that does not answer leaves the mirror as it was.
-  private async pull(): Promise<void> {
-    const objects = (await this.bucket.list(this.folder))
-      .map((object) => ({
-        ...object,
-        relative: object.key.slice(this.folder.length),
-      }))
-      .filter((object) => MIRRORED.test(object.relative))
-      .sort(
-        (first, second) =>
-          Number(first.relative.endsWith(META)) -
-          Number(second.relative.endsWith(META))
-      );
-    const known = this.readIndex();
-    const next: Record<string, string> = {};
-    for (const object of objects) {
-      const file = path.join(this.mirrorRoot, object.relative);
-      if (known[object.relative] !== object.etag || !fs.existsSync(file)) {
-        const text = await this.bucket.read(object.key);
-        fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-        writeWhole(file, text, 0o600);
-      }
-      next[object.relative] = object.etag;
-    }
-    for (const relative of Object.keys(known)) {
-      if (!(relative in next) && MIRRORED.test(relative)) {
-        fs.rmSync(path.join(this.mirrorRoot, relative), { force: true });
-      }
-    }
-    writeWhole(this.indexFile, `${JSON.stringify(next)}\n`, 0o600);
+    return this.store.sync();
   }
 
   private requireWritable(): void {
     if (this.readOnly !== null) {
       throw new HttpError(403, this.readOnly);
-    }
-  }
-
-  private readIndex(): Record<string, string> {
-    try {
-      const parsed: unknown = JSON.parse(readText(this.indexFile) ?? "{}");
-      return typeof parsed === "object" && parsed !== null
-        ? Object.fromEntries(
-            Object.entries(parsed).filter(
-              (entry): entry is [string, string] => typeof entry[1] === "string"
-            )
-          )
-        : {};
-    } catch {
-      return {};
-    }
-  }
-
-  private async syncQuietly(): Promise<void> {
-    try {
-      await this.sync();
-    } catch (error) {
-      console.error(`Skill store: ${messageOf(error)}`);
     }
   }
 }
