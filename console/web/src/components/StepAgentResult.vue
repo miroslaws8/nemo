@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { CameraIcon, ChevronRightIcon } from "@lucide/vue";
+import type { IStepAgent } from "@shared/types";
+import { computed, ref } from "vue";
+import { reportBody } from "@/lib/agent-check";
+import { hideBroken } from "@/lib/images";
+import { isServedRunFile, runFileUrl } from "@/lib/paths";
+import { AGENT_STEP_LOOKS, TONE_CLASSES } from "@/lib/status";
+import CopyButton from "./CopyButton.vue";
+import StatusGlyph from "./StatusGlyph.vue";
+import StepAiCheck from "./StepAiCheck.vue";
+
+// What an `agent` step did, under its step's row: how it ended (and why), the skill it ran (the
+// repo's, or the console's store's version), each check the skill recorded as an ai_check's row
+// shows it, the screenshots it saved, and Hermes's report, folded until asked for.
+
+const props = defineProps<{
+  runId: string;
+  agent: IStepAgent;
+  // The screenshots may be opened (prod's take an operator).
+  filesAllowed: boolean;
+}>();
+
+const reportOpen = ref(false);
+
+const look = computed(() => AGENT_STEP_LOOKS[props.agent.note.outcome]);
+
+const skill = computed(() => {
+  const note = props.agent.note;
+  return note.origin === "store"
+    ? `${note.skill} v${note.version ?? "?"} (the console's store)`
+    : note.skill;
+});
+
+const report = computed(() =>
+  props.agent.note.report === null ? "" : props.agent.note.report
+);
+const body = computed(() => reportBody(report.value));
+
+// Each screenshot with the address it opens at; null: it may not be opened here.
+const shots = computed(() =>
+  props.agent.shots.map((shot) => ({
+    ...shot,
+    url:
+      props.filesAllowed && isServedRunFile(shot.path)
+        ? runFileUrl(props.runId, shot.path)
+        : null,
+  }))
+);
+</script>
+
+<template>
+  <div class="mt-0.5 space-y-1 text-xs">
+    <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span
+        class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5"
+        :class="TONE_CLASSES[look.tone].soft"
+      >
+        <StatusGlyph :glyph="look.glyph" :tone="look.tone" class="size-3" />
+        <span class="font-medium text-foreground">{{ look.label }}</span>
+      </span>
+      <span class="text-muted-foreground">{{ skill }}</span>
+      <span
+        v-if="agent.note.model !== null"
+        class="font-mono text-muted-foreground"
+        >{{ agent.note.model }}</span
+      >
+    </p>
+    <p
+      v-if="agent.note.reason !== null"
+      class="break-words text-muted-foreground"
+    >
+      {{ agent.note.reason }}
+    </p>
+    <StepAiCheck
+      v-for="(check, index) in agent.checks"
+      :key="index"
+      :run-id="runId"
+      :check="check"
+      :files-allowed="filesAllowed"
+    />
+    <ul
+      v-if="shots.length > 0"
+      class="flex flex-wrap gap-1.5 pt-0.5"
+      aria-label="The agent's screenshots"
+    >
+      <li v-for="shot in shots" :key="shot.name">
+        <a
+          v-if="shot.url !== null"
+          :href="shot.url"
+          target="_blank"
+          rel="noopener"
+          :title="shot.name"
+          class="block overflow-hidden rounded-sm border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <img
+            :src="shot.url"
+            :alt="`Screenshot: ${shot.name}`"
+            class="h-16 w-24 object-contain object-top"
+            loading="lazy"
+            @error="hideBroken"
+          />
+        </a>
+        <span
+          v-else
+          :title="`${shot.name}: this environment's files take a higher role`"
+          class="grid h-16 w-24 place-items-center rounded-sm border border-dashed text-muted-foreground opacity-60"
+        >
+          <CameraIcon class="size-4" aria-hidden="true" />
+          <span class="sr-only">{{ shot.name }} (not shown to you)</span>
+        </span>
+      </li>
+    </ul>
+    <div v-if="body !== ''">
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          class="-mx-1 inline-flex items-center gap-1 rounded-sm px-1 py-0.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          :aria-expanded="reportOpen"
+          @click="reportOpen = !reportOpen"
+        >
+          <ChevronRightIcon
+            class="size-3 transition-transform"
+            :class="reportOpen ? 'rotate-90' : ''"
+            aria-hidden="true"
+          />
+          The agent's report
+        </button>
+        <CopyButton :text="report" label="Copy the report" />
+      </div>
+      <p
+        v-if="reportOpen"
+        class="mt-1 mb-2 max-w-3xl rounded-md border bg-card px-3 py-2 leading-relaxed break-words whitespace-pre-line"
+      >
+        {{ body }}
+      </p>
+    </div>
+  </div>
+</template>

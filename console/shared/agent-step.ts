@@ -1,0 +1,62 @@
+import { AGENT_NOTE, agentNoteSchema } from "../../engine/hermes/agent-note";
+import { aiCheckNoteOf, markedName } from "./ai-check";
+import type { IAgentNote, IStepAgent, IStepState, ITestState } from "./types";
+
+// What each `agent` step of a test did, by the step: the agent steps that ran leave one note each,
+// in the order they ran (engine/steps/agent.ts), and its checks and screenshots name their
+// attachments (agent-<n>-<file>). Notes arrive with the test's end, so a running test has none yet.
+
+// "<number> agent: <skill>[ <arguments>]" (engine/runner.ts); a skipped one left no note.
+const AGENT_STEP = /^\S+ agent: /;
+const SKIPPED_STEP = / — skipped \(/;
+
+function parseNote(description: string | null): IAgentNote | null {
+  if (description === null) {
+    return null;
+  }
+  try {
+    const parsed = agentNoteSchema.safeParse(JSON.parse(description));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function agentStepsByStep(
+  test: Pick<ITestState, "annotations" | "attachments"> & {
+    steps: Pick<IStepState, "stepId" | "title">[];
+  }
+): Map<string, IStepAgent> {
+  const attachments = new Map(
+    test.attachments.map((attachment) => [attachment.name, attachment.path])
+  );
+  const pathOf = (name: string | null): string | null =>
+    name === null ? null : attachments.get(name) ?? null;
+  const notes = test.annotations
+    .filter((annotation) => annotation.type === AGENT_NOTE)
+    .map((annotation) => parseNote(annotation.description));
+  const steps = test.steps.filter(
+    (step) => AGENT_STEP.test(step.title) && !SKIPPED_STEP.test(step.title)
+  );
+  const rows = new Map<string, IStepAgent>();
+  for (const [index, step] of steps.entries()) {
+    const note = notes[index];
+    if (note === undefined || note === null) {
+      continue;
+    }
+    rows.set(step.stepId, {
+      note,
+      checks: note.checks.map((check) => ({
+        note: aiCheckNoteOf(check),
+        shot: pathOf(check.image),
+        markedShot:
+          check.image === null ? null : pathOf(markedName(check.image)),
+      })),
+      shots: note.screenshots.flatMap((name) => {
+        const path = attachments.get(name);
+        return path === undefined ? [] : [{ name, path }];
+      }),
+    });
+  }
+  return rows;
+}

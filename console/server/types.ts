@@ -22,13 +22,19 @@ import type {
   ITrackerKind,
 } from "../shared/types";
 import type { NdjsonTail } from "./ndjson-tail";
-import type { AGENT_PROVIDERS, RUNNER_KINDS } from "./settings";
+import type {
+  AGENT_PROVIDERS,
+  ENGINE_FEATURES,
+  RUNNER_KINDS,
+} from "./settings";
 
 export type { IConsoleMode } from "../shared/types";
 
 /** Who runs branch code (QA_CONSOLE_RUNNERS). */
 export type IRunnerKind = (typeof RUNNER_KINDS)[number];
 export type IAgentProvider = keyof typeof AGENT_PROVIDERS;
+/** What a commit's engine may say it does (its console-protocol.json features). */
+export type IEngineFeature = (typeof ENGINE_FEATURES)[number];
 
 export interface ISpawnedProcess {
   child: ChildProcess;
@@ -249,16 +255,18 @@ export interface IWorkspace {
   ): Promise<IRunSource>;
   // The commit a retry tests: its parent's (a run from before commits were kept: the branch's).
   retrySource(parent: IRunRecord): Promise<IRunSource>;
-  // The tests a run of this environment and profile would have; `stored`: the store's for it.
+  // The tests a run of this environment and profile would have; `stored`: the store's for it,
+  // `skills`: the store's skills its agent steps may name.
   catalog(
     env: string,
     profile: string,
     source: IRunSource,
     refresh: boolean,
-    stored: IResolvedStoredTest[]
+    stored: IResolvedStoredTest[],
+    skills: IStoredSkillFile[]
   ): Promise<ICatalogTest[]>;
-  // Whether the commit's engine runs stored tests (its console-protocol.json features).
-  storedTestsSupported(source: IRunSource): Promise<boolean>;
+  // Whether the commit's engine does `feature` (its console-protocol.json features).
+  supports(source: IRunSource, feature: IEngineFeature): Promise<boolean>;
   // Keeps the run's commit as long as its folder (a branch may be force-pushed meanwhile).
   pin(runId: string, source: IRunSource): Promise<void>;
   // Gets a run ready; `variables` are its E2E_* settings; the signal cancels it.
@@ -504,6 +512,19 @@ export interface IResolvedStoredTest {
   path: string;
   version: number | null;
   yaml: string;
+}
+
+/** A stored skill as a run's agent steps take it: its name, the version its channel runs, its skill.yaml. */
+export interface IStoredSkillFile {
+  name: string;
+  version: number;
+  yaml: string;
+}
+
+/** A stored skill a run took (record.storedSkills, its stored-skills.json). */
+export interface IStoredSkillRef {
+  name: string;
+  version: number;
 }
 
 /** The tests written in the console (console/server/tests/test-stores.ts), by path under tests/. */

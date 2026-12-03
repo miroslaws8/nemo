@@ -1,5 +1,6 @@
 import { ACTIVE_RUN_STATUSES } from "@shared/api";
 import type {
+  IAgentNote,
   IAiCheckNote,
   ICiStatus,
   ICiStepStatus,
@@ -173,6 +174,24 @@ export const AI_CHECK_LOOKS: Record<IAiCheckNote["outcome"], IStatusLook> = {
     live: false,
   },
   off: { label: "AI off", tone: "idle", glyph: "minus", live: false },
+};
+
+// How an agent step ended, on its step's row (StepAgentResult.vue).
+export const AGENT_STEP_LOOKS: Record<IAgentNote["outcome"], IStatusLook> = {
+  passed: { label: "Agent: passed", tone: "pass", glyph: "check", live: false },
+  failed: { label: "Agent: failed", tone: "fail", glyph: "cross", live: false },
+  timedout: {
+    label: "Agent: out of time",
+    tone: "stop",
+    glyph: "pause",
+    live: false,
+  },
+  not_run: {
+    label: "Agent did not run",
+    tone: "stop",
+    glyph: "minus",
+    live: false,
+  },
 };
 
 export const TONE_CLASSES: Record<ITone, IToneClasses> = {

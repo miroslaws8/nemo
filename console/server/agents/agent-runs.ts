@@ -6,7 +6,11 @@ import { z } from "zod";
 import { loadE2eConfig } from "../../../engine/config";
 import { buildEnvironment } from "../../../engine/environment";
 import type { ISkillChannel } from "../../../engine/types";
-import { parseSkillSource, SKILL_FILE } from "../../../engine/skills";
+import {
+  parseSkillSource,
+  SKILL_FILE,
+  SKILL_SOURCE,
+} from "../../../engine/skills";
 import type {
   IAgentQueuedBy,
   IAgentRun,
@@ -54,6 +58,7 @@ import type {
   IRunKind,
   IRunners,
   IRunPlan,
+  IStoredSkillFile,
   IWorkspace,
 } from "../types";
 
@@ -128,6 +133,30 @@ function describeSource(source: IRunSource): string {
     : `${source.ref ?? "?"} (${source.sha.slice(0, 7)})`;
 }
 
+/**
+ * The store's skills an `agent` step may name, as `channel` runs them (the newest version, or the
+ * one promoted to prod; a skill with none on it is left out). Of a name the repo has too
+ * (`repoHas`), the store's goes only where it wins: a run reads a placed skill first.
+ */
+export async function skillsOnChannel(
+  store: ISkillStore,
+  channel: ISkillChannel,
+  repoHas: (name: string) => Promise<boolean>
+): Promise<IStoredSkillFile[]> {
+  const skills: IStoredSkillFile[] = [];
+  for (const stored of store.list()) {
+    if (!store.wins && (await repoHas(stored.name))) {
+      continue;
+    }
+    const version = versionOn(channel, stored);
+    const yaml = version === null ? null : store.yamlOf(stored.name, version);
+    if (version !== null && yaml !== null) {
+      skills.push({ name: stored.name, version, yaml });
+    }
+  }
+  return skills;
+}
+
 export class AgentRuns implements IRunKind {
   private readonly settings: IAgentSettings;
   private readonly homesDir: string;
@@ -182,6 +211,25 @@ export class AgentRuns implements IRunKind {
       spend: this.spend(),
       skills: await this.skillsOf(source, env),
     };
+  }
+
+  /**
+   * The store's skills an agent check on `env` would run (the wins rule, the environment's
+   * skill_channel), as their skill.yaml: what a tests run of `source` places for its agent steps.
+   */
+  async skillsForSteps(
+    source: IRunSource,
+    env: string
+  ): Promise<IStoredSkillFile[]> {
+    return skillsOnChannel(
+      this.store,
+      buildEnvironment(env).skillChannel,
+      async (name) =>
+        (await this.workspace.readFile(
+          source,
+          `${AGENT_SKILLS_DIR}/${name}/${SKILL_SOURCE}`
+        )) !== null
+    );
   }
 
   /** What checks spent today against the daily limit. */

@@ -7,6 +7,7 @@ import {
   PaperclipIcon,
   RotateCcwIcon,
 } from "@lucide/vue";
+import { agentStepsByStep } from "@shared/agent-step";
 import { aiChecksByStep } from "@shared/ai-check";
 import type { ITestState } from "@shared/types";
 import { computed } from "vue";
@@ -85,10 +86,16 @@ const shotUrl = computed(() =>
 );
 
 const aiChecks = computed(() => aiChecksByStep(props.test));
+const agents = computed(() => agentStepsByStep(props.test));
 
 // What the engine noted on the test (cleanup, kept data, rate-limit waits); "file" is its YAML
-// file and "ai_check" an AI's decision, which the console shows elsewhere (the latter on its step).
-const HIDDEN_NOTES: ReadonlySet<string> = new Set(["file", "ai_check"]);
+// file, "ai_check" an AI's decision and "agent" what an agent step did, which the console shows
+// elsewhere (the latter two on their steps).
+const HIDDEN_NOTES: ReadonlySet<string> = new Set([
+  "file",
+  "ai_check",
+  "agent",
+]);
 const NOTE_TONES: ReadonlyMap<string, string> = new Map([
   ["cleanup warning", "text-flaky"],
   ["rate limited", "text-flaky"],
@@ -162,6 +169,7 @@ const hasAside = computed(
           :steps="test.steps"
           :now="now"
           :ai-checks="aiChecks"
+          :agents="agents"
           :files-allowed="filesAllowed"
         />
         <p v-else class="text-sm text-muted-foreground">

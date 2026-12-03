@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type {
+  IAgentNote,
   IAiCheckNote,
   ILiveTest,
   INoticeKind,
@@ -104,6 +105,7 @@ import type {
 } from "./api";
 
 export type {
+  IAgentNote,
   IAiCheckNote,
   ILiveEvent,
   INoticeKind,
@@ -244,6 +246,15 @@ export interface IStepAiCheck {
   // The screenshot the judge saw last, and the one with what failed circled (run-relative paths).
   shot: string | null;
   markedShot: string | null;
+}
+
+/** What an `agent` step did (console/shared/agent-step.ts): its note, its checks, its screenshots. */
+export interface IStepAgent {
+  note: IAgentNote;
+  // Each check the skill's run recorded, as an ai_check's row shows it.
+  checks: IStepAiCheck[];
+  // The screenshots it attached: attachment name and run-relative path.
+  shots: { name: string; path: string }[];
 }
 
 export interface ITestShot {

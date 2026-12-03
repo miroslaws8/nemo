@@ -70,6 +70,10 @@ import { sweepRun } from "./sweep-runner";
 import type { IProxiedRun } from "./ai/proxy";
 import type { RunTokens } from "./ai/run-tokens";
 import {
+  placeSkillsOfRun,
+  STORED_SKILLS_DIR,
+} from "./workspaces/stored-skills";
+import {
   placeStoredTests,
   STORED_TESTS_DIR,
   storedTestsOfRun,
@@ -84,6 +88,7 @@ import type {
   IRunners,
   IRunPlan,
   ISpawnedProcess,
+  IStoredSkillFile,
   ISweeper,
   ITestStore,
   IWorkspace,
@@ -111,6 +116,9 @@ const ENDED_EARLY: ReadonlySet<IRunStatus> = new Set([
   "crashed",
   "timedout",
 ]);
+// What a commit's engine must say it does to be handed the store's tests, and its skills.
+const STORED_TESTS_FEATURE = "stored-tests";
+const AGENT_STEP_FEATURE = "agent-step";
 const DRAINING_MESSAGE =
   "the console is shutting down; try again in a minute when it is back";
 const DRAIN_CHECK_MS = 500;
@@ -176,23 +184,29 @@ function isCi(live: ILiveRun): boolean {
   return live.record.ci !== null;
 }
 
-// What a run is told through its environment (E2E_*: engine/run-dir.ts, run-info.ts, the config).
-function runVariables(record: IRunRecord): Record<string, string> {
+/**
+ * What a run is told through its environment (E2E_*: engine/run-dir.ts, run-info.ts, the config),
+ * `runDir` its folder; QA_HERMES: the console's Hermes command, for its `agent` steps.
+ */
+export function runVariables(
+  record: IRunRecord,
+  runDir: string,
+  hermes: string
+): Record<string, string> {
   return {
     E2E_ENV: record.env,
     E2E_PROFILE: record.profile,
     E2E_RUN_ID: record.id,
-    E2E_RUN_DIR: runDirectory(record.id),
+    E2E_RUN_DIR: runDir,
     FORCE_COLOR: "0",
+    QA_HERMES: hermes,
     ...(record.skipNeeds ? { E2E_SKIP_NEEDS: "1" } : {}),
-    // The tests from the console's store it runs, written into its folder (enqueue).
+    // The tests and skills from the console's store it runs, written into its folder (enqueue).
     ...((record.storedTests ?? []).length > 0
-      ? {
-          E2E_STORED_TESTS: path.join(
-            runDirectory(record.id),
-            STORED_TESTS_DIR
-          ),
-        }
+      ? { E2E_STORED_TESTS: path.join(runDir, STORED_TESTS_DIR) }
+      : {}),
+    ...((record.storedSkills ?? []).length > 0
+      ? { E2E_STORED_SKILLS: path.join(runDir, STORED_SKILLS_DIR) }
       : {}),
   };
 }
@@ -843,6 +857,7 @@ export class RunManager implements ISweeper {
       author: null,
       storedTests: request.storedTests,
       storedTestsSkipped: null,
+      storedSkills: null,
     });
     live.ingestNext = 0;
     return { record: live.record, next: 0 };
@@ -985,6 +1000,16 @@ export class RunManager implements ISweeper {
     return this.tests.resolve(buildEnvironment(env).testChannel);
   }
 
+  /** The store's skills a run of `source` on `env` takes for its agent steps (none: its engine has none). */
+  async storedSkillsFor(
+    source: IRunSource,
+    env: string
+  ): Promise<IStoredSkillFile[]> {
+    return (await this.workspace.supports(source, AGENT_STEP_FEATURE))
+      ? this.agents.skillsForSteps(source, env)
+      : [];
+  }
+
   private async planFor(
     env: string,
     profile: string,
@@ -1010,7 +1035,8 @@ export class RunManager implements ISweeper {
             profile,
             source,
             false,
-            this.storedFor(env)
+            this.storedFor(env),
+            await this.storedSkillsFor(source, env)
           )
         ).map((test) => [test.testId, test])
       );
@@ -1088,15 +1114,19 @@ export class RunManager implements ISweeper {
       author: plan.author,
       storedTests: null,
       storedTestsSkipped: null,
+      storedSkills: null,
     };
-    // A run of tests takes the store's tests (a retry its parent's), written into its folder.
+    // A run of tests takes the store's tests and skills (a retry its parent's), written into its
+    // folder.
     if (plan.agent === null && plan.author === null) {
+      const parent =
+        plan.parentId === null ? null : this.recordOf(plan.parentId);
       const decided = storedTestsOfRun({
-        parentTests:
-          plan.parentId === null
-            ? null
-            : this.recordOf(plan.parentId).storedTests ?? [],
-        supportsStored: await this.workspace.storedTestsSupported(plan.source),
+        parentTests: parent === null ? null : parent.storedTests ?? [],
+        supportsStored: await this.workspace.supports(
+          plan.source,
+          STORED_TESTS_FEATURE
+        ),
         resolve: () => this.storedFor(plan.env),
         yamlOf: (testPath, version) => this.tests.yamlOf(testPath, version),
       });
@@ -1107,6 +1137,16 @@ export class RunManager implements ISweeper {
         version,
       }));
       record.storedTestsSkipped = decided.skipped;
+      record.storedSkills = await placeSkillsOfRun({
+        runDir: runDirectory(id),
+        parent:
+          parent === null
+            ? null
+            : { dir: runDirectory(parent.id), skills: parent.storedSkills },
+        supported: () =>
+          this.workspace.supports(plan.source, AGENT_STEP_FEATURE),
+        resolve: () => this.agents.skillsForSteps(plan.source, plan.env),
+      });
     }
     this.save(record);
     if (plan.listLines !== null) {
@@ -1160,7 +1200,14 @@ export class RunManager implements ISweeper {
     try {
       prepared = await this.workspace.prepare(
         record,
-        { ...runVariables(record), ...this.proxyVariables(record) },
+        {
+          ...runVariables(
+            record,
+            runDirectory(record.id),
+            consoleSettings().agents.hermes
+          ),
+          ...this.proxyVariables(record),
+        },
         signal
       );
     } catch (error) {

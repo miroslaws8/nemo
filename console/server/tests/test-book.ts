@@ -1,5 +1,6 @@
 import type { IStoredTest, ITestCheck, ITestList } from "../../shared/types";
 import { HttpError } from "../http-error";
+import type { ISkillStore } from "../skills/skill-stores";
 import type { IStoredEntry, ITestStore } from "../types";
 import { checkTest } from "./test-check";
 import { checkStoredPath } from "./test-stores";
@@ -15,7 +16,9 @@ export interface ITestRepoView {
 export class TestBook {
   constructor(
     private readonly store: ITestStore,
-    private readonly repo: ITestRepoView
+    private readonly repo: ITestRepoView,
+    // The console's skills, which a test's agent steps may name.
+    private readonly skills: ISkillStore
   ) {}
 
   async list(env: string): Promise<ITestList> {
@@ -51,7 +54,7 @@ export class TestBook {
   }
 
   check(testPath: string, yaml: string): ITestCheck {
-    return checkTest(checkStoredPath(testPath), yaml);
+    return checkTest(checkStoredPath(testPath), yaml, this.skills);
   }
 
   async add(

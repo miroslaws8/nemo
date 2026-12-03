@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
 import { loadE2eConfig } from "../../../engine/config";
-import { TEST_STORE, WORKSPACE } from "../core/tokens";
+import { SKILL_STORE, TEST_STORE, WORKSPACE } from "../core/tokens";
+import { RunManager } from "../run-manager";
+import type { ISkillStore } from "../skills/skill-stores";
 import type { ITestStore, IWorkspace } from "../types";
 import { TestBook, type ITestRepoView } from "./test-book";
 import { TestsController } from "./tests.controller";
@@ -14,13 +16,23 @@ function widestProfile(): string {
   return widest?.[0] ?? config.default_profile;
 }
 
-/** The repository's tests of an environment's branch: its catalog without stored tests. */
-function repoView(workspace: IWorkspace): ITestRepoView {
+/**
+ * The repository's tests of an environment's branch: its catalog without stored tests (with the
+ * store's skills, which its agent steps may name).
+ */
+function repoView(workspace: IWorkspace, manager: RunManager): ITestRepoView {
   return {
     async files(env: string): Promise<string[]> {
       const profile = widestProfile();
       const source = await workspace.resolve(env, profile, null);
-      const tests = await workspace.catalog(env, profile, source, false, []);
+      const tests = await workspace.catalog(
+        env,
+        profile,
+        source,
+        false,
+        [],
+        await manager.storedSkillsFor(source, env)
+      );
       return tests
         .map((test) => test.file)
         .filter(
@@ -36,9 +48,13 @@ function repoView(workspace: IWorkspace): ITestRepoView {
   providers: [
     {
       provide: TestBook,
-      useFactory: (store: ITestStore, workspace: IWorkspace) =>
-        new TestBook(store, repoView(workspace)),
-      inject: [TEST_STORE, WORKSPACE],
+      useFactory: (
+        store: ITestStore,
+        workspace: IWorkspace,
+        manager: RunManager,
+        skills: ISkillStore
+      ) => new TestBook(store, repoView(workspace, manager), skills),
+      inject: [TEST_STORE, WORKSPACE, RunManager, SKILL_STORE],
     },
   ],
 })

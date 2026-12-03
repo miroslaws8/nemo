@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { E2E_ROOT } from "../../../engine/paths.ts";
 import { hasRole, TEST_EDITOR, TEST_PROMOTER } from "../../shared/access.ts";
+import { ConsoleSkills, WorkingTreeSkills } from "../skills/skill-stores.ts";
 import { checkTest } from "./test-check.ts";
 import { TestBook } from "./test-book.ts";
 import { ConsoleTests } from "./test-stores.ts";
@@ -17,18 +19,26 @@ const GOOD = [
   "      - goto: /pricing",
 ].join("\n");
 
+// A console without skills of its own: agent steps name the repo's.
+const NO_STORED_SKILLS = new WorkingTreeSkills();
+
 function book(repoFiles: string[] = []): TestBook {
   const store = new ConsoleTests(
     fs.mkdtempSync(path.join(os.tmpdir(), "book-"))
   );
-  return new TestBook(store, { files: async () => repoFiles });
+  return new TestBook(
+    store,
+    { files: async () => repoFiles },
+    NO_STORED_SKILLS
+  );
 }
 
 describe("checking a test", () => {
   it("a YAML error is reported at its line", () => {
     const check = checkTest(
       "demo/x.test.yaml",
-      "suite: X\ntier: smoke\ntests: [ unclosed\n"
+      "suite: X\ntier: smoke\ntests: [ unclosed\n",
+      NO_STORED_SKILLS
     );
     assert.equal(check.problems[0]?.severity, "error");
     assert.equal(typeof check.problems[0]?.line, "number");
@@ -37,7 +47,8 @@ describe("checking a test", () => {
   it("only: is refused: it would narrow every run to one test", () => {
     const check = checkTest(
       "demo/x.test.yaml",
-      GOOD.replace("  - name: opens\n", "  - name: opens\n    only: true\n")
+      GOOD.replace("  - name: opens\n", "  - name: opens\n    only: true\n"),
+      NO_STORED_SKILLS
     );
     assert.match(check.problems[0]?.message ?? "", /only/);
   });
@@ -45,7 +56,8 @@ describe("checking a test", () => {
   it("agent in a smoke tier is refused with the tier's message", () => {
     const check = checkTest(
       "demo/x.test.yaml",
-      `${GOOD}\n      - agent: qa-landing-mobile\n`
+      `${GOOD}\n      - agent: qa-landing-mobile\n`,
+      NO_STORED_SKILLS
     );
     assert.match(
       check.problems[0]?.message ?? "",
@@ -54,7 +66,43 @@ describe("checking a test", () => {
   });
 
   it("a good test has no problems", () => {
-    assert.deepEqual(checkTest("demo/x.test.yaml", GOOD).problems, []);
+    assert.deepEqual(
+      checkTest("demo/x.test.yaml", GOOD, NO_STORED_SKILLS).problems,
+      []
+    );
+  });
+
+  it("check accepts an agent step naming a skill only the store has", async () => {
+    const skills = new ConsoleSkills(
+      fs.mkdtempSync(path.join(os.tmpdir(), "skills-"))
+    );
+    await skills.add(
+      "qa-store-only",
+      fs.readFileSync(
+        path.join(
+          E2E_ROOT,
+          "hermes",
+          "skills",
+          "qa-landing-mobile",
+          "skill.yaml"
+        ),
+        "utf8"
+      ),
+      "",
+      "ann"
+    );
+    const agentTest = GOOD.replace("tier: smoke", "tier: ai").concat(
+      "\n      - agent: qa-store-only\n"
+    );
+    assert.deepEqual(
+      checkTest("demo/x.test.yaml", agentTest, skills).problems,
+      []
+    );
+    assert.match(
+      checkTest("demo/x.test.yaml", agentTest, NO_STORED_SKILLS).problems[0]
+        ?.message ?? "",
+      /no skill qa-store-only/
+    );
   });
 });
 

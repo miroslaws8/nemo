@@ -1,6 +1,7 @@
 import { AI_CHECK_NOTE, aiCheckNoteSchema } from "../../engine/ai/check-note";
 import type {
   IAiCheckNote,
+  IStepAi,
   IStepAiCheck,
   IStepState,
   ITestState,
@@ -80,6 +81,24 @@ function newestShot(test: ITestState, name: string): string | null {
   return found.at(-1)?.path ?? null;
 }
 
+/** An agent's look (an agent check's step, an agent step's check) as the note an ai_check leaves. */
+export function aiCheckNoteOf(ai: IStepAi): IAiCheckNote {
+  return {
+    question: ai.question,
+    outcome: ai.verdict ?? "not_judged",
+    verdict: ai.verdict,
+    confidence: ai.confidence,
+    reason: ai.reason,
+    attempts: [],
+    attachment: ai.image ?? "",
+  };
+}
+
+/** The name of the circled copy of a look's screenshot (qaMark's, saved beside it). */
+export function markedName(image: string): string {
+  return image.replace(/\.png$/, "-marked.png");
+}
+
 // What an agent check's look decided about its step (`step.ai`, set when the step ends), as the
 // note a YAML ai_check leaves, so the same row shows both. The model gave a verdict, or none.
 export function aiCheckOfStep(
@@ -91,18 +110,9 @@ export function aiCheckOfStep(
     return null;
   }
   const image = ai.image ?? "";
-  const marked = image.replace(/\.png$/, "-marked.png");
   return {
-    note: {
-      question: ai.question,
-      outcome: ai.verdict ?? "not_judged",
-      verdict: ai.verdict,
-      confidence: ai.confidence,
-      reason: ai.reason,
-      attempts: [],
-      attachment: image,
-    },
+    note: aiCheckNoteOf(ai),
     shot: image === "" ? null : newestShot(test, image),
-    markedShot: image === "" ? null : newestShot(test, marked),
+    markedShot: image === "" ? null : newestShot(test, markedName(image)),
   };
 }

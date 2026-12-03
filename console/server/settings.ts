@@ -102,6 +102,9 @@ export const AGENT_RUN_BUDGET_SECONDS = 900;
 export const AGENT_WINDOW_SIZE = "1440,900";
 export const AGENT_SKILLS_DIR = "hermes/skills";
 export const AGENT_SHARED_CONTRACT = "hermes/qa-shared.md";
+// What a commit's engine may say it does (engine/console-protocol.json features): run the store's
+// tests (E2E_STORED_TESTS), run `agent` steps (the store's skills: E2E_STORED_SKILLS; QA_HERMES).
+export const ENGINE_FEATURES = ["stored-tests", "agent-step"] as const;
 // Skills added in a server console (console/server/skills): <data dir>/skills, not in git.
 export const CONSOLE_SKILLS_DIR = "skills";
 // Or, with QA_CONSOLE_SKILLS_* set, in an S3 bucket (any S3-compatible store) every console shares:
