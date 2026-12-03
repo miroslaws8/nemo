@@ -561,6 +561,34 @@ export interface IAuthorResult {
   turns: IAuthorTurn[];
 }
 
+/** What a tool call of an agent came to: the text the model reads, and `end` to stop the loop. */
+export interface IAgentToolAnswer<TEnd> {
+  ok: boolean;
+  text: string;
+  end: TEnd | null;
+}
+
+/** What the shared agent loop (engine/ai/agent/loop.ts) is given. */
+export interface IAgentLoopDeps<TEnd> {
+  client: IModelClient;
+  system: string;
+  tools: IModelTool[];
+  // The text shown with the first look at the page.
+  firstIntro: string;
+  observe: () => Promise<IEvidence>;
+  handle: (toolCall: IModelToolCall) => Promise<IAgentToolAnswer<TEnd>>;
+  maxActions: number;
+  // What the loop ends with when it stops on its own: the limit, a model error, no tools.
+  endWith: (reason: string) => TEnd;
+  // Every look the model is shown, the first included.
+  afterObserve?: (evidence: IEvidence) => void;
+}
+
+export interface IAgentLoopResult<TEnd> {
+  end: TEnd;
+  turns: IAuthorTurn[];
+}
+
 /** What the author loop is given: the model, a look at the page, and a way to run a step. */
 export interface IAuthorDeps {
   client: IModelClient;
