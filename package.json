@@ -25,8 +25,8 @@
     "onboard": "tsx engine/scripts/onboard.ts",
     "sweep": "tsx engine/scripts/sweep.ts",
     "typecheck": "tsc --noEmit -p .",
-    "format": "prettier --write \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts",
-    "format:check": "prettier --check \"engine/**/*.ts\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts"
+    "format": "prettier --write \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts",
+    "format:check": "prettier --check \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts"
   },
   "devDependencies": {
     "@clack/prompts": "1.8.1",

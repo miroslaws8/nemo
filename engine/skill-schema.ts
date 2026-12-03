@@ -19,8 +19,8 @@ export const SKILL_SAFETIES = [
 ] as const;
 
 // How the template tells the agent to record its answer to a check, and what the console reads
-// back from the command (console/server/agents/check-verdict.mts): the two agree through this text,
-// and its example must parse there (check-verdict.unit.mts).
+// back from the command (engine/hermes/check-verdict.mts): the two agree through this text,
+// and its example must parse there (check-verdict.unit.ts).
 export const CHECK_RECORD_FORMAT =
   'Record each answer with one terminal command, exactly `echo "VERDICT <n> · yes|no|unsure · <confidence 0 to 1> · <one sentence why>"`: `<n>` is the check\'s number, `yes` only when it is clearly yes. For example: `echo "VERDICT 1 · yes · 0.9 · The headline and the link are whole."`';
 

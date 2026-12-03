@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
-import { CHECK_RECORD_FORMAT } from "../../../engine/skill-schema.ts";
+import { CHECK_RECORD_FORMAT } from "../skill-schema.ts";
 import {
   parseSkillSource,
   renderSkill,
   SKILL_TEMPLATE_PATH,
-} from "../../../engine/skills.ts";
+} from "../skills.ts";
 import {
   checksOfSkill,
   checkVerdict,

@@ -41,7 +41,7 @@ Keep them free of personal data and machine paths: use `~/.hermes/…` and `~/ne
 `hermes/qa-mark.js` is the helper an agent loads into the page to mark what is wrong before a
 screenshot (`qaMark`; the shared contract → Marking what is wrong): one JavaScript expression,
 which `pnpm validate` parses; the console links it into each check's home beside the contract
-(`SHARED_FILES` in `agent-run.mts`), `hermes/install.sh` into `~/.hermes`.
+(`SHARED_FILES` in `engine/hermes/home.mts`), `hermes/install.sh` into `~/.hermes`.
 What a skill creates is titled with `QA_DATA_PREFIX` when it is set (the console's agent checks,
 whose Clean up deletes it); the shared contract says how. A console check's HOME is an agent home,
 not the account's: a skill builds paths from `$HOME` and hands `vision_analyze` only paths its
@@ -171,7 +171,7 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   `agents/agent-run.mts` instead of Playwright: Hermes runs a skill of the run's commit and the
   file turns its stream into the same live events. What differs per kind of run is an `IRunKind`
   (`kinds` in `run-manager.ts`: tests | agent), never an `if`. It runs as the environment's runner
-  and keeps imports type-only, bar dependency-free sibling `.mts` files (plain `node`). Never hand Hermes the QA account's variables or the
+  and keeps imports type-only, bar dependency-free `.mts` files: siblings and `engine/hermes/` (plain `node`). Never hand Hermes the QA account's variables or the
   model key in its environment: the password goes into Hermes's vault, the key into
   `.hermes/.env` for the check's length only. The models and their providers are `AGENT_MODELS`
   and `AGENT_PROVIDERS` (`console/server/settings.ts`): a provider is a row there (Hermes's

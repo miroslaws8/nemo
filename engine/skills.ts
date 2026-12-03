@@ -94,7 +94,7 @@ function templateValues(skill: ISkillFile): Record<string, ITemplateValue> {
     screenshots_folder: skill.screenshots?.folder ?? "",
     screenshots: bulletList(skill.screenshots?.files ?? []),
     // Numbered: the agent records a check's verdict by its number (CHECK_RECORD_FORMAT), and
-    // console/server/agents/check-verdict.mts reads the list back from SKILL.md.
+    // engine/hermes/check-verdict.mts reads the list back from SKILL.md.
     checks: numberedList(
       skill.checks.map(
         (check) => `On \`${check.screenshot}\`: ${check.question}`

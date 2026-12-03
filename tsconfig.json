@@ -20,6 +20,7 @@
   },
   "include": [
     "engine/**/*.ts",
+    "engine/**/*.mts",
     "console/shared/**/*.ts",
     "ci/**/*.ts",
     "ci/**/*.mts",

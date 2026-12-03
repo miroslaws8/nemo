@@ -1,10 +1,10 @@
-import type { IStepAi } from "../../../engine/types/index.ts";
+import type { IStepAi } from "./stream.mts";
 
 // A skill's checks and the verdicts the agent records for them (docs/guide.md → Skills → checks).
 // renderSkill writes the checks into the SKILL.md as a numbered list under `## Checks`
 // (`1. On `01-home.png`: <question>`), and the agent records each answer with one terminal command,
 // `echo "VERDICT <n> · yes|no|unsure · <confidence> · <why>"` (engine/skill-schema.ts →
-// CHECK_RECORD_FORMAT). agent-run.mts runs under plain `node`, so this file imports types only.
+// CHECK_RECORD_FORMAT). Plain node runs it (stream.mts, agent-run.mts): it imports types only.
 
 export interface ISkillCheck {
   // The screenshot's file name, e.g. 01-home.png.

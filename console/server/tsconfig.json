@@ -10,7 +10,8 @@
     "**/*.ts",
     "agents/**/*.mts",
     "../shared/**/*.ts",
-    "../../engine/**/*.ts"
+    "../../engine/**/*.ts",
+    "../../engine/**/*.mts"
   ],
   "exclude": ["node_modules"]
 }
