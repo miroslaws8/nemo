@@ -1,7 +1,12 @@
 import type { Frame, Page, Response } from "@playwright/test";
 import { loadE2eConfig } from "./config";
 import { rateLimitPauseMs, TOO_MANY_REQUESTS } from "./rate-limit";
-import type { IErrorMonitor, INotify, IRateLimitHit } from "./types";
+import type {
+  IErrorMonitor,
+  IMonitorRecord,
+  INotify,
+  IRateLimitHit,
+} from "./types";
 
 const UI_ERROR_BINDING = "__e2eReportUiError";
 const UNAUTHORIZED = 401;
@@ -58,8 +63,22 @@ const UI_ERROR_OBSERVER = `(() => {
  * app (a redirect to the login page) and error toasts or destructive alerts. API 429s are kept
  * apart: they come from the run's own pace (the API rate limit), not from the app.
  */
+/** The records left once UI errors seen within windowMs after a blocked request are dropped. */
+export function excuseUiRecords(
+  records: readonly IMonitorRecord[],
+  times: readonly number[],
+  windowMs: number
+): { kept: IMonitorRecord[]; dropped: number } {
+  const kept = records.filter(
+    (record) =>
+      record.kind !== "ui" ||
+      !times.some((time) => record.at >= time && record.at - time <= windowMs)
+  );
+  return { kept, dropped: records.length - kept.length };
+}
+
 export class ErrorMonitor implements IErrorMonitor {
-  private readonly records: string[] = [];
+  private records: IMonitorRecord[] = [];
   private readonly rateLimited: IRateLimitHit[] = [];
   private readonly ignore: RegExp[];
   private sessionLostNoticed = false;
@@ -83,7 +102,7 @@ export class ErrorMonitor implements IErrorMonitor {
   ): Promise<ErrorMonitor> {
     const monitor = new ErrorMonitor(page, appOrigin, apiOrigin, notify);
     await page.exposeFunction(UI_ERROR_BINDING, (text: unknown) =>
-      monitor.record(String(text))
+      monitor.record(String(text), "ui")
     );
     await page.addInitScript(UI_ERROR_OBSERVER);
     page.on("response", (response) => monitor.onResponse(response));
@@ -93,7 +112,15 @@ export class ErrorMonitor implements IErrorMonitor {
 
   /** What was recorded so far, minus what error_monitor.ignore in e2e.config.yaml lets through. */
   errors(): readonly string[] {
-    return this.records.filter((record) => !this.isIgnored(record));
+    return this.records
+      .map((record) => record.text)
+      .filter((text) => !this.isIgnored(text));
+  }
+
+  excuseUiErrorsAfter(times: readonly number[], windowMs: number): number {
+    const { kept, dropped } = excuseUiRecords(this.records, times, windowMs);
+    this.records = kept;
+    return dropped;
   }
 
   rateLimitHits(): readonly IRateLimitHit[] {
@@ -104,8 +131,8 @@ export class ErrorMonitor implements IErrorMonitor {
     this.rateLimited.length = 0;
   }
 
-  private record(text: string): void {
-    this.records.push(text);
+  private record(text: string, kind: IMonitorRecord["kind"]): void {
+    this.records.push({ text, at: Date.now(), kind });
   }
 
   private isIgnored(text: string): boolean {
@@ -128,7 +155,7 @@ export class ErrorMonitor implements IErrorMonitor {
       return;
     }
     if (status >= 500 || status === UNAUTHORIZED || status === 403) {
-      this.record(`${status} ${request}`);
+      this.record(`${status} ${request}`, "api");
     }
     // The app's own token stopped working: someone logged out of the QA account. Said once a test.
     if (
@@ -151,7 +178,8 @@ export class ErrorMonitor implements IErrorMonitor {
     const url = new URL(frame.url());
     if (url.origin !== this.appOrigin) {
       this.record(
-        `left the app for ${url.origin}${url.pathname} (a login redirect?)`
+        `left the app for ${url.origin}${url.pathname} (a login redirect?)`,
+        "page"
       );
     }
   }

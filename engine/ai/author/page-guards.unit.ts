@@ -104,6 +104,50 @@ describe("page guards", () => {
     await page.close();
   });
 
+  test("blockedAt has the time of each request it aborted", async () => {
+    await open();
+    const watch = await watchWrites(page, false, [APP], IGNORE, {
+      now: () => 4242,
+    });
+    await page.getByText("Send message").click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(watch.blockedAt(), [4242]);
+    await page.close();
+  });
+
+  test("where writes are on, nothing is blocked", async () => {
+    await open();
+    const watch = await watchWrites(page, true, [APP], IGNORE);
+    await page.getByText("Send message").click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(watch.blockedAt(), []);
+    await page.close();
+  });
+
+  test("after stop() the page sends forms again", async () => {
+    await open();
+    const watch = await watchWrites(page, false, [APP], IGNORE);
+    await watch.stop();
+    await page.getByText("Send message").click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(posts, ["POST /save"]);
+    await page.close();
+  });
+
+  test("a read sent as POST on letThrough is sent and is no write", async () => {
+    await open();
+    const watch = await watchWrites(page, false, [APP], IGNORE, {
+      letThrough: [/\/api\/drafts$/],
+    });
+    watch.begin();
+    await page.locator("#js-save").click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(watch.end(), []);
+    assert.deepEqual(posts, ["POST /api/drafts"]);
+    assert.deepEqual(watch.blockedAt(), []);
+    await page.close();
+  });
+
   test("a form sent to another site is a write", async () => {
     await open();
     await page.route("https://forms.other.test/**", (route) =>

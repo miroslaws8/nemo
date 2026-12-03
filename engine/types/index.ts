@@ -537,6 +537,16 @@ export interface IWriteWatch {
   begin(): void;
   // "POST /save" for each write since begin().
   end(): string[];
+  // When each request this watch aborted was aborted (epoch ms).
+  blockedAt(): number[];
+  // Takes the watch off the page: requests go out as before.
+  stop(): Promise<void>;
+}
+
+export interface IWriteWatchOptions {
+  now?: () => number;
+  // Paths whose POSTs only read (search, GraphQL queries): sent, and not writes.
+  letThrough?: RegExp[];
 }
 
 /** The YAML test the author wrote (engine/ai/author/draft.ts). */
@@ -809,8 +819,18 @@ export interface IRateLimitHit {
 }
 
 /** What went wrong during a test from a user's point of view (see engine/error-monitor.ts). */
+/** One thing the error monitor saw: what a user saw (ui), an API error, or leaving the app. */
+export interface IMonitorRecord {
+  text: string;
+  // Epoch ms when it was seen.
+  at: number;
+  kind: "ui" | "api" | "page";
+}
+
 export interface IErrorMonitor {
   errors: () => readonly string[];
+  /** Drops error toasts and alerts seen within windowMs after any of `times`; how many it dropped. */
+  excuseUiErrorsAfter: (times: readonly number[], windowMs: number) => number;
   /** 429s since the last goto: the run's pace, not app errors, but they explain a wrong page. */
   rateLimitHits: () => readonly IRateLimitHit[];
   clearRateLimitHits: () => void;

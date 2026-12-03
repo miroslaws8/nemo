@@ -1,7 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { locate } from "../../locate";
 import { targetSchema } from "../../schema";
-import type { IWriteWatch } from "../../types";
+import type { IWriteWatch, IWriteWatchOptions } from "../../types";
 import { refuseByAvoid, refuseGoto } from "./guards";
 
 // The test author's guards on the page itself, fail-closed:
@@ -20,16 +20,23 @@ export async function watchWrites(
   page: Page,
   allowed: boolean,
   appOrigins: string[],
-  ignore: RegExp[]
+  ignore: RegExp[],
+  options: IWriteWatchOptions = {}
 ): Promise<IWriteWatch> {
+  const now = options.now ?? Date.now;
+  const letThrough = options.letThrough ?? [];
   let seen: string[] = [];
-  await page.route("**/*", async (route) => {
+  const blocked: number[] = [];
+  const handler = async (route: Route): Promise<void> => {
     const request = route.request();
-    if (READS.has(request.method())) {
+    const url = new URL(request.url());
+    if (
+      READS.has(request.method()) ||
+      letThrough.some((pattern) => pattern.test(url.pathname))
+    ) {
       await route.fallback();
       return;
     }
-    const url = new URL(request.url());
     const type = request.resourceType();
     const toTheApp =
       type === "document" ||
@@ -40,9 +47,11 @@ export async function watchWrites(
     if (allowed) {
       await route.fallback();
     } else {
+      blocked.push(now());
       await route.abort("blockedbyclient");
     }
-  });
+  };
+  await page.route("**/*", handler);
   return {
     begin(): void {
       seen = [];
@@ -51,6 +60,12 @@ export async function watchWrites(
       const writes = seen;
       seen = [];
       return writes;
+    },
+    blockedAt(): number[] {
+      return [...blocked];
+    },
+    async stop(): Promise<void> {
+      await page.unroute("**/*", handler);
     },
   };
 }
