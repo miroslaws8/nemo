@@ -154,6 +154,66 @@ describe("the author's draft", () => {
   });
 });
 
+describe("the author's draft with an agent look", () => {
+  const LOOK = {
+    do: ["look at the pricing cards"],
+    fail_if: "a price is cut off",
+    checks: ["Is every price readable?"],
+  };
+
+  test("ends with the inline agent step, in the agent tier, and parses", () => {
+    const draft = draftTest(
+      "the pricing cards look right",
+      "pricing cards look right",
+      LOOKING,
+      demo,
+      false,
+      LOOK
+    );
+    assert.equal(draft.tier, "ai");
+    assert.equal(draft.submitsForm, false);
+    const suite = parseTestSuite(
+      "draft",
+      parseYamlText(draft.yaml, "draft"),
+      demo
+    );
+    assert.equal(suite.tier, "ai");
+    assert.deepEqual(suite.tags, ["authored"]);
+    assert.equal(suite.environments, null);
+    const steps = suite.cases[0].steps;
+    const last = steps[steps.length - 1];
+    assert.ok(last.kind === "action");
+    assert.equal(last.keyword, "agent");
+    assert.deepEqual(last.args, LOOK);
+    assert.equal(steps.length, LOOKING.length + 1);
+  });
+
+  test("a draft that also sends a form keeps writes, and its agent tier is not read_only", () => {
+    const draft = draftTest(
+      "the contact form is sent and the page looks right",
+      "contact form sends",
+      [
+        { keyword: "goto", args: "/contact", submits: false },
+        { keyword: "click", args: { button: "Send" }, submits: true },
+        { keyword: "expect_visible", args: { text: "Thanks" }, submits: false },
+      ],
+      staging,
+      true,
+      { do: "look at the confirmation" }
+    );
+    assert.equal(draft.tier, "ai");
+    assert.equal(draft.submitsForm, true);
+    const suite = parseTestSuite(
+      "draft",
+      parseYamlText(draft.yaml, "draft"),
+      staging
+    );
+    assert.deepEqual(suite.tags, ["authored", "writes"]);
+    assert.deepEqual(suite.environments, ["staging"]);
+    assert.match(draft.yaml, /- agent:\n\s+do: look at the confirmation\n/);
+  });
+});
+
 describe("environments of a test file", () => {
   test("a suite limited to staging is left out elsewhere", () => {
     const yaml = [

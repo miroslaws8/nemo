@@ -11,7 +11,7 @@ import { newRunId } from "../run-info";
 //   pnpm author [--env demo] "on a phone, the menu leads to the pricing page" [--verify 2] [--save]
 // The AI walks the case (engine/author.spec.ts), writes a draft in reports/author/<run id>/ and,
 // in the same run, runs it on its own --verify times in a row (default 1, no retries, every
-// ai_check judged "pass"). --save copies a verified draft into the environment's tests folder.
+// ai_check judged "pass", every agent step passed). --save copies a verified draft into the environment's tests folder.
 
 const PLAYWRIGHT_CLI = path.join(
   E2E_ROOT,

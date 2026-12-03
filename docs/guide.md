@@ -952,8 +952,15 @@ pnpm author --env staging "the contact form sends a message" --verify 2 --save
   A step that fails is not kept. When the goal is reached it adds the assertions that prove it
   and calls `finish`. The draft is `reports/author/<run id>/<slug>.test.yaml`, with
   `result.json` (every step it tried) and a screenshot per turn.
+- **The agent's look:** when the description asks for what no exact step can prove (layout,
+  wording, "anything broken"), the model calls `agent_look` and the draft ends with an inline
+  [agent step](#agent-steps) (`- agent: { do, fail_if, checks }`, read-only) in the tier with
+  `agent: true` (`ai` here). It is not run while the author walks; the verification runs Hermes
+  for it. Offered only with an `ai.agent` section and a tier with `agent: true` the environment
+  allows; the verification needs Hermes and the agent model's key, or the draft stays unverified.
 - **Verified:** the draft is then run on its own, without retries, `--verify` times in a row
-  (default 1); an `ai_check` in it counts only when judged `pass`. Only a verified draft is saved:
+  (default 1); an `ai_check` in it counts only when judged `pass`, an agent step only when it
+  passed. Only a verified draft is saved:
   `--save` copies it to the environment's tests folder (`tests/<tests>/`, else `tests/authored/`),
   never over a file. Read it, then commit it.
 - **Safety, in the engine (not the prompt):** never on a `guarded` environment (write on staging;

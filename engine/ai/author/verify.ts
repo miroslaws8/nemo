@@ -1,7 +1,9 @@
 import { z } from "zod";
-import type { IAuthorArgs } from "../../types";
+import { AGENT_NOTE, agentNoteSchema } from "../../hermes/agent-note";
+import type { IAuthorArgs, IVerificationBrowser } from "../../types";
 
-// pnpm author's arguments, and whether a verification's ai_checks were all judged pass.
+// pnpm author's arguments; whether a verification's ai_checks were all judged pass and its agent
+// steps all passed; and the browser a verification runs in.
 
 const OPTIONS = new Set(["--env", "--verify", "--save"]);
 const VALUED = new Set(["--env", "--verify"]);
@@ -90,4 +92,64 @@ export function aiChecksVerdict(
   expected: number
 ): string | null {
   return judged(aiCheckOutcomes(annotations, []), expected);
+}
+
+// An agent note's outcome, with its reason when it has one; "unreadable" when it is not a note.
+function agentOutcome(description: string | undefined): string {
+  try {
+    const parsed = agentNoteSchema.safeParse(JSON.parse(description ?? ""));
+    if (!parsed.success) {
+      return "unreadable";
+    }
+    return parsed.data.reason === null
+      ? parsed.data.outcome
+      : `${parsed.data.outcome}: ${parsed.data.reason}`;
+  } catch {
+    return "unreadable";
+  }
+}
+
+/**
+ * Whether every agent step of a verification passed (its `agent` notes): one not run (AI off, no
+ * ai.agent, no key, the budget spent) leaves the draft unverified, as does a note missing.
+ */
+export function agentStepsVerdict(
+  annotations: { type: string; description?: string }[],
+  expected: number
+): string | null {
+  const notes = annotations.filter(
+    (annotation) => annotation.type === AGENT_NOTE
+  );
+  if (notes.length !== expected) {
+    return `${expected} agent step(s), but ${notes.length} noted`;
+  }
+  const notPassed = notes
+    .map((note) => agentOutcome(note.description))
+    .filter((outcome) => outcome !== "passed");
+  return notPassed.length === 0
+    ? null
+    : `an agent step did not pass (${notPassed.join("; ")})`;
+}
+
+/**
+ * Where a verification opens its contexts: a draft with an agent step needs a browser with a
+ * remote-debugging port Hermes attaches to (launchAgentBrowser), closed afterwards; any other
+ * runs in the run's own browser, as before.
+ */
+export async function verificationBrowser<
+  TBrowser extends { close(): Promise<void> }
+>(
+  usesAgent: boolean,
+  own: TBrowser,
+  launchAgent: () => Promise<{ browser: TBrowser; port: number }>
+): Promise<IVerificationBrowser<TBrowser>> {
+  if (!usesAgent) {
+    return { browser: own, cdpPort: null, close: async () => undefined };
+  }
+  const agent = await launchAgent();
+  return {
+    browser: agent.browser,
+    cdpPort: agent.port,
+    close: () => agent.browser.close(),
+  };
 }

@@ -110,7 +110,9 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   answer it is unsure of, or none, is an `ai review` annotation, never a silent pass.
 - `pnpm author` (`engine/author.spec.ts`, `engine/ai/author/`) writes a test from a description:
   the model calls the step registry's steps as tools; guards (site, `ai.author.avoid`, forms only
-  where `author_writes`) run in the engine before a step, never only in the prompt; a draft is
+  where `author_writes`) run in the engine before a step, never only in the prompt; its
+  `agent_look` (offered only with `ai.agent` and a tier with `agent: true`) is never run while it
+  walks: it ends the draft with an inline `agent` step, which the verification runs; a draft is
   saved only after it passed a run of its own (verified inside the author run, which writes into
   the run folder when it has one). In the console it is a run kind of its own, `author`
   (`console/server/authoring/`, `IRunKind`; `record.author`); adding a draft to the tests goes

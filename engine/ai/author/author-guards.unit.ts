@@ -36,12 +36,21 @@ describe("author guards", () => {
 });
 
 describe("author tools", () => {
-  const tools = authorTools();
+  const tools = authorTools(true);
 
   test("one tool per author step, and finish", () => {
     assert.deepEqual(
-      tools.map((tool) => tool.name).sort(),
+      authorTools(false)
+        .map((tool) => tool.name)
+        .sort(),
       [...AUTHOR_STEP_KEYWORDS, "finish"].sort()
+    );
+  });
+
+  test("agent_look only when it is offered", () => {
+    assert.deepEqual(
+      tools.map((tool) => tool.name).sort(),
+      [...AUTHOR_STEP_KEYWORDS, "agent_look", "finish"].sort()
     );
   });
 

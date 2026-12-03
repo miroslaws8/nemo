@@ -1,11 +1,20 @@
 import { stringify } from "yaml";
+import { loadE2eConfig } from "../../config";
 import { parseTestSuite } from "../../loader";
-import type { IAuthorDraft, IAuthorStep, IEnvironment } from "../../types";
+import type {
+  IAuthorAgentLook,
+  IAuthorDraft,
+  IAuthorStep,
+  IEnvironment,
+} from "../../types";
 import { parseYamlText } from "../../yaml-document";
+import { agentLookTier } from "./agent-look";
 
 // The test the author writes from the steps that worked: one suite, one test, tagged `authored`.
 // It only looks (smoke) unless a step sent a form; such a draft writes data, so it is regression,
 // tagged `writes`, limited to the environment it was made on, and says it is not cleaned up.
+// With an agent look it ends with that inline `agent` step (read_only, the default) and takes the
+// agent tier (agentLookTier: `agent: true`, allowed here; not read_only when it writes).
 
 const MAX_SUITE_LENGTH = 80;
 const MAX_SLUG_LENGTH = 60;
@@ -50,12 +59,39 @@ function slugOf(goal: string): string {
   return short === "" ? "authored-test" : short;
 }
 
+// The tier of a draft: the agent tier when it ends with an agent look, else by its writes.
+function tierOf(
+  submitsForm: boolean,
+  agentLook: IAuthorAgentLook | null,
+  environment: IEnvironment
+): string {
+  if (agentLook === null) {
+    return submitsForm ? "regression" : "smoke";
+  }
+  const tier = agentLookTier(
+    loadE2eConfig().tiers,
+    environment.allowedTiers,
+    submitsForm
+  );
+  if (tier === null) {
+    throw new Error(
+      `the test ends with an agent step, but ${
+        environment.name
+      } allows no tier with agent: true${
+        submitsForm ? " that is not read_only (a step sent a form)" : ""
+      }`
+    );
+  }
+  return tier;
+}
+
 export function draftTest(
   goal: string,
   summary: string,
   kept: IAuthorStep[],
   environment: IEnvironment,
-  writesAllowed: boolean
+  writesAllowed: boolean,
+  agentLook: IAuthorAgentLook | null = null
 ): IAuthorDraft {
   const submitsForm = kept.some((step) => step.submits);
   if (submitsForm && !writesAllowed) {
@@ -63,7 +99,7 @@ export function draftTest(
       `a step sent a form, but ${environment.name} does not allow writes (author_writes)`
     );
   }
-  const tier = submitsForm ? "regression" : "smoke";
+  const tier = tierOf(submitsForm, agentLook, environment);
   const document = {
     suite: clean(goal).slice(0, MAX_SUITE_LENGTH),
     tier,
@@ -80,7 +116,13 @@ export function draftTest(
               index === 0 ||
               JSON.stringify(steps[index - 1]) !== JSON.stringify(step)
           )
-          .map((step) => ({ [step.keyword]: step.args })),
+          .map(
+            (step): Record<string, unknown> => ({
+              [step.keyword]: step.args,
+            })
+          )
+          // The agent's look comes last: it starts on the page the steps left.
+          .concat(agentLook === null ? [] : [{ agent: agentLook }]),
       },
     ],
   };

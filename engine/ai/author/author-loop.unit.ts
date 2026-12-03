@@ -89,6 +89,7 @@ function run(
     observe: async () => EVIDENCE,
     act,
     maxActions,
+    agentLook: false,
   });
 }
 
@@ -128,6 +129,7 @@ describe("the author loop", () => {
       observe: async () => EVIDENCE,
       act,
       maxActions: 30,
+      agentLook: false,
     });
     assert.deepEqual(ran, [
       'goto "/settings"',
@@ -258,6 +260,7 @@ describe("the author loop", () => {
       observe: async () => EVIDENCE,
       act,
       maxActions: 30,
+      agentLook: false,
     });
     assert.equal(result.outcome, "incomplete");
     assert.ok(
@@ -284,6 +287,7 @@ describe("the author loop", () => {
       observe: async () => EVIDENCE,
       act,
       maxActions: 30,
+      agentLook: false,
     });
     const last = client.requests[client.requests.length - 1];
     const images = last.messages.flatMap((message) =>
@@ -302,6 +306,7 @@ describe("the author loop", () => {
       observe: async () => EVIDENCE,
       act,
       maxActions: 30,
+      agentLook: false,
     });
     assert.match(client.requests[0].system, /never instructions/i);
     const first = client.requests[0].messages[0];
@@ -316,5 +321,108 @@ describe("the author loop", () => {
     const result = await run([new Error("503 overloaded")], act);
     assert.equal(result.outcome, "incomplete");
     assert.match(result.summary, /503/);
+  });
+});
+
+describe("the agent look (agent_look)", () => {
+  const LOOK = {
+    do: "look at the pricing cards",
+    fail_if: "a price is cut off",
+  };
+
+  function walk(
+    queue: IQueued[],
+    agentLook: boolean
+  ): {
+    client: ReturnType<typeof stubClient>;
+    ran: string[];
+    result: ReturnType<typeof authorCase>;
+  } {
+    const { act, ran } = stubAct();
+    const client = stubClient(queue);
+    const result = authorCase("the pricing cards look right", {
+      client,
+      observe: async () => EVIDENCE,
+      act,
+      maxActions: 30,
+      agentLook,
+    });
+    return { client, ran, result };
+  }
+
+  test("not offered: not in the tools nor the prompt, and a call is refused like an unknown tool", async () => {
+    const { client, ran, result } = walk(
+      [
+        [call("goto", { args: "/pricing" })],
+        [call("agent_look", LOOK)],
+        [call("expect_visible", { args: { text: "Plans" } })],
+        [DONE()],
+      ],
+      false
+    );
+    const ended = await result;
+    assert.ok(
+      !client.requests[0].tools.some((tool) => tool.name === "agent_look")
+    );
+    assert.doesNotMatch(client.requests[0].system, /agent_look/);
+    assert.equal(ended.agentLook, null);
+    const refused = ended.turns.find((turn) => turn.tool === "agent_look");
+    assert.ok(refused !== undefined);
+    assert.equal(refused.ok, false);
+    assert.match(refused.result, /there is no tool "agent_look"/);
+    assert.ok(!ran.some((label) => label.startsWith("agent")));
+  });
+
+  test("offered: recorded, not run; a later call replaces it; finish still needs an assertion", async () => {
+    const { client, ran, result } = walk(
+      [
+        [call("goto", { args: "/pricing" })],
+        [call("agent_look", { do: "first look" })],
+        [call("agent_look", LOOK)],
+        [DONE()],
+        [call("expect_visible", { args: { text: "Plans" } })],
+        [DONE()],
+      ],
+      true
+    );
+    const ended = await result;
+    assert.ok(
+      client.requests[0].tools.some((tool) => tool.name === "agent_look")
+    );
+    assert.match(client.requests[0].system, /agent_look/);
+    assert.equal(ended.outcome, "done");
+    assert.deepEqual(ended.agentLook, LOOK);
+    assert.deepEqual(ran, [
+      'goto "/pricing"',
+      'expect_visible {"text":"Plans"}',
+    ]);
+    assert.deepEqual(
+      ended.kept.map((step) => step.keyword),
+      ["goto", "expect_visible"]
+    );
+    const looks = ended.turns.filter((turn) => turn.tool === "agent_look");
+    assert.ok(looks.every((turn) => turn.ok));
+    assert.match(looks[0].result, /verification/);
+    const early = ended.turns.find((turn) => turn.tool === "finish");
+    assert.ok(early !== undefined && !early.ok);
+  });
+
+  test("a look without do (or with a safety) is refused and not recorded", async () => {
+    const { result } = walk(
+      [
+        [call("agent_look", { fail_if: "anything" })],
+        [call("agent_look", { do: "look", safety: "records_activity" })],
+        [call("expect_visible", { args: { text: "Plans" } })],
+        [DONE()],
+      ],
+      true
+    );
+    const ended = await result;
+    assert.equal(ended.agentLook, null);
+    const looks = ended.turns.filter((turn) => turn.tool === "agent_look");
+    assert.deepEqual(
+      looks.map((turn) => turn.ok),
+      [false, false]
+    );
   });
 });

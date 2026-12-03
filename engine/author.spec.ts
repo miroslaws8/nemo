@@ -1,15 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import { devices } from "@playwright/test";
+import { devices, type Browser } from "@playwright/test";
+import { launchAgentBrowser } from "./agent-browser";
 import { createModelClient } from "./ai/client";
 import { captureViewport } from "./ai/evidence";
+import { agentLookOfferedTier } from "./ai/author/agent-look";
 import { draftTest } from "./ai/author/draft";
 import { authorCase } from "./ai/author/loop";
 import { targetRefusal, watchWrites } from "./ai/author/page-guards";
-import { aiChecksVerdict } from "./ai/author/verify";
+import {
+  agentStepsVerdict,
+  aiChecksVerdict,
+  verificationBrowser,
+} from "./ai/author/verify";
 import { aiRunContext } from "./ai/run-context";
 import { resolveAiSettings } from "./ai/settings";
 import { runSpend } from "./ai/spend";
+import { loadE2eConfig } from "./config";
 import { environmentVariables, getEnvironment } from "./environment";
 import { ErrorMonitor } from "./error-monitor";
 import { test } from "./fixtures";
@@ -27,13 +34,16 @@ import type {
   IAuthorResult,
   IAuthorStep,
   IRunContext,
+  IVerificationBrowser,
 } from "./types";
 
 // pnpm author's one test (engine/scripts/author.ts starts it as the project <env>:author): the AI
 // walks the described case with nemo's steps as tools (engine/ai/author/). Before a step runs, its
 // target is checked (engine/ai/author/page-guards.ts); while it runs, writes are watched on the
 // network and, where the environment does not allow them, stopped; after it, a page off the site
-// ends the case. The steps that worked become the draft in reports/author/<run id>/.
+// ends the case. The steps that worked become the draft in reports/author/<run id>/. Where an agent
+// step may run, the author may end the draft with one (agent_look): recorded while walking, never
+// run then; the draft's verification runs it in a browser Hermes can attach to.
 
 const environment = getEnvironment();
 const goal = process.env.E2E_AUTHOR_GOAL?.trim() ?? "";
@@ -63,6 +73,10 @@ test(`author: ${goal}`, async ({
   errorMonitor,
   browser,
   hermesProcesses,
+  playwright,
+  launchOptions,
+  headless,
+  channel,
 }, testInfo) => {
   testInfo.setTimeout(AUTHOR_TIMEOUT_MS);
   if (goal === "") {
@@ -80,6 +94,14 @@ test(`author: ${goal}`, async ({
     );
   }
   const author = settings.author;
+  // agent_look is offered (and accepted) only where an agent step may run: ai.agent, and a tier
+  // with agent: true this environment allows (engine/ai/author/agent-look.ts).
+  const agentLookOffered =
+    agentLookOfferedTier(
+      settings.agent,
+      loadE2eConfig().tiers,
+      environment.allowedTiers
+    ) !== null;
   const client = createModelClient(settings, author.model, runSpend());
   const base = new URL(environment.baseUrl).origin;
   const appOrigins = [
@@ -109,7 +131,7 @@ test(`author: ${goal}`, async ({
     aiCheckCount: 0,
     stepLog: [],
     ai: aiRunContext(environment),
-    // pnpm author offers no agent step (AUTHOR_STEP_KEYWORDS), and its page has no CDP port.
+    // The walk never runs an agent step (agent_look is only recorded), so its page has no CDP port.
     cdpPort: null,
     agentStepCount: 0,
     hermesProcesses,
@@ -198,12 +220,15 @@ test(`author: ${goal}`, async ({
     summary: "the author did not run to the end",
     kept: [],
     turns: [],
+    agentLook: null,
   };
   let draft: IAuthorDraft | null = null;
   let verification: { verified: boolean; why: string } | null = null;
 
   // The draft, run on its own like any test (fresh browser, no retries), `times` times in a row;
-  // every ai_check it holds must be judged pass. In this process, so its steps are live too.
+  // every ai_check it holds must be judged pass and every agent step must pass (Hermes runs it, in
+  // a browser launched with a CDP port; the rounds count agent steps on, so each has its own
+  // folder). In this process, so its steps are live too.
   const verify = async (
     yaml: string,
     times: number
@@ -213,47 +238,74 @@ test(`author: ${goal}`, async ({
       parseYamlText(yaml, "draft"),
       environment
     );
+    const steps = suite.cases.flatMap((testCase) => testCase.steps);
+    const counted = (keyword: string): number =>
+      steps.filter((step) => step.kind === "action" && step.keyword === keyword)
+        .length;
+    const checks = counted("ai_check");
+    const agentSteps = counted("agent");
+    let agentStepCount = 0;
     for (let round = 1; round <= times; round += 1) {
       const why =
         await test.step(`verify the draft (${round}/${times})`, async () => {
-          const fresh = await browser.newContext({
-            ...(environment.device === null ? {} : devices[environment.device]),
-            baseURL: environment.baseUrl,
-            ...(environment.signsIn
-              ? { storageState: environment.storageStatePath }
-              : {}),
-          });
-          const freshPage = await fresh.newPage();
-          const monitor = await ErrorMonitor.attach(
-            freshPage,
-            base,
-            api.origin,
-            notifier(testInfo)
-          );
           const before = testInfo.annotations.length;
+          // A browser that does not launch leaves the draft unverified, saying why.
+          let chosen: IVerificationBrowser<Browser> | null = null;
           try {
-            for (const testCase of suite.cases) {
-              await runTestCase(testCase, {
-                ...context,
-                page: freshPage,
-                errorMonitor: monitor,
-                aiCheckCount: 0,
-                stepLog: [],
-                agentStepCount: 0,
-              });
-              await assertNoErrors(freshPage, monitor);
+            chosen = await verificationBrowser(agentSteps > 0, browser, () =>
+              launchAgentBrowser(playwright.chromium, {
+                launchOptions,
+                headless,
+                channel,
+              })
+            );
+            const fresh = await chosen.browser.newContext({
+              ...(environment.device === null
+                ? {}
+                : devices[environment.device]),
+              baseURL: environment.baseUrl,
+              ...(environment.signsIn
+                ? { storageState: environment.storageStatePath }
+                : {}),
+            });
+            try {
+              const freshPage = await fresh.newPage();
+              const monitor = await ErrorMonitor.attach(
+                freshPage,
+                base,
+                api.origin,
+                notifier(testInfo)
+              );
+              for (const testCase of suite.cases) {
+                const caseContext: IRunContext = {
+                  ...context,
+                  page: freshPage,
+                  errorMonitor: monitor,
+                  aiCheckCount: 0,
+                  stepLog: [],
+                  agentStepCount,
+                  cdpPort: chosen.cdpPort,
+                };
+                try {
+                  await runTestCase(testCase, caseContext);
+                } finally {
+                  agentStepCount = caseContext.agentStepCount;
+                }
+                await assertNoErrors(freshPage, monitor);
+              }
+            } finally {
+              await fresh.close();
             }
           } catch (thrown) {
             return firstLine(thrown);
           } finally {
-            await fresh.close();
+            await chosen?.close();
           }
-          const checks = suite.cases
-            .flatMap((testCase) => testCase.steps)
-            .filter(
-              (step) => step.kind === "action" && step.keyword === "ai_check"
-            ).length;
-          return aiChecksVerdict(testInfo.annotations.slice(before), checks);
+          const added = testInfo.annotations.slice(before);
+          return (
+            aiChecksVerdict(added, checks) ??
+            agentStepsVerdict(added, agentSteps)
+          );
         });
       if (why !== null) {
         return { verified: false, why: `run ${round}: ${why}` };
@@ -274,6 +326,7 @@ test(`author: ${goal}`, async ({
       },
       act,
       maxActions: author.maxActions,
+      agentLook: agentLookOffered,
     });
     if (result.outcome === "done") {
       const kept =
@@ -285,7 +338,8 @@ test(`author: ${goal}`, async ({
         result.summary,
         kept,
         environment,
-        environment.authorWrites
+        environment.authorWrites,
+        result.agentLook
       );
       fs.writeFileSync(
         path.join(folder, `${draft.slug}.test.yaml`),

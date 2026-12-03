@@ -31,6 +31,7 @@ import type { IHermesModel } from "../hermes/home.mts";
 import type { IHermesUsage } from "../hermes/spend.mts";
 import type { IEnding } from "../hermes/verdict.mts";
 import type { judgeAnswerSchema } from "../ai/json-answer";
+import type { agentLookSchema } from "../ai/author/agent-look";
 import type { AI_PROTOCOLS } from "../ai/settings-schema";
 
 export type IE2eConfig = z.infer<typeof e2eConfigSchema>;
@@ -665,9 +666,13 @@ export interface IWriteWatchOptions {
 export interface IAuthorDraft {
   yaml: string;
   slug: string;
-  tier: "smoke" | "regression";
+  // smoke, regression, or the agent tier when it ends with the agent's look.
+  tier: string;
   submitsForm: boolean;
 }
+
+/** What the author's `agent_look` asks the agent to look at (the draft's last step, inline). */
+export type IAuthorAgentLook = z.infer<typeof agentLookSchema>;
 
 /** One tool call of the author and what came of it. */
 export interface IAuthorTurn {
@@ -682,6 +687,8 @@ export interface IAuthorResult {
   summary: string;
   kept: IAuthorStep[];
   turns: IAuthorTurn[];
+  // The agent step the draft ends with (agent_look; not run while walking); null: none.
+  agentLook: IAuthorAgentLook | null;
 }
 
 /** What a tool call of an agent came to: the text the model reads, and `end` to stop the loop. */
@@ -724,6 +731,8 @@ export interface IAuthorDeps {
     stop: string | null;
   }>;
   maxActions: number;
+  // Whether agent_look is offered (ai.agent, and a tier with agent: true the environment allows).
+  agentLook: boolean;
 }
 
 export interface IAuthorSettings {
@@ -918,6 +927,15 @@ export interface IE2eTestFixtures {
 export interface IAgentBrowser {
   browser: Browser;
   port: number;
+}
+
+/** The browser a draft's verification opens its contexts in (engine/ai/author/verify.ts). */
+export interface IVerificationBrowser<TBrowser> {
+  browser: TBrowser;
+  // The agent browser's port when the draft has an agent step; null: the run's own browser.
+  cdpPort: number | null;
+  // Closes the agent browser it launched; leaves the run's own browser alone.
+  close(): Promise<void>;
 }
 
 /** How the worker's browser is launched: the agent browser is launched the same way. */

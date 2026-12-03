@@ -2,9 +2,11 @@ import { z } from "zod";
 import { STEPS_BY_KEYWORD } from "../../steps";
 import { argsTool, bare } from "../agent/tools";
 import type { IModelTool } from "../../types";
+import { agentLookToolOf } from "./agent-look";
 
 // The tools of the test author: the steps it may take, as nemo's own steps (so a walked case is
-// already a YAML test), and `finish`. Each tool takes `{ args }`, the step's YAML argument: some
+// already a YAML test), `agent_look` where an agent step may run (engine/ai/author/agent-look.ts),
+// and `finish`. Each step's tool takes `{ args }`, the step's YAML argument: some
 // steps take a plain string or `true`, and tool parameters must be an object.
 
 /** The steps the author may take: they look, navigate, click and type; none makes setups or tracks data. */
@@ -46,7 +48,8 @@ export const finishSchema = z.strictObject({
   summary: z.string().min(3).max(200),
 });
 
-export function authorTools(): IModelTool[] {
+/** The author's tools; agent_look only when it is offered (agentLookOfferedTier). */
+export function authorTools(agentLook: boolean): IModelTool[] {
   const steps = AUTHOR_STEP_KEYWORDS.map((keyword) => {
     const step = STEPS_BY_KEYWORD.get(keyword);
     if (step === undefined) {
@@ -57,6 +60,7 @@ export function authorTools(): IModelTool[] {
   const finishJson = z.toJSONSchema(finishSchema);
   return [
     ...steps,
+    ...(agentLook ? [agentLookToolOf()] : []),
     {
       name: "finish",
       description:
