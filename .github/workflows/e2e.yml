@@ -85,6 +85,10 @@ jobs:
       - uses: ./.github/actions/setup-pnpm
       - name: Tests
         id: tests
+        # With these two secrets, the run takes the QA console's stored tests too (pinned to this run).
+        env:
+          QA_CONSOLE_INGEST_URL: ${{ secrets.QA_CONSOLE_INGEST_URL }}
+          QA_CONSOLE_INGEST_TOKEN: ${{ secrets.QA_CONSOLE_INGEST_TOKEN }}
         run: bash ci/run.sh
       - name: Slack
         if: always()

@@ -20,6 +20,13 @@ if [ -z "${QA_CONSOLE_INGEST_URL:-}" ] || [ -z "${QA_CONSOLE_INGEST_TOKEN:-}" ];
   exec pnpm exec playwright test
 fi
 
+# The tests written in the console's store (docs/guide.md → Test store), pinned to this CI run. A
+# console that does not answer leaves only a warning: the repository's tests run all the same.
+node ci/ingest.mts stored-tests || true
+if [ -f reports/stored-tests/stored-tests.json ]; then
+  export E2E_STORED_TESTS=reports/stored-tests
+fi
+
 export E2E_LIVE=1
 rm -rf reports/events.ndjson reports/shots reports/console-stream.json
 # Not alongside a run someone started in the console on this environment: the same QA account.

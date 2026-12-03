@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fetchStoredTests, readFetchSettings } from "./stored-tests.mts";
 import type {
   IIngestAgentChecks,
   IIngestClaim,
@@ -20,6 +21,8 @@ import type {
 //                               stopped it sends what is left for up to a minute (a console
 //                               it never reached gets one last try)
 //   node ci/ingest.mts report   in the after-script: the HTML report, attachments and screenshots
+//   node ci/ingest.mts stored-tests  before the run: the console's stored tests for the
+//                               environment, pinned to this CI run (ci/stored-tests.mts; GitHub too)
 //   node ci/ingest.mts agents   has the console queue the agent checks its environment lists
 //                               (agent_checks in e2e.config.yaml): in an e2e step's after-script
 //                               with --after-deploy (only when the step tested a deploy:
@@ -35,6 +38,8 @@ const EVENTS = path.join(REPORTS, "events.ndjson");
 // The stream follow opened, for report (another process, after the run).
 const STREAM_FILE = path.join(REPORTS, "console-stream.json");
 const REPORT_ARCHIVE = path.join(REPORTS, "console-report.tgz");
+// The console's stored tests this run takes (node ci/ingest.mts stored-tests, before the run).
+const STORED_TESTS = path.join(REPORTS, "stored-tests");
 const REPORT_PARTS = ["html", "artifacts", "shots"];
 const MAX_BATCH_EVENTS = 1000;
 const MAX_BATCH_BYTES = 800 * 1024;
@@ -76,6 +81,29 @@ function log(message: string): void {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The stored tests the run took (their paths and versions), for the console's view of it. */
+function storedManifest(): { path: string; version: number | null }[] | null {
+  try {
+    const parsed: unknown = JSON.parse(
+      fs.readFileSync(path.join(STORED_TESTS, "stored-tests.json"), "utf8")
+    );
+    return Array.isArray(parsed)
+      ? parsed.flatMap((entry: unknown) =>
+          typeof entry === "object" &&
+          entry !== null &&
+          "path" in entry &&
+          typeof entry.path === "string" &&
+          "version" in entry &&
+          (entry.version === null || typeof entry.version === "number")
+            ? [{ path: entry.path, version: entry.version }]
+            : []
+        )
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function readSettings(): ISettings | null {
@@ -333,6 +361,7 @@ async function openStream(
       attempt,
       env: settings.env,
       profile: settings.profile,
+      storedTests: storedManifest(),
     }),
     "application/json"
   );
@@ -538,11 +567,24 @@ const COMMANDS: Record<string, (settings: ISettings) => Promise<void>> = {
   agents: queueAgentChecks,
 };
 
+// Needs only the console's URL and the ingest token, not a Bitbucket pipeline: GitHub too.
+async function fetchStored(): Promise<void> {
+  const settings = readFetchSettings(process.env);
+  if (settings === null) {
+    return;
+  }
+  log(await fetchStoredTests(settings, STORED_TESTS));
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === "stored-tests") {
+    await fetchStored();
+    return;
+  }
   const command = COMMANDS[process.argv[2] ?? ""];
   if (command === undefined) {
     log(
-      "usage: node ci/ingest.mts wait | follow | report | agents [--after-deploy]"
+      "usage: node ci/ingest.mts wait | follow | report | agents [--after-deploy] | stored-tests"
     );
     return;
   }

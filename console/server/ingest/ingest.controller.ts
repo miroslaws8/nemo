@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   Post,
@@ -23,9 +24,12 @@ import type {
   IIngestClaimRequest,
   IIngestCursor,
   IIngestEventsRequest,
+  IIngestStoredTests,
   IIngestStreamRequest,
 } from "../../shared/types";
 import { Access } from "../common/access.decorator";
+import { SearchParams } from "../common/request-params";
+import { HttpError } from "../http-error";
 import { ZodBodyPipe } from "../common/zod-body.pipe";
 import { IngestTokenGuard } from "./ingest-token.guard";
 import { IngestService, streamIdFrom } from "./service";
@@ -45,6 +49,21 @@ export class IngestController {
     request: IIngestClaimRequest
   ): Promise<IIngestClaim> {
     return this.ingest.claim(request);
+  }
+
+  // Before a CI run: the environment's tests from the console's store, pinned to the CI run.
+  @Get("stored-tests")
+  @Access("open")
+  storedTests(@SearchParams() query: URLSearchParams): IIngestStoredTests {
+    const env = query.get("env");
+    if (env === null || env === "") {
+      throw new HttpError(400, "env is required");
+    }
+    const key = query.get("ci");
+    return this.ingest.storedTests(
+      env,
+      key === null || key === "" ? null : key
+    );
   }
 
   // After a step's tests (a deploy), or a scheduled pipeline: its environment's agent checks.

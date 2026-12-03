@@ -808,6 +808,29 @@ export const ingestStreamRequestSchema = z.strictObject({
   attempt: z.string().min(8).max(100),
   env: z.string().min(1),
   profile: z.string().min(1),
+  // The console's stored tests the run took (ci/ingest.mts stored-tests); null: none fetched.
+  storedTests: z
+    .array(
+      z.object({
+        path: z.string(),
+        version: z.number().int().positive().nullable(),
+      })
+    )
+    .max(1000)
+    .nullable()
+    .default(null),
+});
+
+/** GET /api/ingest/stored-tests: an environment's stored tests for a CI run, pinned per run key. */
+export const ingestStoredTestsSchema = z.object({
+  tests: z.array(
+    z.object({
+      path: z.string(),
+      version: z.number().int().positive().nullable(),
+      yaml: z.string(),
+    })
+  ),
+  pinned: z.boolean(),
 });
 
 /** POST /api/ingest/streams/:id/events: events from seq `from` on (the console validates each). */

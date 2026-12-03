@@ -203,9 +203,20 @@ function buildMessage(): string | null {
   if (!failed && process.env.E2E_NOTIFY_SUCCESS !== "true") {
     return null;
   }
-  return [...body, deployLine(), pipelineLink()]
+  return [...body, storedTestsLine(), deployLine(), pipelineLink()]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+// ci/ingest.mts stored-tests left this when the console did not answer: the run had the
+// repository's tests only.
+function storedTestsLine(): string | null {
+  const failed = path.join(process.cwd(), "reports", "stored-tests.failed");
+  return fs.existsSync(failed)
+    ? `⚠️ Stored tests not fetched (${firstLine(
+        fs.readFileSync(failed, "utf8")
+      )}): only the repository's tests ran`
+    : null;
 }
 
 async function main(): Promise<void> {

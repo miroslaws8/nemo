@@ -95,6 +95,7 @@ import type {
   ingestCursorSchema,
   ingestEventsRequestSchema,
   ingestStreamRequestSchema,
+  ingestStoredTestsSchema,
   runSourceSchema,
   startAgentRunRequestSchema,
   startAuthorRunRequestSchema,
@@ -130,6 +131,7 @@ export type IBranch = z.infer<typeof branchListSchema>[number];
 export type ICatalog = z.infer<typeof catalogSchema>;
 export type ICiRun = z.infer<typeof ciRunSchema>;
 export type IIngestStreamRequest = z.infer<typeof ingestStreamRequestSchema>;
+export type IIngestStoredTests = z.infer<typeof ingestStoredTestsSchema>;
 export type IIngestEventsRequest = z.infer<typeof ingestEventsRequestSchema>;
 export type IIngestCursor = z.infer<typeof ingestCursorSchema>;
 export type IIngestClaimRequest = z.infer<typeof ingestClaimRequestSchema>;

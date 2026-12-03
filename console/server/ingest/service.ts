@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { requireOffered } from "../environments";
+import { StoredPins } from "./stored-pins";
 import type { IncomingMessage } from "node:http";
 import path from "node:path";
 import { ACTIVE_CI_STATUSES } from "../../shared/api";
@@ -12,6 +14,7 @@ import type {
   IIngestClaimRequest,
   IIngestCursor,
   IIngestEventsRequest,
+  IIngestStoredTests,
   IIngestStreamRequest,
 } from "../../shared/types";
 import { HttpError } from "../http-error";
@@ -107,6 +110,8 @@ export class IngestService {
   private readonly endedSince = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
 
+  private readonly pins: StoredPins;
+
   constructor(
     private readonly manager: RunManager,
     private readonly ci: CiSource,
@@ -114,6 +119,23 @@ export class IngestService {
     settings: IConsoleSettings
   ) {
     this.tokens = settings.ingestTokens.map(digest);
+    this.pins = new StoredPins(settings.stateDir);
+  }
+
+  /** An environment's stored tests for a CI run: the first answer for its run key, kept. */
+  storedTests(env: string, key: string | null): IIngestStoredTests {
+    const name = requireOffered(env.toLowerCase()).name;
+    if (key === null) {
+      return { tests: this.manager.storedFor(name), pinned: false };
+    }
+    const pinned = this.pins.get(key, name);
+    if (pinned !== null) {
+      return { tests: pinned, pinned: true };
+    }
+    this.pins.prune();
+    const tests = this.manager.storedFor(name);
+    this.pins.keep(key, name, tests);
+    return { tests, pinned: true };
   }
 
   start(): void {

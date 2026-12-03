@@ -837,7 +837,7 @@ export class RunManager implements ISweeper {
       alongsideCi: false,
       agent: null,
       author: null,
-      storedTests: null,
+      storedTests: request.storedTests,
       storedTestsSkipped: null,
     });
     live.ingestNext = 0;
