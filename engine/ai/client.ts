@@ -80,7 +80,7 @@ export function createModelClient(
 /**
  * The models of `roles` (by default the judge's own) whose key variable is unset, as config errors
  * (CI stops on them). A missing escalation key does not count: the judge skips a model it cannot
- * ask, and the explorer's second look leaves the finding for review.
+ * ask.
  */
 export function missingKeys(
   settings: IAiSettings,

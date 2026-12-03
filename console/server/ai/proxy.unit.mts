@@ -29,7 +29,6 @@ const SETTINGS: IAiSettings = {
   },
   budgetUsdPerRun: 2,
   author: null,
-  explore: null,
 };
 
 const REQUEST = {

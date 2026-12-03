@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { IModelTool } from "../../types";
 
-// Tool plumbing an agent shares (pnpm author, the explore step): a step as a tool taking `{ args }`.
+// Tool plumbing an agent shares (pnpm author): a step as a tool taking `{ args }`.
 
 /** A JSON Schema without its "$schema" keys: tool parameters are a schema's body only. */
 export function bare(schema: Record<string, unknown>): Record<string, unknown> {

@@ -18,12 +18,7 @@ export default async function globalSetup(): Promise<void> {
     .flatMap((suite) => suite.cases);
   const uses = (keyword: string): boolean =>
     cases.some((testCase) => stepsUse(testCase.steps, keyword, templates));
-  const usedRoles = [
-    ...(uses("ai_check") ? [settings.judge.model] : []),
-    ...(settings.explore !== null && run.environment.explores && uses("explore")
-      ? [settings.explore.model]
-      : []),
-  ];
+  const usedRoles = [...(uses("ai_check") ? [settings.judge.model] : [])];
   const problem = aiStartProblem(settings, usedRoles, Boolean(process.env.CI));
   if (problem !== null) {
     throw new Error(problem);

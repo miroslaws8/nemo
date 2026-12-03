@@ -6,7 +6,6 @@ import { E2E_ROOT } from "./paths";
 import { describeRateLimitHits, pauseForHits, sleep } from "./rate-limit";
 import { PARAMS_VARIABLE, targetSchema } from "./schema";
 import { SETUPS_BY_NAME } from "./setups";
-import { holdStepRunner } from "./step-runner";
 import { STEPS_BY_KEYWORD } from "./steps";
 import { getTemplate, resolveTemplateParams } from "./templates";
 import type {
@@ -210,9 +209,7 @@ async function runAction(
     return resolved;
   });
   await definition.run(args, context);
-  if (frame.inner !== true) {
-    context.stepLog.push(stepLogLine(step));
-  }
+  context.stepLog.push(stepLogLine(step));
   await attachScreenshot(context, `step-${number}`);
 }
 
@@ -349,8 +346,8 @@ function observesOnly(step: IStepNode): boolean {
 
 /**
  * Whether the steps from a goto up to a failed step can run again: everything in between only
- * looked at the page, and the failed step is a single action that may run again (not an explore
- * walk, paid for once), so nothing is done twice.
+ * looked at the page, and the failed step is a single action that may run again, so nothing is
+ * done twice.
  */
 function canReplay(
   steps: IStepNode[],
@@ -412,7 +409,6 @@ export async function runSteps(
     } catch (error) {
       const floorMs = RATE_LIMIT_REPLAY_FLOORS_MS.at(replays);
       if (
-        frame.inner === true ||
         floorMs === undefined ||
         gotoIndex === null ||
         context.errorMonitor.rateLimitHits().length === 0 ||
@@ -453,6 +449,3 @@ export async function runTestCase(
 
   await runSteps(testCase.steps, context, TEST_FRAME);
 }
-
-// The explore step runs nemo's steps through this (engine/step-runner.ts).
-holdStepRunner(runSteps);

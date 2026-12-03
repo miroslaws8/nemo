@@ -15,7 +15,6 @@ import {
 } from "./schema";
 import { SETUPS_BY_NAME } from "./setups";
 import { STEPS_BY_KEYWORD } from "./steps";
-import { stepsUse } from "./step-tree";
 import { loadTemplates } from "./templates";
 import type {
   IEnvironment,
@@ -346,25 +345,6 @@ function checkReadOnlyTier(
   }
 }
 
-// The explore step spends credits on every run: only tiers that say so (`explore: true`) hold it.
-function checkExploreTier(
-  tierName: string,
-  cases: ITestCase[],
-  file: string,
-  templates: ReadonlyMap<string, ITemplateDefinition>
-): void {
-  if (loadE2eConfig().tiers[tierName].explore) {
-    return;
-  }
-  if (
-    cases.some((testCase) => stepsUse(testCase.steps, "explore", templates))
-  ) {
-    throw new Error(
-      `${file}: tier "${tierName}" does not allow explore (set tiers.${tierName}.explore: true)`
-    );
-  }
-}
-
 // An environment without an account (no `credentials`) has no session for the API: no setups,
 // and no step that registers data for cleanup.
 function checkSignedOut(
@@ -444,7 +424,6 @@ export function parseTestSuite(
     )
   );
   checkReadOnlyTier(definition.tier, setupCalls, cases, file, templates);
-  checkExploreTier(definition.tier, cases, file, templates);
   checkSignedOut(environment, setupCalls, cases, file, templates);
   checkTitles(definition.suite, cases, file);
 

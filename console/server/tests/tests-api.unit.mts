@@ -34,14 +34,6 @@ describe("checking a test", () => {
     assert.equal(typeof check.problems[0]?.line, "number");
   });
 
-  it("explore in a smoke tier is refused with the tier's message", () => {
-    const check = checkTest(
-      "demo/x.test.yaml",
-      `${GOOD}\n      - explore: Look at the pricing page.`
-    );
-    assert.match(check.problems[0]?.message ?? "", /does not allow explore/);
-  });
-
   it("only: is refused: it would narrow every run to one test", () => {
     const check = checkTest(
       "demo/x.test.yaml",

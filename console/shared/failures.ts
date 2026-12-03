@@ -108,7 +108,7 @@ export function causeKey(cause: string, locator: string | null = null): string {
 
 /**
  * The deepest step that failed (the first of them at that depth), leaving out one that failed
- * inside a step that passed: an explorer's misclick, which its explore step got past.
+ * inside a step that passed (a step that got past it).
  */
 export function failingStepOf<
   TStep extends Pick<IStepState, "stepId" | "parentId" | "depth" | "status">

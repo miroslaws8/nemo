@@ -18,10 +18,8 @@ import type {
 } from "../schema";
 import type { skillFileSchema } from "../skill-schema";
 import type { aiCheckNoteSchema } from "../ai/check-note";
-import type { exploreNoteSchema } from "../ai/explore/note";
 import type { judgeAnswerSchema } from "../ai/json-answer";
-import type { findingInputSchema } from "../ai/explore/tools";
-import type { AI_PROTOCOLS, FINDING_CATEGORIES } from "../ai/settings-schema";
+import type { AI_PROTOCOLS } from "../ai/settings-schema";
 
 export type IE2eConfig = z.infer<typeof e2eConfigSchema>;
 export type ICleanupPolicy = IE2eConfig["cleanup"]["on_pass"];
@@ -68,8 +66,6 @@ export interface IEnvironment {
   // Its folder under tests/ (`tests`); null: every test no other environment claims.
   testsFolder: string | null;
   guarded: boolean;
-  // Its explore steps walk (`explore`, else its `ai`); off, they are skipped with a note.
-  explores: boolean;
   // The branch a server QA console runs its tests from.
   branch: string;
   // Only a developer's machine reaches it: a server QA console leaves it out.
@@ -97,8 +93,6 @@ export interface IResolvedTier {
   retries: number;
   needs: string[];
   readOnly: boolean;
-  // The explore step may be used in this tier's tests (`explore: true`).
-  explore: boolean;
 }
 
 export interface IRunSelection {
@@ -244,9 +238,6 @@ export interface IStepFrame {
   params: IVariables | null;
   numberPrefix: string;
   callChain: string[];
-  // Steps another step runs (the explorer's): not the test's own, so they are not in its step log
-  // and never replayed after a rate limit.
-  inner?: boolean;
 }
 
 export type IYamlNodePath = (string | number)[];
@@ -464,8 +455,6 @@ export type IJudgementOutcome = IVerdict | "not_judged";
 
 /** What an ai_check notes on its test (engine/ai/check-note.ts). */
 export type IAiCheckNote = z.infer<typeof aiCheckNoteSchema>;
-/** What an explore step notes on its test (engine/ai/explore/note.ts). */
-export type IExploreNote = z.infer<typeof exploreNoteSchema>;
 
 /** The judge's decision on an ai_check, with every attempt that led to it. */
 export interface IJudgement {
@@ -502,24 +491,6 @@ export interface IAiSettings {
   budgetUsdPerRun: number;
   // pnpm author's settings; null: no `ai.author` section.
   author: IAuthorSettings | null;
-  // The explore step's settings; null: no `ai.explore` section.
-  explore: IExploreSettings | null;
-}
-
-/** A kind of bug the explorer hunts for (FINDING_CATEGORIES). */
-export type IFindingCategory = (typeof FINDING_CATEGORIES)[number];
-
-export interface IExploreSettings {
-  model: string;
-  maxActions: number;
-  minConfidence: number;
-  timeCapMs: number;
-  avoid: string[];
-  // Paths whose POSTs only read: let through though the explorer's writes are off.
-  readPosts: RegExp[];
-  checklist: { category: IFindingCategory; hunt: string }[];
-  // What makes a finding critical, in words the model reads.
-  critical: string;
 }
 
 /** A step the test author kept: it worked; `submits` when it sent a form (it writes data). */
@@ -590,87 +561,6 @@ export interface IAuthorResult {
   summary: string;
   kept: IAuthorStep[];
   turns: IAuthorTurn[];
-}
-
-/** A finding as the explorer reports it (engine/ai/explore/tools.ts). */
-export type IFindingInput = z.infer<typeof findingInputSchema>;
-
-/** What was around a finding: the looks before and after the last action, and its errors. */
-export interface IFindingEvidence {
-  before: IEvidence | null;
-  after: IEvidence;
-  // The last step the explorer took, "click {…}"; null: none yet.
-  action: string | null;
-  networkErrors: string[];
-  // The requests the guard blocked at that action ("POST /api/plans"): what the page shows next
-  // may be its reaction to the block, not a bug.
-  blockedWrites: string[];
-}
-
-/** A finding as reported, with its evidence and its screenshot marked where it is. */
-export interface IRawFinding {
-  input: IFindingInput;
-  url: string;
-  // Epoch ms when it was reported.
-  at: number;
-  evidence: IFindingEvidence;
-  markedPng: Buffer;
-}
-
-/** What one explore walk came to. */
-export interface IExploreWalk {
-  findings: IRawFinding[];
-  // What the explorer says it covered (its finish); null: it did not finish.
-  covered: string | null;
-  // Why it stopped early; null: the model finished.
-  stoppedBecause: string | null;
-  turns: IAuthorTurn[];
-}
-
-/** What a finding came to: critical fails the step, review is critical but unconfirmed. */
-export type IFindingOutcome = "critical" | "warning" | "review";
-
-/** The second look's answer about a critical finding (engine/ai/explore/confirm.ts). */
-export interface IConfirmAnswer {
-  verdict: "yes" | "no" | "unsure";
-  reason: string;
-}
-
-export interface IJudgedFinding {
-  finding: IRawFinding;
-  outcome: IFindingOutcome;
-  // "yes: <reason>" from the second look; null: it had none.
-  secondLook: string | null;
-}
-
-export interface IExploreVerdict {
-  judged: IJudgedFinding[];
-  // How many the step's accept list left out.
-  accepted: number;
-  criticals: IJudgedFinding[];
-}
-
-/** What the explorer's walk is given (engine/ai/explore/walk.ts). */
-export interface IExploreDeps {
-  client: IModelClient;
-  settings: IExploreSettings;
-  focus: string;
-  failIf: string[];
-  observe: () => Promise<IEvidence>;
-  // Runs one step (guards first): its error, or `stop` when the walk cannot go on.
-  act: (step: { keyword: string; args: unknown }) => Promise<{
-    error: string | null;
-    stop: string | null;
-    // The writes the guard blocked during the step.
-    blocked: string[];
-  }>;
-  // When the API first rate-limited this walk (epoch ms); null: it has not.
-  rateLimitedSince: () => number | null;
-  networkErrorsSince: (at: number) => string[];
-  now: () => number;
-  maxActions: number;
-  // The page as it is now, with these regions drawn on it.
-  mark: (regions: IRegion[]) => Promise<Buffer>;
 }
 
 /** What a tool call of an agent came to: the text the model reads, and `end` to stop the loop. */
@@ -872,8 +762,6 @@ export interface IRunContext {
   testInfo: TestInfo;
   variables: IVariables;
   aiCheckCount: number;
-  // Explore steps run so far in this attempt: names their screenshots (explore-<n>-<k>).
-  exploreCount: number;
   // What the test did so far, one line per step (the AI judge reads it).
   stepLog: string[];
   // The run's AI (engine/ai/); null where AI is off.
@@ -885,8 +773,6 @@ export interface IAiRunContext {
   settings: IAiSettings;
   primary: IModelClient;
   escalation: IModelClient | null;
-  // The explore step's model; null: no `ai.explore` section.
-  explore: IModelClient | null;
 }
 
 export interface IE2eTestFixtures {

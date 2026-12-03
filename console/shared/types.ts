@@ -1,7 +1,6 @@
 import type { z } from "zod";
 import type {
   IAiCheckNote,
-  IExploreNote,
   ILiveTest,
   INoticeKind,
   IStepAi,
@@ -106,7 +105,6 @@ import type {
 
 export type {
   IAiCheckNote,
-  IExploreNote,
   ILiveEvent,
   INoticeKind,
   IYamlLocation,
@@ -241,12 +239,6 @@ export interface IStepState {
 export type { IStepAi };
 
 /** What an ai_check step decided (console/shared/ai-check.ts). */
-/** What an explore step found (console/shared/explore.ts): its note, and each finding's screenshot by name. */
-export interface IStepExplore {
-  note: IExploreNote;
-  shots: ReadonlyMap<string, string>;
-}
-
 export interface IStepAiCheck {
   note: IAiCheckNote;
   // The screenshot the judge saw last, and the one with what failed circled (run-relative paths).

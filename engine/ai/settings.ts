@@ -51,21 +51,6 @@ export function resolveAiSettingsFrom(
               (source) => new RegExp(source, "i")
             ),
           },
-    explore:
-      section.explore === undefined
-        ? null
-        : {
-            model: section.explore.model,
-            maxActions: section.explore.max_actions,
-            minConfidence: section.explore.min_confidence,
-            timeCapMs: section.explore.time_cap_s * 1000,
-            avoid: [...section.explore.avoid],
-            readPosts: section.explore.read_posts.map(
-              (source) => new RegExp(source, "i")
-            ),
-            checklist: section.explore.checklist.map((line) => ({ ...line })),
-            critical: section.explore.critical,
-          },
   };
 }
 

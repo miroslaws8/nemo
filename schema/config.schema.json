@@ -69,9 +69,6 @@
             "type": "boolean",
             "const": false
           },
-          "explore": {
-            "type": "boolean"
-          },
           "guarded": {
             "default": false,
             "type": "boolean"
@@ -153,10 +150,6 @@
             }
           },
           "read_only": {
-            "default": false,
-            "type": "boolean"
-          },
-          "explore": {
             "default": false,
             "type": "boolean"
           }
@@ -474,115 +467,6 @@
               "items": {
                 "type": "string"
               }
-            }
-          },
-          "required": [
-            "model"
-          ],
-          "additionalProperties": false
-        },
-        "explore": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]*$"
-            },
-            "max_actions": {
-              "default": 30,
-              "type": "integer",
-              "minimum": 5,
-              "maximum": 100
-            },
-            "min_confidence": {
-              "default": 0.7,
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            },
-            "time_cap_s": {
-              "default": 600,
-              "type": "integer",
-              "minimum": 30,
-              "maximum": 3600
-            },
-            "avoid": {
-              "default": [
-                "pay",
-                "buy",
-                "checkout",
-                "purchase",
-                "publish",
-                "delete",
-                "remove",
-                "sign out",
-                "signout",
-                "log out",
-                "logout",
-                "unsubscribe"
-              ],
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "read_posts": {
-              "default": [],
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "checklist": {
-              "default": [
-                {
-                  "category": "functional",
-                  "hunt": "a button or link that does nothing or goes to the wrong place, a form or control that does not respond, an error page, a 404 or 500, a dead end"
-                },
-                {
-                  "category": "visual",
-                  "hunt": "overlapping elements, cut-off text, broken images, sideways scrolling on a phone, tap targets too small, unreadable contrast, layout broken at this size"
-                },
-                {
-                  "category": "text",
-                  "hunt": "typos and grammar, mixed or untranslated language, placeholder text on screen (undefined, NaN, null, {{name}}, lorem ipsum)"
-                },
-                {
-                  "category": "data",
-                  "hunt": "prices, dates or numbers that disagree between pages, empty lists where data belongs, the wrong currency or format"
-                }
-              ],
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "category": {
-                    "type": "string",
-                    "enum": [
-                      "functional",
-                      "visual",
-                      "text",
-                      "data"
-                    ]
-                  },
-                  "hunt": {
-                    "type": "string",
-                    "minLength": 3
-                  }
-                },
-                "required": [
-                  "category",
-                  "hunt"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "critical": {
-              "default": "A finding is critical when it stops a person from doing what the page is for: the page does not load or is unusable, a main action does not work, an error is shown, prices or data are wrong, or text cannot be read on the device. Anything else is a warning.",
-              "type": "string",
-              "minLength": 10
             }
           },
           "required": [

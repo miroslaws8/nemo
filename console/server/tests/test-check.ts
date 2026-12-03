@@ -9,7 +9,7 @@ import type { ITestCheck } from "../../shared/types";
 
 // A test as it is written in the console, checked by the console's own engine before it is saved
 // (docs/guide.md → Test store): YAML, the test schema, the steps and template calls, tiers (smoke
-// read-only, explore only where its tier allows it), signed-out rules — against the environment
+// read-only), signed-out rules — against the environment
 // whose folder it is in. A branch may differ from the console's engine: a run is the final word.
 
 const LINE_OF = (label: string): RegExp =>

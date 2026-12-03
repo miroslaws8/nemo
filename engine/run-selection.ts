@@ -48,7 +48,6 @@ export function resolveRun(
       retries: settings.retries,
       needs: settings.needs,
       readOnly: settings.read_only,
-      explore: settings.explore,
     };
   });
 

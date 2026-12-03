@@ -77,14 +77,6 @@ export function selectedEnvironmentName(): string {
 }
 
 /** An environment from e2e.config.yaml; QA_<NAME>_URL / _API override it. */
-/** Whether an environment's explore steps walk: its `explore`, else whether its AI is on. */
-export function environmentExplores(settings: {
-  ai?: false;
-  explore?: boolean;
-}): boolean {
-  return settings.explore ?? settings.ai !== false;
-}
-
 export function buildEnvironment(name: string): IEnvironment {
   const config = loadE2eConfig();
   const settings = config.environments[name];
@@ -117,7 +109,6 @@ export function buildEnvironment(name: string): IEnvironment {
     device: settings.device ?? null,
     testsFolder: settings.tests ?? null,
     guarded: settings.guarded,
-    explores: environmentExplores(settings),
     branch: settings.branch,
     localOnly: settings.local_only,
     skillChannel: settings.skill_channel,

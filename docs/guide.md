@@ -437,7 +437,7 @@ A server console's runs reach their models through the console: each run gets
 environment, e.g. `QA_AI_OPENAI_KEY`) and prices — never the branch's, so a branch cannot point the
 console's key elsewhere. It counts the cost against the run's `budget_usd_per_run` and the
 console's daily limit (`QA_CONSOLE_AI_DAILY_USD`); past either, the call is refused as "budget
-spent", which the step turns into `ai review`. So `ai_check`, `explore` and **Write a test with AI**
+spent", which the step turns into `ai review`. So `ai_check` and **Write a test with AI**
 work on the team's console, and an AI-written test is saved into the test store. CI and a local
 console call the models directly with their own keys, as before.
 
@@ -733,81 +733,6 @@ console a test's `ai_check` step shows what the AI decided once the test ends (y
 not judge, or off, with how sure and why); the row opens on each look the judge took and the
 screenshot it saw, circled where it found something wrong.
 
-## Exploring
-
-A test can also **hunt for bugs**: the `explore` step hands the page the earlier steps reached to
-an AI agent, which walks the pages around it in the test's own browser (same sign-in, same page)
-and reports every problem it sees. The exact steps check what you expect; `explore` finds what
-nobody wrote a step for.
-
-```yaml
-- explore: Look at the pricing page as a buyer on a phone.       # short form: the focus
-- explore:
-    focus: Look at the pricing page as a buyer on a phone.
-    fail_if:                       # this page's critical problems, besides the checklist's
-      - a plan shows no price
-    accept:                        # known findings to leave out (regex on the title)
-      - "FAQ answer .* wording"
-    stay_under: /pricing           # optional: do not leave this path
-    max_actions: 20                # optional; default ai.explore.max_actions
-```
-
-**What it hunts for**: a checklist in `ai.explore.checklist`, by category — **functional** (a
-button or link that does nothing or goes to the wrong place, a control that does not respond, an
-error page, a 404 or 500, a dead end), **visual** (overlapping elements, cut-off text, broken
-images, sideways scrolling, tap targets too small, unreadable contrast), **text** (typos, grammar,
-mixed or untranslated language, `undefined` / `NaN` / `{{name}}` / lorem ipsum on screen) and
-**data** (numbers that disagree between pages, empty lists where data belongs, the wrong currency
-or format). Add your product's own lines there.
-
-**Critical or warning.** Each finding has a category, a severity, how sure the agent is, the page,
-and its screenshot with the place marked (`explore-<n>-<k>`). A finding is critical when it stops a
-person from doing what the page is for (`ai.explore.critical`, and the step's `fail_if` lines);
-everything else is a warning.
-
-| Finding | The step | The report |
-|---|---|---|
-| critical, sure (≥ `min_confidence`), and a second look agrees | **fails**: `explore found <n> critical problem(s)` with each title and page | annotation `explore` |
-| critical, but not sure, or the second look is unsure or gives no answer | passes | `ai review` |
-| critical, and the second look says no | passes, as a warning | `ai review` |
-| warning | passes | `ai review` |
-| title matches `accept` | left out (counted in the note) | — |
-
-The second look is the judge's `escalate_to` model (else the explorer's own): it sees the
-screenshots before and after the explorer's last action, marked, the action, the URLs and the
-network errors, and answers whether the problem stops a person from using the page.
-
-**It never changes data.** On every environment, every request that is not a read is aborted on
-the network, whatever sent it (a form, Enter in a field, a script); `ai.explore.read_posts` lets
-through paths whose POSTs only read (a search endpoint). Never list one that also writes: a
-GraphQL endpoint carries mutations through the same POST, so it must stay blocked. It never leaves the site or
-`stay_under`, and never presses a control named with an avoid word (`ai.explore.avoid`, the
-author's by default). The error check at the end of the test still runs as always; only an error
-toast that appears within 3 s after a request the explorer's guard blocked is not counted (the
-app reacting to the block).
-
-**Where and when it runs.** Only in a tier with `explore: true` (here `ai`, which runs after a
-green smoke tier and never retries); `pnpm validate` refuses it elsewhere. Whether an environment
-explores is its setting, never its name: `explore: false` turns it off there, and unset it follows
-the environment's `ai` (here: off on prod). Off, the step passes with an "off" note.
-
-```yaml
-ai:
-  explore: { model: tools, max_actions: 30, min_confidence: 0.7, time_cap_s: 600 }
-tiers:
-  ai: { explore: true }
-environments:
-  prod: { explore: false }
-```
-
-**Limits and cost.** A walk stops at `max_actions`, at `time_cap_s` (added to the test's timeout),
-when the run's budget is spent, or at the first API 429 (findings reported after it are dropped:
-a rate-limited app shows errors and empty lists that are not bugs); the step is never replayed. It
-keeps what it found up to there. In CI a run whose tests explore while the explorer's model has no
-key stops at start. A walk that could not start (the model failing, the budget spent) passes with
-`ai review`: "not explored: …". The model needs `vision: true` and tool calling; the demo's
-`tests/demo/explore-pricing.test.yaml` walked 9 actions for well under a cent.
-
 ## Writing a test with AI
 
 Describe what to check; the AI walks it in a browser with nemo's own steps and writes the test:
@@ -894,7 +819,6 @@ convention; the `tier` field is what counts.
 | `expect_fits_width` | `true` — the page is no wider than the window: nothing scrolls sideways (the phone check; names the element that sticks out) |
 | `repeat` | `until` (a target), `max` rounds (default 25), `steps` — runs the steps until the target shows |
 | `track` | `kind` + `title` — registers data made through the UI for cleanup |
-| `explore` | a focus, or `focus` + `fail_if`, `accept`, `stay_under`, `max_actions` — an AI walk that hunts for bugs from this page ([Exploring](#exploring)); only in a tier with `explore: true` |
 | `ai_check` | a question for the [AI judge](#ai), or `{ question, blocking: false }`: a confident "fail" fails the step (unless not blocking), an unsure or missing answer marks the test for review |
 
 Every step also takes `name` (report title), `when` and `unless` (a variable path). In the report

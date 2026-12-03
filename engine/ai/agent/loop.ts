@@ -7,7 +7,7 @@ import type {
   IModelPart,
 } from "../../types";
 
-// The loop an AI agent walks a site with (pnpm author, the explore step): the model sees the
+// The loop an AI agent walks a site with (pnpm author): the model sees the
 // page, calls ONE tool, the caller runs it (guards first) and the model sees the page again —
 // until a tool's answer ends the loop, the call limit is reached, the model errors, or it stops
 // answering with tools. What a tool does and what ending means is the caller's.

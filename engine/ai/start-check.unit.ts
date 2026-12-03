@@ -26,7 +26,6 @@ const SETTINGS: IAiSettings = {
   },
   budgetUsdPerRun: 1,
   author: null,
-  explore: null,
 };
 
 const LOCATION = { file: "t.yaml", line: 1, label: "t.yaml:1" };
@@ -47,26 +46,6 @@ describe("the AI start check", () => {
     assert.match(
       aiStartProblem(SETTINGS, ["fast"], true) ?? "",
       /ai\.models\.fast\.key: QA_AI_START_CHECK_KEY is not set/
-    );
-  });
-
-  test("stops a CI run whose explore steps have no key for their model", () => {
-    delete process.env[KEY];
-    const withExplore = {
-      ...SETTINGS,
-      models: {
-        ...SETTINGS.models,
-        tools: {
-          ...SETTINGS.models.fast,
-          keyVariable: "QA_AI_EXPLORE_CHECK_KEY",
-        },
-      },
-    };
-    process.env[KEY] = "secret";
-    delete process.env.QA_AI_EXPLORE_CHECK_KEY;
-    assert.match(
-      aiStartProblem(withExplore, ["tools"], true) ?? "",
-      /ai\.models\.tools\.key: QA_AI_EXPLORE_CHECK_KEY is not set/
     );
   });
 

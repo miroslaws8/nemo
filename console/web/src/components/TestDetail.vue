@@ -8,7 +8,6 @@ import {
   RotateCcwIcon,
 } from "@lucide/vue";
 import { aiChecksByStep } from "@shared/ai-check";
-import { exploresByStep } from "@shared/explore";
 import type { ITestState } from "@shared/types";
 import { computed } from "vue";
 import { Button } from "@/components/ui/button";
@@ -86,16 +85,10 @@ const shotUrl = computed(() =>
 );
 
 const aiChecks = computed(() => aiChecksByStep(props.test));
-const explores = computed(() => exploresByStep(props.test));
 
 // What the engine noted on the test (cleanup, kept data, rate-limit waits); "file" is its YAML
 // file and "ai_check" an AI's decision, which the console shows elsewhere (the latter on its step).
-// Notes shown in their own place: the file, and what ai_check and explore steps decided.
-const HIDDEN_NOTES: ReadonlySet<string> = new Set([
-  "file",
-  "ai_check",
-  "explore",
-]);
+const HIDDEN_NOTES: ReadonlySet<string> = new Set(["file", "ai_check"]);
 const NOTE_TONES: ReadonlyMap<string, string> = new Map([
   ["cleanup warning", "text-flaky"],
   ["rate limited", "text-flaky"],
@@ -169,7 +162,6 @@ const hasAside = computed(
           :steps="test.steps"
           :now="now"
           :ai-checks="aiChecks"
-          :explores="explores"
           :files-allowed="filesAllowed"
         />
         <p v-else class="text-sm text-muted-foreground">

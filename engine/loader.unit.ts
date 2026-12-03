@@ -34,33 +34,6 @@ test("E2E_TEST_FILE loads only that file, wherever it is", () => {
   assert.ok(loadTestSuites(demo).length > 1);
 });
 
-test("explore in a tier that does not allow it is refused, naming the tier", () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
-  const file = path.join(folder, "explore.test.yaml");
-  fs.writeFileSync(
-    file,
-    [
-      "suite: Explores in smoke",
-      "tier: smoke",
-      "tests:",
-      "  - name: looks around",
-      "    steps:",
-      "      - goto: /",
-      "      - explore: Look at the home page.",
-    ].join("\n")
-  );
-  const demo = buildEnvironment("demo");
-  try {
-    process.env.E2E_TEST_FILE = file;
-    assert.throws(
-      () => loadTestSuites(demo),
-      /tier "smoke" does not allow explore \(set tiers\.smoke\.explore: true\)/
-    );
-  } finally {
-    delete process.env.E2E_TEST_FILE;
-  }
-});
-
 function storedFolder(
   files: Record<string, string>,
   versions: Record<string, number>

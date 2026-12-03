@@ -11,7 +11,7 @@ describe("failingStepOf", () => {
     assert.equal(failingStepOf(steps)?.stepId, "b");
   });
 
-  it("leaves out a step that failed inside a step that passed (an explorer's misclick)", () => {
+  it("leaves out a step that failed inside a step that passed", () => {
     const steps = [
       { stepId: "x", parentId: null, depth: 0, status: "passed" as const },
       { stepId: "x1", parentId: "x", depth: 1, status: "failed" as const },
