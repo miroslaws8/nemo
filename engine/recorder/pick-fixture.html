@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pick fixture</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px sans-serif;
+      }
+      .box {
+        width: 120px;
+        height: 40px;
+        background: #eee;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 data-case="heading">Plans</h1>
+    <button data-testid="save" data-case="save">Save</button>
+    <ul id="drafts">
+      <li>First draft <button data-case="delete-1">Delete</button></li>
+      <li>Second draft <button data-case="delete-2">Delete</button></li>
+      <li>
+        Third draft
+        <button aria-label="Delete draft" data-case="delete-draft">
+          Delete
+        </button>
+      </li>
+    </ul>
+    <a href="/pricing" data-case="pricing"
+      ><span data-case="pricing-span">Pricing</span></a
+    >
+    <p>
+      <input type="checkbox" id="remember" data-case="remember" />
+      <label for="remember" data-case="remember-label">Remember me</label>
+    </p>
+    <p><input placeholder="Search" data-case="search" /></p>
+    <p>
+      <label for="password">Password</label>
+      <input
+        type="password"
+        id="password"
+        autocomplete="current-password"
+        data-case="password"
+      />
+    </p>
+    <div>
+      <div><div class="box" data-case="bare"></div></div>
+    </div>
+  </body>
+</html>

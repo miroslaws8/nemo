@@ -1048,3 +1048,33 @@ export interface IOnboardSection {
   title: string;
   run: () => Promise<"continue" | "stop">;
 }
+
+/** A point in the recorder's viewport, in CSS pixels. */
+export interface IPointCss {
+  x: number;
+  y: number;
+}
+
+/** What the recorder learnt about a picked element, to choose its locator from. */
+export interface IElementFacts {
+  testid: string | null;
+  role: string | null;
+  name: string | null;
+  label: string | null;
+  placeholder: string | null;
+  text: string | null;
+  css: string;
+  tag: string;
+  secret: boolean;
+  textField: boolean;
+}
+
+/** A picked element: the locator that matches exactly it, and what a recorded step needs. */
+export interface IPicked {
+  target: ITarget;
+  fragile: boolean;
+  words: string;
+  secret: boolean;
+  textField: boolean;
+  text: string | null;
+}
