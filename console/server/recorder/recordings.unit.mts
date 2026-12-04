@@ -487,7 +487,23 @@ describe("recordings", () => {
     recordings.stopAll();
   });
 
-  it("a reattached stream gets the steps after its seq, and no old frames", async () => {
+  it("a stream attached after the first frame gets that frame", async () => {
+    const { recordings, launched } = harness();
+    const started = await recordings.start("ann", "demo", "/");
+    launched[0]?.emit({ type: "frame", jpeg: "AAAA" });
+    const listener = new FakeListener();
+    recordings.attach(started.id, "ann", listener, 0);
+    assert.deepEqual(
+      listener.got.map((entry) => [entry.message.type, entry.seq]),
+      [
+        ["ready", 1],
+        ["frame", null],
+      ]
+    );
+    recordings.stopAll();
+  });
+
+  it("a reattached stream gets the steps after its seq, then only the newest frame", async () => {
     const { recordings, launched } = harness();
     const started = await recordings.start("ann", "demo", "/");
     const first = new FakeListener();
@@ -515,8 +531,13 @@ describe("recordings", () => {
       [
         ["step", 3],
         ["step", 4],
+        ["frame", null],
       ]
     );
+    assert.deepEqual(second.got.at(-1)?.message, {
+      type: "frame",
+      jpeg: "BBBB",
+    });
     recordings.stopAll();
   });
 

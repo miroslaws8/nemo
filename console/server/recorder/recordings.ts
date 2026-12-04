@@ -162,6 +162,9 @@ export class Recordings {
         listener.send(entry.message, entry.seq);
       }
     }
+    if (recording.lastFrame !== null) {
+      listener.send(recording.lastFrame, null);
+    }
     return () => {
       // A page that reconnected has replaced it already.
       if (recording.listener !== listener) {
@@ -195,6 +198,7 @@ export class Recordings {
       process: null,
       failure: null,
       kept: [],
+      lastFrame: null,
       nextSeq: 1,
       listener: null,
       lastInputAt: this.deps.now(),
@@ -343,6 +347,7 @@ export class Recordings {
       });
     }
     if (message.type === "frame") {
+      recording.lastFrame = message;
       // A frame a slow stream cannot take is dropped, never queued.
       const listener = recording.listener;
       if (

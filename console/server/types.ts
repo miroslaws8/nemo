@@ -254,6 +254,9 @@ export interface IActiveRecording {
   failure: string | null;
   // The messages a reconnecting stream may have missed (frames are never kept).
   kept: { seq: number; message: IRecordingMessage }[];
+  // The newest frame: a page that attaches after it (the first one comes as the start answers)
+  // gets it, since a still page sends no other.
+  lastFrame: IRecordingMessage | null;
   nextSeq: number;
   listener: IRecordingListener | null;
   lastInputAt: number;
