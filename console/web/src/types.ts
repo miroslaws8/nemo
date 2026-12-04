@@ -377,3 +377,9 @@ export interface IPreviewFailure {
   runId: string;
   fingerprint: string;
 }
+
+/** The block the test builder has selected: a test, and one of its steps (null: the test). */
+export interface IBuilderSelection {
+  test: number;
+  step: number | null;
+}

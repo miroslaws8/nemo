@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { testFileSchema } from "../../engine/schema.ts";
 import {
+  addFirstTest,
   addTest,
+  canAddFirstTest,
   blockAtLine,
   duplicateStep,
   insertSteps,
@@ -572,5 +574,30 @@ tests:
     const outline = outlineOf(text);
     assert.equal(outline.header.suite, "Pricing");
     assert.equal(outline.tests[0]?.steps[0]?.keyword, "goto");
+  });
+
+  it("addFirstTest gives a header with no tests a first test and keeps its lines", () => {
+    const text = "# my suite\nsuite: x\ntier: smoke\n";
+    assert.equal(canAddFirstTest(text), true);
+    assert.equal(canAddFirstTest("suite: x\ntests: []\n"), false);
+    assert.equal(canAddFirstTest(""), false);
+    assert.equal(canAddFirstTest("a: ["), false);
+    const written = addFirstTest(text, "A new test", {
+      keyword: "goto",
+      args: "/",
+    });
+    assert.ok(written.startsWith(text));
+    const parsed = testFileSchema.safeParse(parse(written));
+    assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+    assert.equal(outlineOf(written).tests[0]?.steps[0]?.keyword, "goto");
+    assert.throws(() =>
+      addFirstTest(written, "again", { keyword: "goto", args: "/" })
+    );
+    const bare = addFirstTest("suite: x\ntier: smoke", "T", {
+      keyword: "goto",
+      args: "/",
+    });
+    assert.ok(bare.startsWith("suite: x\ntier: smoke\n"));
+    assert.ok(testFileSchema.safeParse(parse(bare)).success);
   });
 });

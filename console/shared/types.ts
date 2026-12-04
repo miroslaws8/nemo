@@ -109,6 +109,7 @@ export type {
   IAiCheckNote,
   ILiveEvent,
   INoticeKind,
+  ITarget,
   IYamlLocation,
 } from "../../engine/types";
 

@@ -207,3 +207,14 @@ export function traceUrl(runId: string, tracePath: string): string {
     trace.href
   )}`;
 }
+
+/** The suite name a new test gets: the test file's name in words. */
+export function suiteOf(path: string): string {
+  const name =
+    path
+      .split("/")
+      .at(-1)
+      ?.replace(/\.test\.yaml$/, "") ?? "";
+  const words = name.replace(/[-_]+/g, " ").trim();
+  return words === "" ? "A new test" : words[0].toUpperCase() + words.slice(1);
+}

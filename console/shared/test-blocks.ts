@@ -1237,3 +1237,48 @@ export function seedText(
   );
   return `${rendered(file, true).join("\n")}\n`;
 }
+
+/** Whether the text is a YAML map in block style with no `tests:` key: a header the builder can
+ * give a first test (the builder's "error" state for it offers the palette). */
+export function canAddFirstTest(text: string): boolean {
+  if (text.trim() === "") {
+    return false;
+  }
+  const document = parseDocument(text);
+  const root = document.contents;
+  return (
+    document.errors.length === 0 &&
+    isMap(root) &&
+    !root.flow &&
+    root.items.length > 0 &&
+    pairOf(root, TESTS_KEY) === undefined
+  );
+}
+
+/** Appends `tests:` with one test and its one step to a file that has none, every existing line
+ * as written. */
+export function addFirstTest(
+  text: string,
+  testName: string,
+  first: IStepValue
+): string {
+  if (!canAddFirstTest(text)) {
+    throw new Error("this file already has tests: or is not a map");
+  }
+  const steps = new YAMLSeq();
+  steps.items.push(stepNode(first));
+  const test = new YAMLMap();
+  test.items.push(
+    new Pair(new Scalar(TEST_NAME_KEY), new Scalar(testName)),
+    new Pair(new Scalar(STEPS_KEY), steps)
+  );
+  const tests = new YAMLSeq();
+  tests.items.push(test);
+  const testsKey = new Scalar(TESTS_KEY);
+  const file = new YAMLMap();
+  file.items.push(new Pair(testsKey, tests));
+  const written = rendered(file, flowPadding(text)).join("\n");
+  const base = text.endsWith("\n") ? text : `${text}\n`;
+  const gap = base.endsWith("\n\n") ? "" : "\n";
+  return checked(`${base}${gap}${written}\n`);
+}

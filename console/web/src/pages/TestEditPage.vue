@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { testListSchema } from "@shared/api";
+import { canAddFirstTest } from "@shared/test-blocks";
 import type { ITestProblem } from "@shared/types";
 import { ChevronRightIcon, SparklesIcon } from "@lucide/vue";
 import { useDebounceFn, useTitle } from "@vueuse/core";
@@ -13,15 +14,18 @@ import PermissionNote from "@/components/PermissionNote.vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import TestBuilder from "@/components/test-builder/TestBuilder.vue";
 import {
   checkTest,
   saveTest,
   useScaffolds,
   useStoredTest,
 } from "@/composables/useTests";
+import { useTestBuilder } from "@/composables/useTestBuilder";
 import { getJson, messageOf } from "@/lib/api";
-import { testPath as storedTestPath, testsPath } from "@/lib/paths";
+import { suiteOf, testPath as storedTestPath, testsPath } from "@/lib/paths";
 import { mayEditTests } from "@/state/access";
 import { openNewRun } from "@/state/dialogs";
 import type { ICrumb } from "@/types";
@@ -46,6 +50,7 @@ const saving = ref(false);
 const saveError = ref<string | null>(null);
 const writingWithAi = ref(false);
 const skillsShown = ref(false);
+const tab = ref<"builder" | "yaml">("builder");
 const draftNote = ref<{ tone: "pass" | "flaky"; text: string } | null>(null);
 
 const { value: current } = useStoredTest(() => props.path);
@@ -67,6 +72,38 @@ watch(current, (test) => {
   }
 });
 
+const builder = useTestBuilder(text, problems, pathText);
+
+// The tab a visit starts on, decided by the first text: Builder when the builder can show it (or
+// give it a first test), YAML when it cannot. After that the person chooses.
+let tabChosen = false;
+watch(
+  text,
+  (value) => {
+    if (tabChosen || value.trim() === "") {
+      return;
+    }
+    tabChosen = true;
+    tab.value =
+      builder.outline.value.state === "outline" || canAddFirstTest(value)
+        ? "builder"
+        : "yaml";
+  },
+  { immediate: true }
+);
+
+function chooseTab(value: string | number): void {
+  tabChosen = true;
+  tab.value = value === "yaml" ? "yaml" : "builder";
+}
+
+// The problems the page lists: every one on the YAML tab, only those with no block on the Builder.
+const listedProblems = computed(() =>
+  tab.value === "builder" && builder.outline.value.state === "outline"
+    ? builder.unplaced.value
+    : problems.value
+);
+
 const crumbs = computed((): ICrumb[] =>
   props.path === null
     ? [{ label: "Tests", to: testsPath() }]
@@ -75,17 +112,6 @@ const crumbs = computed((): ICrumb[] =>
         { label: props.path, to: storedTestPath(props.path), mono: true },
       ]
 );
-
-/** The suite name a scaffold gets: the test file's name in words. */
-function suiteOf(path: string): string {
-  const name =
-    path
-      .split("/")
-      .at(-1)
-      ?.replace(/\.test\.yaml$/, "") ?? "";
-  const words = name.replace(/[-_]+/g, " ").trim();
-  return words === "" ? "A new test" : words[0].toUpperCase() + words.slice(1);
-}
 
 function startFrom(yaml: string): void {
   text.value = yaml
@@ -250,13 +276,24 @@ onBeforeRouteLeave(
     }}</NoteBanner>
 
     <div class="space-y-2">
-      <Label :for="ids.text">The test (YAML)</Label>
-      <Textarea
-        :id="ids.text"
-        v-model="text"
-        class="min-h-96 font-mono text-xs"
-        spellcheck="false"
-      />
+      <Tabs :model-value="tab" @update:model-value="chooseTab">
+        <TabsList>
+          <TabsTrigger value="builder">Builder</TabsTrigger>
+          <TabsTrigger value="yaml">YAML</TabsTrigger>
+        </TabsList>
+        <TabsContent value="builder" class="mt-3">
+          <TestBuilder :builder="builder" />
+        </TabsContent>
+        <TabsContent value="yaml" class="mt-3 space-y-2">
+          <Label :for="ids.text">The test (YAML)</Label>
+          <Textarea
+            :id="ids.text"
+            v-model="text"
+            class="min-h-96 font-mono text-xs"
+            spellcheck="false"
+          />
+        </TabsContent>
+      </Tabs>
       <div class="space-y-1.5">
         <Button
           variant="ghost"
@@ -276,9 +313,13 @@ onBeforeRouteLeave(
       </div>
     </div>
 
-    <ul v-if="problems.length > 0" class="space-y-1" aria-label="Problems">
+    <ul
+      v-if="listedProblems.length > 0"
+      class="space-y-1"
+      aria-label="Problems"
+    >
       <li
-        v-for="(problem, index) in problems"
+        v-for="(problem, index) in listedProblems"
         :key="index"
         class="text-sm"
         :class="problem.severity === 'error' ? 'text-fail' : 'text-flaky'"
@@ -290,7 +331,12 @@ onBeforeRouteLeave(
       </li>
     </ul>
     <p
-      v-else-if="text.trim() !== '' && pathText.trim() !== '' && !checking"
+      v-else-if="
+        problems.length === 0 &&
+        text.trim() !== '' &&
+        pathText.trim() !== '' &&
+        !checking
+      "
       class="text-sm text-pass"
     >
       The console's check finds nothing wrong. A run is the final word: Try it.
