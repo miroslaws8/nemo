@@ -15,6 +15,7 @@ import {
   removeStep,
   removeTest,
   renameTest,
+  replaceRaw,
   replaceStep,
   seedText,
   setHeader,
@@ -502,6 +503,63 @@ tests:
     );
     assert.equal(outline.raw[0]?.text, "setup:\n  - quiz");
     assert.equal(outline.raw[1]?.text, "timeout: 1m");
+  });
+
+  it("raw parts are written back as written", () => {
+    const files = [
+      ...repoFiles("tests/**/*.test.yaml"),
+      ...repoFiles("scaffolds/*.yaml"),
+    ];
+    let parts = 0;
+    for (const file of files) {
+      const text = readFileSync(path.join(REPO_ROOT, file), "utf8");
+      for (const part of outlineOf(text).raw) {
+        parts += 1;
+        assert.equal(
+          replaceRaw(text, part.key, part.text),
+          text,
+          `${file}: ${part.key}`
+        );
+      }
+    }
+    assert.ok(parts > 0, "no repo file has a raw part");
+
+    const text = `# yaml-language-server: $schema=../../schema/test-file.schema.json
+suite: Raw
+tier: regression
+tags: [demo]
+# made before the test
+setup:
+  - quiz
+each:
+  as: row
+  items: [{ name: a }]
+tests:
+  - name: first
+    timeout: 1m
+    steps:
+      - goto: /
+`;
+    const setup = outlineOf(text).raw.find((part) => part.key === "setup");
+    assert.equal(setup?.text, "setup:\n  - quiz");
+    const edited = replaceRaw(
+      text,
+      "setup",
+      "setup:\n  - quiz\n  - course: { as: other }"
+    );
+    assert.equal(
+      edited,
+      text.replace("  - quiz\n", "  - quiz\n  - course: { as: other }\n")
+    );
+    assert.equal(
+      replaceRaw(text, "tests.0.timeout", "timeout: 2m"),
+      text.replace("timeout: 1m", "timeout: 2m")
+    );
+    assert.throws(() => replaceRaw(text, "nothing", "x: 1"), /no raw part/);
+    assert.throws(
+      () => replaceRaw("a: [", "setup", ""),
+      /fix it in the YAML tab/
+    );
   });
 
   it("seedText makes a file the engine's schema accepts", () => {

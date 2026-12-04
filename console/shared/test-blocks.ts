@@ -1098,6 +1098,16 @@ export function duplicateStep(
   );
 }
 
+/** Replaces a raw part's own lines (`IRawPart.text`, by its `key`), written back exactly. */
+export function replaceRaw(text: string, key: string, rawText: string): string {
+  const parsed = parsedOrThrow(text);
+  const layout = parsed.rawParts.get(key);
+  if (layout === undefined) {
+    throw new Error(`no raw part ${key}`);
+  }
+  return writeBody(parsed, layout, rawText);
+}
+
 /** Removes a step with its comment lines; the last one leaves `steps: []`. */
 export function removeStep(text: string, test: number, step: number): string {
   const parsed = parsedOrThrow(text);
