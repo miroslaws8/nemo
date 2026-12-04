@@ -438,6 +438,22 @@ every pause with the console's own engine (problems by line), and **Save the tes
 (**Save a new version** on a stored one). A run is the final word: **Try it**. The same list holds
 the [agent tests](#agent-tests).
 
+**The builder.** The editor's **Builder** tab shows the same file as blocks (the header, each test,
+a block per step) and edits the text itself: an edit changes only the lines of the block it edits
+(`console/shared/test-blocks.ts`), never re-writes the file, so comments and flow style stay. A
+step it has no form for (a template call, `repeat`, a step with `when`/`unless`, a target with
+`in`/`nth`) and `setup`, `environments`, `each` or keys it does not know are raw blocks: their YAML,
+edited as text. **Record** fills blocks by clicking the live site: the console runs Chromium itself
+(`engine/scripts/record.ts`, the console's own code like a cleanup, signed in with the console's
+saved session of the environment), streams its screen into the page and records each action as a
+step, with the most robust locator that matches exactly that element (test id, role and name,
+label, placeholder, text; a CSS path last, flagged). It goes only to the environment's own origins
+(the site and `api_url`), never records a password's value, and is refused on a guarded
+environment. A step after which the app's API got a write switches the tier to one that may write
+and adds a `track` block (its kind from the app's cleanup gateways). Who may record is who may run
+tests on the environment; `QA_CONSOLE_RECORDINGS_MAX` recordings go at once (one per person); an
+idle one stops after 10 minutes, any after 60. Start and stop are audited, input never is.
+
 Where the tests are kept is `QA_CONSOLE_TESTS_STORE`:
 
 | | Local console | Server console |
@@ -586,6 +602,7 @@ Set up wrong, it does not start: it lists what to fix.
 | `QA_CONSOLE_OPENAI_API_KEY` | — | Agent checks: the OpenAI models' API key (GPT-6 Luna); also what the [model proxy](#model-proxy)'s OpenAI route calls OpenAI with for the agent steps of a server console's runs. Neither key: no agent checks |
 | `QA_CONSOLE_HERMES` | `hermes`; the image `/usr/local/bin/qa-hermes` | The Hermes Agent command of agent checks, and of the [agent steps](#agent-steps) of the console's runs (they get it as `QA_HERMES`) |
 | `QA_CONSOLE_AI_DAILY_USD` | `20` | What the console's AI may spend in a day (UTC), in dollars at list prices: agent checks and runs' model calls together (`QA_CONSOLE_AGENT_DAILY_USD`, its old name, is still read when this is unset) |
+| `QA_CONSOLE_RECORDINGS_MAX` | `2` | [Recordings](#test-store) (the test builder's Record) going at once, 0–10; `0` turns recording off |
 | `QA_CONSOLE_TESTS_STORE` | `folder` | [Test store](#test-store): `folder` (the working tree on a Mac, the data folder on a server) or `s3` (the skill store's bucket, under `tests/`) |
 | `QA_CONSOLE_SKILLS_BUCKET` | — | [Skill store](#skill-store): the S3 bucket skills live in, e.g. `nemo-skills`. None: skills stay where the mode keeps them. With it go its key, both or neither: |
 | `QA_CONSOLE_SKILLS_ACCESS_KEY_ID`, `QA_CONSOLE_SKILLS_SECRET_ACCESS_KEY` | — | The bucket's key, one that may read and write: every console adds, promotes and deletes skills (a key that may only read: the console lists and runs them, and its changes fail) |

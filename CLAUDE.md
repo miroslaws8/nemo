@@ -260,6 +260,13 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   blank, or Write with AI), never a choice of kind; agent tests are still made and edited on their
   own pages (`/tests/new/agent…`, `mayEditSkills`). An agent step's note shows on its step's row
   (`StepAgentResult.vue`, `console/shared/agent-step.ts`).
+- The test builder (`console/web/src/components/test-builder/`, the outline and edits in
+  `console/shared/test-blocks.ts`) edits the editor's text by splicing the edited node's lines,
+  never re-serialising the file; a step it has no form for is a raw block. A recording
+  (`console/server/recorder/`, `engine/recorder/`, `engine/scripts/record.ts`) is the console's own
+  code like a cleanup: only the environment's origins, never a guarded environment, one per person
+  and `QA_CONSOLE_RECORDINGS_MAX` at once, its frames and input its owner's, input never audited,
+  password values never recorded.
 - The model proxy (`console/server/ai/`): a server console's runs call `POST /api/ai/complete` with
   a run token (`RunTokens`, `QA_AI_PROXY_*`), and the console takes the model, host, key and prices
   from its OWN config, never the branch's; the cost counts against the run's budget and

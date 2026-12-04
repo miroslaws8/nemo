@@ -354,6 +354,48 @@ digits and hyphens). **Form** / **YAML** switches between the form and the file.
 finds** checks it as you type and lists each problem at its field, or says **Ready to add**. Click
 **Add agent test**; the line beside the button says where it goes on this console.
 
+### Build a test from blocks
+
+The editor has two tabs. **YAML** is the file. **Builder** shows the same file as blocks: the
+suite, tier and tags at the top, then each test with its steps, one block per step (**Go to**,
+**Click**, **Type into**, **Check it is visible**, **No errors on the page**, **AI: look for what is
+broken**…), each with its fields and the element it points at in words (the button "Pricing").
+Add a step from the buttons under the blocks: it goes after the selected block. Move a block with
+its arrows or by dragging its handle; copy or delete it with its buttons. A change in one tab shows
+in the other, and a problem the console finds marks its block.
+
+What the builder has no block for (a template call, `repeat`, a step with `when`, `setup`…) shows
+as its YAML, kept as written: change it there. The builder changes only the lines of the block you
+edit; the rest of the file, comments included, stays as it was. An element found by its place on
+the page (a CSS path) is marked **fragile**: it breaks when the page changes, so give it a label,
+role and name, or a test id when you can.
+
+### Record it on the site
+
+**Record** (under the blocks) opens a browser on the console, beside the blocks: pick an
+environment and the page to start on. It is the environment's site, signed in as its test
+account, at its device's size (a phone environment records taps). What you do there becomes blocks
+after the selected one: a click is **Click**, typing into a field is one **Type into**, Enter is
+**Press a key**, an address typed above the screen is **Go to**.
+
+- **Check mode**: a click on an element asks what to check: it is visible, hidden, has a text, or
+  the page's address. **No errors on the page**, **Fits the screen width** and **AI: look for what
+  is broken** (in your words) add their checks.
+- **Stop** ends it. A recorded test always ends with **No errors on the page**.
+- A step after which the app saved something makes the test a writing one: its tier moves off
+  smoke (smoke is read-only: it watches prod), a **Track** block follows so the test cleans up
+  after its runs, and the builder offers `${test.data_title}` for what you typed just before.
+- A password is never recorded: its block says "a password: not recorded".
+- What you create while recording is real data on that environment, and the recording itself is
+  not cleaned up.
+- It stays on the environment's own site: a link elsewhere is blocked and says so. A guarded
+  environment (prod) is not offered: record on staging; the test runs on prod too.
+- Not recorded yet: other tabs, file uploads, drag and drop, menus that open on hover, frames from
+  another site and the browser's own dialogs. Add those steps by hand or in YAML.
+- Recording takes the runner role on that environment. A console records two at once
+  (`QA_CONSOLE_RECORDINGS_MAX`) and one per person (a second Record ends the first). One with no
+  input for 10 minutes stops, any after 60, and one whose page is closed after a minute.
+
 ### A YAML test
 
 - **Try it** opens New run: pick the test and run it on staging. A run is the final word; the
