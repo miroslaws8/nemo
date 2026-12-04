@@ -9,8 +9,9 @@ import type { ICommandLine } from "./types";
 // Cleans up one run's data through `pnpm sweep --run <id> --json` (the same guard as the
 // sweeper: data prefix, owner, protected titles, max_deletes). A revoked session logs in again once.
 
-// `variables`: what the workspace adds (a server's shared sessions: E2E_AUTH_DIR).
-function cleanEnvironment(
+// `variables`: what the workspace adds (a server's shared sessions: E2E_AUTH_DIR). A recording
+// (console/server/recorder) runs with it too.
+export function cleanEnvironment(
   env: string,
   variables: Record<string, string>
 ): NodeJS.ProcessEnv {
@@ -71,9 +72,11 @@ async function sweepOnce(
   throw new HttpError(500, "sweep printed something unexpected");
 }
 
-async function logIn(
+/** Signs the environment's QA account in again (its login project); `what` needs the session. */
+export async function logInFor(
   env: string,
-  variables: Record<string, string>
+  variables: Record<string, string>,
+  what: string
 ): Promise<void> {
   const result = await runCommand(
     ownNode([
@@ -86,7 +89,7 @@ async function logIn(
     cleanEnvironment(env, variables)
   );
   if (result.code !== 0) {
-    throw new HttpError(502, `could not log in to ${env} for the cleanup`);
+    throw new HttpError(502, `could not log in to ${env} for ${what}`);
   }
 }
 
@@ -98,7 +101,7 @@ export async function sweepRun(
 ): Promise<ISweepResult> {
   let outcome = await sweepOnce(env, runId, apply, variables);
   if ("error" in outcome && outcome.needsLogin) {
-    await logIn(env, variables);
+    await logInFor(env, variables, "the cleanup");
     outcome = await sweepOnce(env, runId, apply, variables);
   }
   if ("error" in outcome) {

@@ -102,6 +102,9 @@ import type {
   writeSkillRequestSchema,
   skillWrittenSchema,
   TEST_SOURCES,
+  RECORDING_ENDS,
+  recordingMessageSchema,
+  recordingStartedSchema,
 } from "./api";
 
 export type {
@@ -198,6 +201,10 @@ export type IStartAuthorRunRequest = z.infer<
 export type IAuthorResult = z.infer<typeof authorResultSchema>;
 export type IAuthorAnswer = z.infer<typeof authorAnswerSchema>;
 export type ICatalogTest = z.infer<typeof catalogTestSchema>;
+export type IRecordingEnd = (typeof RECORDING_ENDS)[number];
+export type IRecordingMessage = z.infer<typeof recordingMessageSchema>;
+export type IRecordedStepMessage = Extract<IRecordingMessage, { type: "step" }>;
+export type IRecordingStarted = z.infer<typeof recordingStartedSchema>;
 export type ILogChunk = z.infer<typeof logChunkSchema>;
 export type ISourceSnippet = z.infer<typeof sourceSnippetSchema>;
 export type ICiStatus = (typeof CI_STATUSES)[number];

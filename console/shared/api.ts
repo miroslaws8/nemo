@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recorderMessageSchema } from "../../engine/recorder/protocol";
 import { liveTestSchema } from "../../engine/reporters/live-events";
 import {
   SKILL_MAX_BYTES,
@@ -10,6 +11,11 @@ import {
 // The web app checks every answer against these schemas.
 
 export { liveEventSchema } from "../../engine/reporters/live-events";
+export {
+  RECORDER_KEYS,
+  recordedStepSchema,
+  recorderInputSchema,
+} from "../../engine/recorder/protocol";
 export {
   SKILL_MAX_BYTES,
   SKILL_NAME_PATTERN,
@@ -1024,4 +1030,52 @@ export const draftRequestSchema = z.object({
   runId: z.string(),
   fingerprint: z.string(),
   template: issueTemplateSchema.optional(),
+});
+
+/** Why a recording ended: its owner stopped it, or the console ended it (console/server/recorder). */
+export const RECORDING_ENDS = [
+  "stopped",
+  "idle",
+  "limit",
+  "replaced",
+  "tab-closed",
+  "failed",
+  "console-stopped",
+] as const;
+
+// The recorder's own messages the page gets: all but `needs-login`, which the server handles.
+const [
+  recorderReadySchema,
+  recorderFrameSchema,
+  recorderStepSchema,
+  recorderPickedSchema,
+  recorderPageSchema,
+  recorderNoticeSchema,
+  ,
+  recorderFailedSchema,
+] = recorderMessageSchema.options;
+
+/** GET /api/recordings/:id/stream: one message of a recording (its last one is `ended`). */
+export const recordingMessageSchema = z.discriminatedUnion("type", [
+  recorderReadySchema,
+  recorderFrameSchema,
+  recorderStepSchema,
+  recorderPickedSchema,
+  recorderPageSchema,
+  recorderNoticeSchema,
+  recorderFailedSchema,
+  z.object({
+    type: z.literal("ended"),
+    reason: z.enum(RECORDING_ENDS),
+    message: z.string(),
+  }),
+]);
+
+/** POST /api/recordings: the recording, on the environment's site, at its device's size. */
+export const recordingStartedSchema = z.object({
+  id: z.string(),
+  env: z.string(),
+  baseUrl: z.string(),
+  viewport: z.object({ width: z.number(), height: z.number() }),
+  touch: z.boolean(),
 });

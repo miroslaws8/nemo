@@ -1,6 +1,11 @@
 import type { ChildProcess } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ILiveEvent, ISkillChannel } from "../../engine/types";
+import type {
+  ILiveEvent,
+  IRecorderCommand,
+  IRecorderMessage,
+  ISkillChannel,
+} from "../../engine/types";
 import type {
   IAgentRun,
   IAuthorRun,
@@ -14,6 +19,8 @@ import type {
   IRunSource,
   IRunState,
   IRunSelection,
+  IRecordingEnd,
+  IRecordingMessage,
   ISkillPromotion,
   ISkillVersion,
   ISweepResult,
@@ -186,6 +193,84 @@ export interface ICommandResult {
   stderr: string;
 }
 
+/** A running engine/scripts/record.ts (console/server/recorder/recorder-process.ts). */
+export interface IRecorderProcess {
+  send(command: IRecorderCommand): void;
+  onMessage(listener: (message: IRecorderMessage) => void): void;
+  // After its last message; null: it was killed.
+  onExit(listener: (code: number | null) => void): void;
+  // Kills it and everything under it (its Chromium); nothing once it has exited.
+  kill(): void;
+}
+
+/** What Recordings needs from the console (core.module wires them). */
+export interface IRecordingDeps {
+  // Recordings at once (QA_CONSOLE_RECORDINGS_MAX); 0: recording is off.
+  max: number;
+  // No input for idleMs ends a recording, maxMs after its start any does, and so does no page
+  // showing it for graceMs.
+  idleMs: number;
+  maxMs: number;
+  graceMs: number;
+  launch(env: string, path: string): IRecorderProcess;
+  // Signs the environment's QA account in; refused (409) while a run or cleanup uses it.
+  logIn(env: string): Promise<void>;
+  // The environment signs in and its session file is not there.
+  sessionMissing(env: string): boolean;
+  // The environment's site, as the recording shows it.
+  baseUrl(env: string): string;
+  audit(entry: { action: string; detail: unknown }): void;
+  now(): number;
+}
+
+/** Where a recording's messages go: one page's stream. */
+export interface IRecordingListener {
+  // seq: the message's place in the recording (a reconnect resumes after it); null for a frame.
+  send(message: IRecordingMessage, seq: number | null): void;
+  // What it has not written out yet: frames wait while it is behind.
+  backlogBytes(): number;
+  close(): void;
+}
+
+/** How a recorder's start went: its first screen, a session to sign in for, or a failure. */
+export type IRecorderStartOutcome =
+  | {
+      kind: "ready";
+      viewport: { width: number; height: number };
+      touch: boolean;
+    }
+  | { kind: "needs-login" }
+  | { kind: "failed"; error: Error };
+
+/** A recording the console holds (console/server/recorder/recordings.ts). */
+export interface IActiveRecording {
+  id: string;
+  owner: string;
+  env: string;
+  phase: "starting" | "recording" | "ending" | "finished";
+  // The recorder now running; a start that signs in launches a second one.
+  process: IRecorderProcess | null;
+  // The recorder's last `failed` line.
+  failure: string | null;
+  // The messages a reconnecting stream may have missed (frames are never kept).
+  kept: { seq: number; message: IRecordingMessage }[];
+  nextSeq: number;
+  listener: IRecordingListener | null;
+  lastInputAt: number;
+  // While starting: what the wait for `ready` hears.
+  waiter: ((outcome: IRecorderStartOutcome) => void) | null;
+  // Set when it ended before its start was answered.
+  aborted: Error | null;
+  // Set once it is ending.
+  ending: { reason: IRecordingEnd; message: string } | null;
+  timers: {
+    idle: NodeJS.Timeout | null;
+    limit: NodeJS.Timeout | null;
+    grace: NodeJS.Timeout | null;
+    stop: NodeJS.Timeout | null;
+  };
+}
+
 /** What holds an environment: a run, a cleanup (both use its one QA account), or a CI step about to start. */
 export type IEnvironmentActivity = "run" | "cleanup" | "ci";
 
@@ -323,6 +408,8 @@ export interface IConsoleSettings {
   // <data dir>/state: sessions and the audit log.
   stateDir: string;
   maxActiveRuns: number;
+  // Recordings at once (QA_CONSOLE_RECORDINGS_MAX); 0: recording is off.
+  recordingsMax: number;
   keepRuns: number;
   // Which image this is (QA_CONSOLE_BUILD): a deploy is checked against it.
   build: string;

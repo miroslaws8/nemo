@@ -186,3 +186,17 @@ export const TRACKER_TIMEOUT_MS = 15_000;
 export const TRACKER_ERROR_CHARS = 300;
 // The longest summary Jira takes (it refuses a longer one): the console cuts it to fit, with "…".
 export const JIRA_SUMMARY_CHARS = 255;
+
+// Recordings (console/server/recorder): one with no input stops after RECORDING_IDLE_MS, any after
+// RECORDING_MAX_MS, one whose screen no page shows after RECORDING_TAB_GRACE_MS (a reload gets
+// it back). Frames go to a stream only while it holds less than RECORDING_FRAME_BACKLOG_BYTES
+// unsent. The recorder has RECORDING_READY_MS to show its first screen, and RECORDING_STOP_MS
+// after a stop to write its last steps (typing it still holds). A stream that reconnects gets the
+// messages it missed from the last RECORDING_KEPT_MESSAGES (frames are never kept).
+export const RECORDING_IDLE_MS = 10 * 60_000;
+export const RECORDING_MAX_MS = 60 * 60_000;
+export const RECORDING_TAB_GRACE_MS = 60_000;
+export const RECORDING_FRAME_BACKLOG_BYTES = 256 * 1024;
+export const RECORDING_READY_MS = 30_000;
+export const RECORDING_STOP_MS = 10_000;
+export const RECORDING_KEPT_MESSAGES = 500;
