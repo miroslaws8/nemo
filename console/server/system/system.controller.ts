@@ -1,6 +1,7 @@
 import path from "node:path";
 import { Controller, Get, Inject, Res } from "@nestjs/common";
 import type { Response } from "express";
+import { GATEWAYS_BY_KIND } from "../../../engine/cleanup/gateways";
 import { loadE2eConfig } from "../../../engine/config";
 import { DEFAULT_ENVIRONMENT } from "../../../engine/environment";
 import type {
@@ -101,7 +102,9 @@ export class SystemController {
         description: tier.description ?? null,
         needs: tier.needs,
         readOnly: tier.read_only,
+        agent: tier.agent,
       })),
+      trackKinds: [...GATEWAYS_BY_KIND.keys()],
       profiles: Object.entries(config.profiles).map(([name, profile]) => ({
         name,
         tiers: profile.tiers,

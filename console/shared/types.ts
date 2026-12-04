@@ -458,3 +458,44 @@ export type IBlockRef =
   | { kind: "raw"; key: string }
   | { kind: "test"; test: number }
   | { kind: "step"; test: number; step: number };
+
+/** What a test needs of its tier: it writes data (not a read-only tier), it has an agent step. */
+export interface ITierNeeds {
+  writes: boolean;
+  agent: boolean;
+}
+
+export type IFieldKind =
+  | "text"
+  | "number"
+  | "boolean"
+  | "choice"
+  | "target"
+  | "texts";
+
+/** One field of a step's form (`key` "value" for a scalar step's whole value). */
+export interface IStepField {
+  key: string;
+  kind: IFieldKind;
+  required: boolean;
+  choices: string[];
+  description: string | null;
+}
+
+/** One way to write a step: a flag (`expect_no_errors: true`), a scalar (`goto: /`) or an object
+ * (`click: { button: Go }`); `target` says the object also holds an element (a locator key plus
+ * name/exact). */
+export interface IStepForm {
+  keyword: string;
+  title: string;
+  shape: "flag" | "scalar" | "object";
+  fields: IStepField[];
+  target: boolean;
+}
+
+export interface IStepCatalog {
+  // Every form of each action keyword, in the schema's order (the step's anyOf alternatives).
+  forms: Map<string, IStepForm[]>;
+  // The first form of each keyword: what "add a step" offers.
+  palette: IStepForm[];
+}

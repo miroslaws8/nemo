@@ -145,7 +145,8 @@
           "required": [
             "goto"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -197,7 +198,8 @@
           "required": [
             "expect_url"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -374,7 +376,8 @@
           "required": [
             "click"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -557,7 +560,8 @@
           "required": [
             "fill"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -749,7 +753,8 @@
           "required": [
             "press"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -946,7 +951,8 @@
           "required": [
             "expect"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1123,7 +1129,8 @@
           "required": [
             "expect_visible"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1300,7 +1307,8 @@
           "required": [
             "expect_hidden"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1325,7 +1333,8 @@
           "required": [
             "expect_no_errors"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1350,7 +1359,8 @@
           "required": [
             "expect_fits_width"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1395,7 +1405,8 @@
           "required": [
             "ai_check"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1495,7 +1506,8 @@
           "required": [
             "agent"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1534,7 +1546,8 @@
           "required": [
             "track"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "action"
         },
         {
           "type": "object",
@@ -1569,7 +1582,8 @@
             "open_menu_link"
           ],
           "additionalProperties": false,
-          "description": "On a phone the site's navigation hides behind a menu button: opens it and follows one of its links (the menu is a dialog, so the same link in the footer is not taken)."
+          "description": "On a phone the site's navigation hides behind a menu button: opens it and follows one of its links (the menu is a dialog, so the same link in the footer is not taken).",
+          "x-step": "template"
         },
         {
           "type": "object",
@@ -1769,7 +1783,8 @@
           "required": [
             "repeat"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "x-step": "block"
         }
       ]
     }

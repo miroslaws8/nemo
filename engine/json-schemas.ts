@@ -63,11 +63,15 @@ function editorCallArguments(template: ITemplateSignature): z.ZodType {
   return z.union([argumentsSchema, z.null()]);
 }
 
+// The builder reads `x-step` from the JSON Schema: "action" (a built-in step: it gets a form),
+// "template" (a template call) or "block" (repeat): the last two are raw blocks.
 // Every built-in step, every template call (each with its own arguments) and the repeat block,
 // whose own steps are again any of these.
 function buildEditorStepSchema(): z.ZodType {
   const actionSteps: z.ZodType[] = STEPS.map((step) =>
-    z.strictObject({ [step.keyword]: step.schema, ...STEP_MODIFIERS_SHAPE })
+    z
+      .strictObject({ [step.keyword]: step.schema, ...STEP_MODIFIERS_SHAPE })
+      .meta({ "x-step": "action" })
   );
   const templateCalls: z.ZodType[] = [...loadTemplates().values()].map(
     (template) => {
@@ -75,9 +79,11 @@ function buildEditorStepSchema(): z.ZodType {
         [template.name]: editorCallArguments(template),
         ...STEP_MODIFIERS_SHAPE,
       });
-      return template.description === null
-        ? call
-        : call.describe(template.description);
+      return (
+        template.description === null
+          ? call
+          : call.describe(template.description)
+      ).meta({ "x-step": "template" });
     }
   );
   const stepSchema: z.ZodType = z.lazy(() => {
@@ -88,13 +94,15 @@ function buildEditorStepSchema(): z.ZodType {
     ];
     return z.union([firstStep, ...otherSteps]);
   });
-  const repeatBlock = z.strictObject({
-    [REPEAT_KEYWORD]: repeatArgsSchema.extend({
-      until: targetSchema,
-      steps: z.array(stepSchema).min(1),
-    }),
-    ...STEP_MODIFIERS_SHAPE,
-  });
+  const repeatBlock = z
+    .strictObject({
+      [REPEAT_KEYWORD]: repeatArgsSchema.extend({
+        until: targetSchema,
+        steps: z.array(stepSchema).min(1),
+      }),
+      ...STEP_MODIFIERS_SHAPE,
+    })
+    .meta({ "x-step": "block" });
   return stepSchema;
 }
 

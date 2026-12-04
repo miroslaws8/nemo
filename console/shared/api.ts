@@ -224,6 +224,8 @@ export const tierInfoSchema = z.object({
   needs: z.array(z.string()),
   // Creates no data, so a run of only these tiers has nothing to clean up.
   readOnly: z.boolean(),
+  // Its tests may hold an `agent` step.
+  agent: z.boolean().default(false),
 });
 
 export const profileInfoSchema = z.object({
@@ -270,6 +272,8 @@ export const skillStoreInfoSchema = z.object({
 export const consoleConfigSchema = z.object({
   environments: z.array(environmentInfoSchema),
   tiers: z.array(tierInfoSchema),
+  // The kinds of record a `track` step may name: the app's cleanup gateways (none ship).
+  trackKinds: z.array(z.string()).default([]),
   profiles: z.array(profileInfoSchema),
   // What a bare `pnpm exec playwright test` runs.
   defaultEnvironment: z.string(),
