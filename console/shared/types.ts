@@ -388,3 +388,73 @@ export interface IIssueProposal {
   // kind "agent-look".
   look: IStepAi | null;
 }
+
+/** Lines of a test file, 1-based and inclusive (shared/test-blocks.ts). */
+export interface ILineSpan {
+  first: number;
+  last: number;
+}
+
+/** One step item of a test, as the builder shows it (shared/test-blocks.ts). */
+export interface IOutlineStep {
+  index: number;
+  // The item's one key that is not a modifier (name, when, unless); null: none or several.
+  keyword: string | null;
+  // The keyword's value; with no keyword, the whole item.
+  args: unknown;
+  modifiers: Record<string, string>;
+  // The item's own lines from its "- " line, dedented, without "- " (the comments above it are
+  // in its span, not here).
+  text: string;
+  // From the full-line comments directly above it at its indent.
+  span: ILineSpan;
+}
+
+export interface IOutlineTest {
+  index: number;
+  name: string;
+  span: ILineSpan;
+  steps: IOutlineStep[];
+}
+
+export interface IOutlineHeader {
+  suite: string;
+  tier: string;
+  tags: string[];
+  span: ILineSpan;
+}
+
+/** A part the builder has no form for, kept as written: environments, setup, each, unknown keys;
+ * a test's timeout, skip, only (key "tests.<index>.<key>"). */
+export interface IRawPart {
+  key: string;
+  text: string;
+  span: ILineSpan;
+}
+
+export interface ITestOutline {
+  header: IOutlineHeader;
+  raw: IRawPart[];
+  tests: IOutlineTest[];
+}
+
+export type IOutlineResult =
+  // Blank text: the builder offers a first block.
+  | { state: "empty" }
+  | { state: "outline"; outline: ITestOutline }
+  // Not YAML, or no tests/steps lists the builder can show.
+  | { state: "error"; message: string; line: number | null };
+
+/** A step the builder writes: `<keyword>: <args>`, then its modifiers; `comment` trails the value. */
+export interface IStepValue {
+  keyword: string;
+  args: unknown;
+  modifiers?: Record<string, string>;
+  comment?: string;
+}
+
+export type IBlockRef =
+  | { kind: "header" }
+  | { kind: "raw"; key: string }
+  | { kind: "test"; test: number }
+  | { kind: "step"; test: number; step: number };
