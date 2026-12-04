@@ -127,6 +127,8 @@ export function useTestBuilder(
   outline: ComputedRef<IOutlineResult>;
   catalog: IStepCatalog;
   selection: Ref<IBuilderSelection>;
+  // The suite a new file gets (from the test's path under tests/).
+  suite: ComputedRef<string>;
   // Whether the text can be given a first test (blank, or a header with no tests:).
   canStart: ComputedRef<boolean>;
   editError: Ref<string | null>;
@@ -244,6 +246,7 @@ export function useTestBuilder(
     outline,
     catalog,
     selection,
+    suite: computed(() => suiteOf(path.value)),
     canStart,
     editError,
     problemsOf,

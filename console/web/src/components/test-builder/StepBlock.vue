@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { STEP_TITLES } from "@shared/step-catalog";
+import { STEP_TITLES, TARGET_LOCATOR_KEYS } from "@shared/step-catalog";
 import {
   duplicateStep,
   moveStep,
@@ -15,10 +15,11 @@ import {
   GripVerticalIcon,
   Trash2Icon,
 } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, inject, ref } from "vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RECORDING_HIGHLIGHT } from "@/composables/useRecording";
 import type { ITestBuilder } from "@/composables/useTestBuilder";
 import { stepIcon } from "@/lib/step-icons";
 import RawBlock from "./RawBlock.vue";
@@ -43,6 +44,30 @@ const DRAG_TYPE = "application/x-qa-step";
 const root = ref<HTMLElement | null>(null);
 const over = ref(false);
 const nameNonce = ref(0);
+
+// While a recording goes, hovering a block outlines its element on the recording's screen.
+const highlight = inject(RECORDING_HIGHLIGHT, null);
+const TARGET_KEYS: ReadonlySet<string> = new Set([
+  ...TARGET_LOCATOR_KEYS,
+  "name",
+  "exact",
+]);
+const target = computed((): Record<string, unknown> | null => {
+  const args: unknown = props.step.args;
+  if (typeof args !== "object" || args === null || Array.isArray(args)) {
+    return null;
+  }
+  const entries = Object.entries(args).filter(([key]) => TARGET_KEYS.has(key));
+  return entries.some(([key]) => TARGET_LOCATOR_KEYS.includes(key))
+    ? Object.fromEntries(entries)
+    : null;
+});
+
+function hover(entering: boolean): void {
+  if (highlight !== null && target.value !== null) {
+    highlight(entering ? target.value : null);
+  }
+}
 
 const selected = computed(
   () =>
@@ -184,6 +209,8 @@ function drop(event: DragEvent): void {
     :data-selected="selected"
     @click="select"
     @focusin="select"
+    @mouseenter="hover(true)"
+    @mouseleave="hover(false)"
     @dragover="allowDrop"
     @dragleave="over = false"
     @drop="drop"

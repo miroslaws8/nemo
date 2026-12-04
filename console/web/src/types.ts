@@ -383,3 +383,19 @@ export interface IBuilderSelection {
   test: number;
   step: number | null;
 }
+
+/** An element clicked in Check mode while recording: what CheckChoice asks about. */
+export interface IPickedElement {
+  target: Record<string, unknown>;
+  words: string;
+  fragile: boolean;
+  text: string | null;
+  path: string;
+}
+
+/** A suggestion a recording made (Builder → Record), with the step it would change, if any. */
+export interface IRecordingNote {
+  text: string;
+  // The fill step whose value ${test.data_title} would replace; null: nothing to apply.
+  fill: { test: number; step: number } | null;
+}
