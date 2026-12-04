@@ -33,6 +33,13 @@ import type { IEnding } from "../hermes/verdict.mts";
 import type { judgeAnswerSchema } from "../ai/json-answer";
 import type { agentLookSchema } from "../ai/author/agent-look";
 import type { AI_PROTOCOLS } from "../ai/settings-schema";
+import type {
+  recordedStepSchema,
+  RECORDER_KEYS,
+  recorderCommandSchema,
+  recorderInputSchema,
+  recorderMessageSchema,
+} from "../recorder/protocol";
 
 export type IE2eConfig = z.infer<typeof e2eConfigSchema>;
 export type ICleanupPolicy = IE2eConfig["cleanup"]["on_pass"];
@@ -1077,4 +1084,28 @@ export interface IPicked {
   secret: boolean;
   textField: boolean;
   text: string | null;
+}
+
+/** A key the recorder's screen may press. */
+export type IRecorderKey = (typeof RECORDER_KEYS)[number];
+/** The person's input to a recording (engine/recorder/protocol.ts). */
+export type IRecorderInput = z.infer<typeof recorderInputSchema>;
+/** A line on the recorder's stdin: an input, or stop. */
+export type IRecorderCommand = z.infer<typeof recorderCommandSchema>;
+/** A step the recorder recorded (its keyword, arguments and comment). */
+export type IRecordedStep = z.infer<typeof recordedStepSchema>;
+/** A line on the recorder's stdout. */
+export type IRecorderMessage = z.infer<typeof recorderMessageSchema>;
+
+/** What a recording session opens: where, from which path, and which POSTs are not writes. */
+export interface IRecorderOptions {
+  environment: IEnvironment;
+  // A path on the site (SITE_PATH), the first recorded `goto`.
+  startPath: string;
+  // Telemetry paths whose POSTs are not writes (ai.author.ignore_writes).
+  ignoreWrites: RegExp[];
+  // A step has settled once no request has been in flight this long (default 500 ms)…
+  settleMs?: number;
+  // …or this long after it was taken, whichever comes first (default 3000 ms).
+  settleCapMs?: number;
 }
