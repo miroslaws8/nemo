@@ -1,6 +1,6 @@
 import type { IStepAi } from "./stream.mts";
 
-// A skill's checks and the verdicts the agent records for them (docs/guide.md → Skills → checks).
+// A skill's checks and the verdicts the agent records for them (docs/guide.md → Writing a skill → checks).
 // renderSkill writes the checks into the SKILL.md as a numbered list under `## Checks`
 // (`1. On `01-home.png`: <question>`), and the agent records each answer with one terminal command,
 // `echo "VERDICT <n> · yes|no|unsure · <confidence> · <why>"` (engine/skill-schema.ts →

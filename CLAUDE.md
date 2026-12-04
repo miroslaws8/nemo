@@ -116,7 +116,8 @@ packages from its `pnpm-lock.yaml` (`console/server/workspaces/deps-cache.ts`, s
   saved only after it passed a run of its own (verified inside the author run, which writes into
   the run folder when it has one). In the console it is a run kind of its own, `author`
   (`console/server/authoring/`, `IRunKind`; `record.author`); adding a draft to the tests goes
-  through `IWorkspace.saveTest` (the working tree writes, a git snapshot refuses).
+  through the test store (`saveAuthoredTest`, `ITestStore.add`; with the default `folder` store
+  the working tree's tests/ on a developer's machine), never over a test that is there.
 - The `agent` step (`engine/steps/agent.ts`, docs/guide.md → Agent steps) runs Hermes with a skill
   in the test's own browser, attached over CDP: a skill by name, or the agent's part written in the
   step (`agent: { do, fail_if, checks }`), which `engine/inline-agent.ts` fills into a skill.yaml

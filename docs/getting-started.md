@@ -155,6 +155,15 @@ opens the site like a tester and reports PASS or FAIL with screenshots.
 "Check 1: Is the whole headline…" with the agent's verdict (yes / no / unsure). It ends with
 `RESULT: PASS` or `RESULT: FAIL`.
 
+The same Hermes also runs **agent steps**: a YAML test hands the page to the agent in the middle
+of the test, in its own browser ([the guide → Agent steps](guide.md#agent-steps)). Two demo tests
+have one (`tests/demo/agent-*.test.yaml`, tier `ai`). With `QA_AI_OPENAI_KEY` in `.env` (step 6)
+and `hermes` in the terminal (or `QA_HERMES=<path to hermes>`), run them with every tier:
+
+```bash
+E2E_PROFILE=post-deploy pnpm demo
+```
+
 ## 8. Test your own app
 
 The demo shows how it works. To test your own app:

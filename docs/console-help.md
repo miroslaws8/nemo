@@ -195,9 +195,10 @@ found wrong.
 ### An agent step
 
 Some tests hand the page to an AI agent with a step such as `agent: qa-landing-mobile`: the agent
-follows that agent test in the same browser, on the page the test reached, already signed in. It
-looks around like a tester, takes screenshots and answers the agent test's questions. Once the
-test ends, under that step you see:
+follows that agent test in the same browser, on the page the test reached, already signed in. A
+step can also say itself what the agent should do and what fails the test, instead of naming an
+agent test. The agent looks around like a tester, takes screenshots and answers the questions.
+Once the test ends, under that step you see:
 
 | You see | Means | The step |
 |---|---|---|
@@ -212,8 +213,11 @@ Below: each of its questions as **AI: yes**, **AI: no** or **AI unsure**, with h
 screenshot (as in [AI answers in an agent check](#ai-answers-in-an-agent-check)); the agent's
 screenshots (click one for full size; a dashed camera means your role may not open this
 environment's files); and **The agent's report**, folded: click it to read it, or copy it. The
-step passes or fails by the report, not by one answer. A note "the agent opened a tab of its own"
-means it looked somewhere signed out: check its screenshots.
+step passes or fails by the report, not by one answer. When the agent's part is written in the
+test, only what the step lists as a failure fails it: anything else the agent finds wrong, and a
+question it did not answer yes, becomes an `ai review` note on the test for you to look at. A
+note "the agent opened a tab of its own" means it looked somewhere signed out: check its
+screenshots.
 
 ### When a person should look
 
@@ -280,8 +284,9 @@ The same agent test can also run inside a YAML test, as a step (see
 3. Optionally type arguments for the agent test, for example a page to look at.
 4. Check the environment and model pills, then click **Start check**.
 
-The line under the list shows what checks spent today. All checks share a daily limit: "Today's
-limit is spent" means none can start until the next day (UTC).
+The line under the list shows what the console's AI spent today: agent checks and the AI in
+runs share one daily limit. "Today's limit is spent" means no check can start until the next day
+(UTC).
 
 ### Watch it
 
@@ -374,7 +379,9 @@ Old links to **Skills** pages open the same page under **Tests**.
 
 ## Write a test with AI
 
-Describe a test in plain words; the AI tries it in a browser and writes the test for you.
+Describe a test in plain words; the AI tries it in a browser and writes the test for you. There
+are two places to do it: in the test editor (**Tests** → **New test** → **Write with AI**, see
+[New test](#new-test)), where the draft lands in the editor, or as a run of its own:
 
 1. **New run** → **Write a test**.
 2. Write what to check, like you would tell a tester: "On a phone, the menu leads to the pricing
@@ -386,9 +393,14 @@ The run's **Test** tab shows the AI's steps as it goes, then the result (**Writt
 possible** or **Not finished**), **Verified** or **Not verified** with why (it runs the new test
 once on its own to prove it works), and the test it wrote.
 
-- **Add to tests** adds a verified test (only a verified one). A developer then reads and commits
-  it.
+- **Add to tests** adds a verified test (only a verified one). On a team console it is kept in
+  the console, like a test written in **Tests**; on a developer's own console it is usually a
+  file in tests/, which a developer reads and commits.
 - **Write it again** starts over.
+
+When what you ask for is something only a look can tell (the layout, the wording, "nothing looks
+broken"), the AI may end the test with an agent step: an AI agent then looks at the page each time
+the test runs (see [An agent step](#an-agent-step)).
 
 If **Write a test** is greyed out, this console does not write tests with AI.
 
@@ -411,8 +423,8 @@ Each role can do everything the one above it can.
 | Role | Can |
 |---|---|
 | viewer | watch runs and CI, read logs, reports and traces (not prod's: they hold login tokens) |
-| runner | also start, stop, retry and clean up on environments that are not guarded |
-| operator | also all of that on guarded environments (prod), start alongside CI, and add, change and promote agent tests |
+| runner | also start, stop, retry and clean up on environments that are not guarded, and write tests in **Tests** |
+| operator | also all of that on guarded environments (prod), start alongside CI, promote and delete tests, and add, change and promote agent tests |
 
 Point at a greyed-out button to see which role it needs; ask whoever runs the console for it. A
 developer's own console has no roles: you can do everything.
@@ -458,7 +470,7 @@ run** for a step.
 | Verdict | The answer to a check (yes, no, unsure); for an agent check, its final pass or fail. |
 | Agent check | An AI that uses the website like a tester, following an agent test. |
 | Agent test | The plan an AI agent follows: on its own (an agent check) or as a step of a YAML test. Its file is a skill (`skill.yaml`). |
-| Agent step | A step of a YAML test that hands the page to an AI agent, which follows an agent test there. |
+| Agent step | A step of a YAML test that hands the page to an AI agent, which follows an agent test there, or what the step itself tells it to do. |
 | Check (in an agent test) | One question the agent answers from a screenshot: **Check 1: …**. |
 | Model | The AI that does the work; each costs a different amount. |
 | Clean up | Finding and deleting the data a run left behind. |

@@ -35,9 +35,10 @@ and AI agents that check your app like a tester, alone or as a step of a test.</
 
 nemo runs end-to-end tests against your **deployed** environments (staging, prod, a public
 site on a phone). You write tests in **YAML**, and **Playwright Test** runs them. The
-**console** lets the team start runs, watch them live, then stop, retry and clean up. In
-**agent checks**, an LLM agent goes through the app like a tester and reports PASS / FAIL with
-marked-up screenshots.
+**console** lets the team start runs, watch them live, then stop, retry and clean up, and write
+tests without git. In **agent checks**, an LLM agent goes through the app like a tester and
+reports PASS / FAIL with marked-up screenshots; an **agent step** hands it the page in the middle
+of a YAML test, in the test's own signed-in browser.
 
 Built at [Edplay](https://edplay.ai), where it tests Edplay's own apps, and shared as open source
 for everyone who tests web apps.
@@ -105,8 +106,10 @@ An environment can run as a device (`device: Pixel 7`) and without an account;
 
 Start runs, watch each step live with its screenshot, stop, retry the failed tests, clean up,
 follow CI runs, file a failure in [Jira or ClickUp](docs/trackers.md) in two clicks. QA people
-write and version tests right in the console, no git needed ([Test store](docs/guide.md#test-store)). Locally with no sign-in, or on a server with OAuth sign-in, roles (viewer,
-runner, operator), guarded environments and an audit log.
+write, version and promote tests right in the console, by hand or with AI, no git needed
+([Test store](docs/guide.md#test-store)); CI fetches them too. Locally with no sign-in, or on a
+server with OAuth sign-in, roles (viewer, runner, operator), guarded environments and an audit
+log.
 
 </td>
 <td valign="top">
@@ -127,16 +130,21 @@ credits, so it runs only after a green smoke tier), combined into profiles such 
 `ai_check: <question>` asks a vision model about the page; when unsure, it looks again and
 asks a stronger one. OpenAI-compatible servers (OpenAI, OpenRouter, Gemini, Ollama, vLLM) and
 Anthropic, with a budget per run. `pnpm author` writes a test from a description and keeps it
-only if it passes a run of its own.
+only if it passes a run of its own; in the console, **Write with AI** puts the draft in the test
+editor and says whether it passed. A server console's runs
+reach the models through the console ([model proxy](docs/guide.md#model-proxy)), within one
+daily AI limit.
 
 </td>
 <td valign="top">
 
-### 🐠 Agent checks
+### 🐠 AI agents, alone or in a test
 
 [Hermes Agent](https://github.com/NousResearch/hermes-agent) follows a written skill in a real
-browser with an OpenAI or Anthropic model. It marks what is wrong on its screenshots and
-reports what it spent, within a daily budget.
+browser with an OpenAI or Anthropic model, marks what is wrong on its screenshots and reports what
+it spent. On its own it is an agent check; as a step (`agent: qa-landing-mobile`, or
+`agent: { do, fail_if, checks }` written in the test) it works in the test's signed-in browser,
+and the engine blocks every write of a read-only one ([Agent steps](docs/guide.md#agent-steps)).
 
 </td>
 </tr>
@@ -157,12 +165,17 @@ reports what it spent, within a daily budget.
 tests/**/*.test.yaml ─┐
 templates/            ├─► engine/ (YAML → Playwright Test) ─► reports/ (HTML, traces, JUnit)
 data/                 │     steps · setups · cleanup · error monitor
-e2e.config.yaml ──────┘
+e2e.config.yaml ──────┘     agent step ─► Hermes Agent in the test's own browser (CDP)
                              ▲                    ▲
           ci/ + .github/workflows/        console/ (NestJS + Vue)
-          bitbucket-pipelines.yml               │
+          bitbucket-pipelines.yml               ├─► test store and skill store (a folder or S3)
+                                                ├─► model proxy for a server console's runs
                                                 └─► hermes/ skills → agent checks (Hermes Agent)
 ```
+
+CI and the console both run the engine. The console hands a run the tests and skills written in it
+(its stores); CI fetches the stored tests from the console. Hermes runs on its own in an agent
+check, or inside a test as an agent step; CI installs it only for a run whose tests use one.
 
 ## Quick start
 
@@ -230,7 +243,7 @@ demo of a public landing page on a phone: `tests/demo/`, `data/demo-pages.yaml`,
 | Tests | the format, steps, tiers, templates, scaffolds, signed-out and phone environments | `tests/`, `data/`, `templates/` |
 | Sign-in | the login project for an email + password form (`login` in `e2e.config.yaml`), `QA_<ENV>_*` credentials | a sign-in of another kind: `engine/auth.setup.ts` |
 | Test data | the API client, the registry, cleanup guard, sweeper, data prefix | setups (`engine/setups/`), one cleanup gateway per kind of record (`engine/cleanup/gateways.ts`), who the test user is (`engine/cleanup/test-user.ts`) |
-| Agent checks | the console's runner, the skill format and linter, `hermes/skill-template.md`, `hermes/skill-templates/` | `hermes/skills/`, the environments in `hermes/qa-shared.md` |
+| Agent checks and steps | the console's runner, the `agent` step, the skill format and linter, `hermes/skill-template.md`, `hermes/skill-templates/` | `hermes/skills/` (or the skill store), the environments in `hermes/qa-shared.md` |
 | Console sign-in | OAuth 2 authorization code with PKCE, roles, audit | the IdP's "who am I" call (`/api/auth`, `console/server/auth/`) |
 
 Steps, setups and cleanup gateways are registries: a new one is a file plus one line in its
@@ -248,7 +261,7 @@ Steps, setups and cleanup gateways are registries: a new one is a file plus one 
 | `schema/` | JSON Schemas for editor autocompletion (`pnpm schema` writes them) |
 | `console/` | the console: `server` (NestJS), `web` (Vue 3 + Vite + Tailwind), `shared` (the HTTP contract), `deploy` (Kubernetes reference) |
 | `hermes/` | agent skills for Hermes Agent, their shared contract and template |
-| `ci/` | CI scripts: run, validate, sweep, wait for a deploy, Slack, live ingest into the console |
+| `ci/` | CI scripts: run, validate, sweep, wait for a deploy, Slack, live ingest into the console, fetching stored tests, installing Hermes when a run needs it |
 | `.github/workflows/`, `bitbucket-pipelines.yml` | CI on GitHub Actions and on Bitbucket Pipelines |
 
 </details>
@@ -259,7 +272,7 @@ Steps, setups and cleanup gateways are registries: a new one is a file plus one 
 |---|---|
 | 🚀 [Getting started](docs/getting-started.md) | From an empty machine to tests running and the console open, step by step, with what to do when something goes wrong |
 | 🧭 [Console help](docs/console-help.md) | The console in plain words, for the QA people who use it in the browser (also inside the console, at `/help`) |
-| 📖 [Guide](docs/guide.md) | The full reference: [CI](docs/guide.md#ci-github-actions) · [Run](docs/guide.md#run) · [Console](docs/guide.md#qa-console) · [Agent checks](docs/guide.md#agent-checks) · [Configuration](docs/guide.md#configuration--e2econfigyaml) · [A test file](docs/guide.md#a-test-file) · [Steps](docs/guide.md#steps) · [Setups](docs/guide.md#setups) · [Test data and cleanup](docs/guide.md#test-data-and-cleanup) · [Templates](docs/guide.md#templates--reusable-blocks-of-steps) · [Hermes agent skills](docs/guide.md#hermes-agent-skills) |
+| 📖 [Guide](docs/guide.md) | The full reference: [CI](docs/guide.md#ci-github-actions) · [Run](docs/guide.md#run) · [Console](docs/guide.md#qa-console) · [Agent checks](docs/guide.md#agent-checks) · [Test store](docs/guide.md#test-store) · [Model proxy](docs/guide.md#model-proxy) · [Agent steps](docs/guide.md#agent-steps) · [Writing a test with AI](docs/guide.md#writing-a-test-with-ai) · [Configuration](docs/guide.md#configuration--e2econfigyaml) · [A test file](docs/guide.md#a-test-file) · [Steps](docs/guide.md#steps) · [Setups](docs/guide.md#setups) · [Test data and cleanup](docs/guide.md#test-data-and-cleanup) · [Templates](docs/guide.md#templates--reusable-blocks-of-steps) · [Hermes agent skills](docs/guide.md#hermes-agent-skills) |
 | 🎫 [Jira and ClickUp](docs/trackers.md) | Filing a run's failures as Jira issues or ClickUp tasks: the bot account, its token, the format, duplicates |
 | ☸️ [Deploying on Kubernetes](console/deploy/README.md) | The console as the team's server |
 | 🤝 [CLAUDE.md](CLAUDE.md) | Conventions for AI coding agents working in this repository, and a good summary of the architecture for people too |
