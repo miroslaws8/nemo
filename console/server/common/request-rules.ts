@@ -5,6 +5,9 @@ import type { RunTokens } from "../ai/run-tokens";
 
 // The events of a CI run come in many small batches: only opening its stream is audited.
 export const INGEST_EVENTS_PATH = /^\/api\/ingest\/streams\/[^/]+\/events$/;
+// What the person does on a recording's screen: many small batches, typed text among them; never
+// audited, not even refused (start and stop are).
+export const RECORDING_INPUT_PATH = /^\/api\/recordings\/[^/]+\/input\/?$/i;
 // Checks a skill.yaml and changes nothing; the Skills page asks at every pause in typing.
 export const SKILL_CHECK_PATH = "/api/skills/check";
 // Checks a test and changes nothing; the Tests editor asks at every pause in typing.
@@ -27,6 +30,9 @@ export function shouldAudit(
   pathname: string,
   status: number
 ): boolean {
+  if (RECORDING_INPUT_PATH.test(pathname)) {
+    return false;
+  }
   return (
     (method === "POST" &&
       !pathname.startsWith("/auth/") &&

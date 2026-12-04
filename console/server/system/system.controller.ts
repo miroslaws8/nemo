@@ -105,6 +105,14 @@ export class SystemController {
         agent: tier.agent,
       })),
       trackKinds: [...GATEWAYS_BY_KIND.keys()],
+      recording: {
+        available: this.settings.recordingsMax > 0,
+        reason:
+          this.settings.recordingsMax > 0
+            ? null
+            : "recording is off on this console (QA_CONSOLE_RECORDINGS_MAX=0)",
+        max: this.settings.recordingsMax,
+      },
       profiles: Object.entries(config.profiles).map(([name, profile]) => ({
         name,
         tiers: profile.tiers,

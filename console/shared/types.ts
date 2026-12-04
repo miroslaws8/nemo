@@ -105,6 +105,9 @@ import type {
   RECORDING_ENDS,
   recordingMessageSchema,
   recordingStartedSchema,
+  startRecordingRequestSchema,
+  recordingInputRequestSchema,
+  recordingStoppedSchema,
 } from "./api";
 
 export type {
@@ -205,6 +208,13 @@ export type IRecordingEnd = (typeof RECORDING_ENDS)[number];
 export type IRecordingMessage = z.infer<typeof recordingMessageSchema>;
 export type IRecordedStepMessage = Extract<IRecordingMessage, { type: "step" }>;
 export type IRecordingStarted = z.infer<typeof recordingStartedSchema>;
+export type IStartRecordingRequest = z.infer<
+  typeof startRecordingRequestSchema
+>;
+export type IRecordingInputRequest = z.infer<
+  typeof recordingInputRequestSchema
+>;
+export type IRecordingStopped = z.infer<typeof recordingStoppedSchema>;
 export type ILogChunk = z.infer<typeof logChunkSchema>;
 export type ISourceSnippet = z.infer<typeof sourceSnippetSchema>;
 export type ICiStatus = (typeof CI_STATUSES)[number];
@@ -506,4 +516,28 @@ export interface IStepCatalog {
   forms: Map<string, IStepForm[]>;
   // The first form of each keyword: what "add a step" offers.
   palette: IStepForm[];
+}
+
+/** Where a recording puts its next step, and what it has seen so far (recorded-steps.ts). */
+export interface IRecordingPlace {
+  test: number;
+  // The step the next one goes after; null: at the end of the test.
+  after: number | null;
+  // A recorded step has written (the first write switched the tier and added a Track block).
+  wrote: boolean;
+  // The words of the field typed into last, for the ${test.data_title} suggestion.
+  lastFill: string | null;
+}
+
+export interface IRecordedChange {
+  text: string;
+  place: IRecordingPlace;
+  // Suggestions for the person (a Use ${test.data_title} button, a missing cleanup).
+  notes: string[];
+}
+
+export interface IRecordContext {
+  suite: string;
+  tiers: ITierInfo[];
+  trackKinds: string[];
 }

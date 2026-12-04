@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { recorderMessageSchema } from "../../engine/recorder/protocol";
+import {
+  recorderInputSchema,
+  recorderMessageSchema,
+  SITE_PATH,
+} from "../../engine/recorder/protocol";
 import { liveTestSchema } from "../../engine/reporters/live-events";
 import {
   SKILL_MAX_BYTES,
@@ -275,11 +279,24 @@ export const skillStoreInfoSchema = z.object({
   channels: z.boolean(),
 });
 
+/** Whether this console records tests on the live site (QA_CONSOLE_RECORDINGS_MAX), and why not. */
+export const recordingInfoSchema = z.object({
+  available: z.boolean(),
+  reason: z.string().nullable(),
+  max: z.number().int(),
+});
+
 export const consoleConfigSchema = z.object({
   environments: z.array(environmentInfoSchema),
   tiers: z.array(tierInfoSchema),
   // The kinds of record a `track` step may name: the app's cleanup gateways (none ship).
   trackKinds: z.array(z.string()).default([]),
+  // Recording a test on the live site (Builder → Record).
+  recording: recordingInfoSchema.default({
+    available: false,
+    reason: null,
+    max: 0,
+  }),
   profiles: z.array(profileInfoSchema),
   // What a bare `pnpm exec playwright test` runs.
   defaultEnvironment: z.string(),
@@ -1079,3 +1096,17 @@ export const recordingStartedSchema = z.object({
   viewport: z.object({ width: z.number(), height: z.number() }),
   touch: z.boolean(),
 });
+
+/** POST /api/recordings: record on an environment, starting at a path of its site. */
+export const startRecordingRequestSchema = z.strictObject({
+  env: z.string().min(1),
+  path: z.string().regex(SITE_PATH, "a path on the site, starting with /"),
+});
+
+/** POST /api/recordings/:id/input (204): what the person did on the recording's screen. */
+export const recordingInputRequestSchema = z.strictObject({
+  events: z.array(recorderInputSchema).min(1).max(50),
+});
+
+/** POST /api/recordings/:id/stop. */
+export const recordingStoppedSchema = z.object({ stopped: z.literal(true) });

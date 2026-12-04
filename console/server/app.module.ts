@@ -19,6 +19,7 @@ import { EventsModule } from "./events/events.module";
 import { FilesModule } from "./files/files.module";
 import { createRunFiles } from "./files/run-files";
 import { IngestModule } from "./ingest/ingest.module";
+import { RecordingsModule } from "./recorder/recordings.module";
 import { RunsModule } from "./runs/runs.module";
 import { SkillsModule } from "./skills/skills.module";
 import { TestsModule } from "./tests/tests.module";
@@ -58,6 +59,7 @@ export class AppModule implements NestModule {
         EventsModule,
         FilesModule,
         TrackersModule,
+        RecordingsModule,
         // Last: its catch-all answers the GETs nothing above does.
         WebModule,
       ],

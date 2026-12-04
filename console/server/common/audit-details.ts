@@ -30,6 +30,8 @@ export const AUDIT_DETAILS: ReadonlyMap<string, IAuditPicker> = new Map([
     "/api/trackers/",
     keeping(["runId", "fingerprint", "commentOn", "project", "issueType"]),
   ],
+  // A recording: its environment and start page; never its input (typed text, passwords).
+  ["/api/recordings", keeping(["env", "path"])],
 ]);
 
 /** The detail the audit log records for a request's body. */

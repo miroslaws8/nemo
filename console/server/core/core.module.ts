@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { type DynamicModule, Global, Module } from "@nestjs/common";
 import type { ITrackerKind } from "../../shared/types";
 import { AuthorRuns } from "../authoring/author-runs";
@@ -8,6 +10,11 @@ import { RunManager } from "../run-manager";
 import { CiSource } from "../sources/bitbucket";
 import { createTestStore } from "../tests/create-test-store";
 import { loadE2eConfig } from "../../../engine/config";
+import { buildEnvironment } from "../../../engine/environment";
+import { E2E_ROOT } from "../../../engine/paths";
+import { spawnRecorder } from "../recorder/recorder-process";
+import { Recordings } from "../recorder/recordings";
+import { logInFor } from "../sweep-runner";
 import { MODEL_PROTOCOLS } from "../../../engine/ai/protocols";
 import { resolveAiSettingsFrom } from "../../../engine/ai/settings";
 import { SpendLedger } from "../agents/spend-ledger";
@@ -17,7 +24,12 @@ import { RunTokens } from "../ai/run-tokens";
 import type { IConsoleMode } from "../../shared/types";
 import { createSkillStore } from "../skills/create-skill-store";
 import type { ISkillStore } from "../skills/skill-stores";
-import { OPENAI_ROUTE_TIMEOUT_MS } from "../settings";
+import {
+  OPENAI_ROUTE_TIMEOUT_MS,
+  RECORDING_IDLE_MS,
+  RECORDING_MAX_MS,
+  RECORDING_TAB_GRACE_MS,
+} from "../settings";
 import { SseHub } from "../sse-hub";
 import { IssueLedger } from "../trackers/issue-ledger";
 import { IssueService } from "../trackers/issue-service";
@@ -141,6 +153,43 @@ export class CoreModule {
           ],
         },
         { provide: RunTokens, useFactory: () => new RunTokens() },
+        // Recording a test on the live site: the console's own code (engine/scripts/record.ts) with
+        // the console's shared session; its sign-in waits for the environment like a cleanup's.
+        {
+          provide: Recordings,
+          useFactory: (workspace: IWorkspace, manager: RunManager) =>
+            new Recordings({
+              max: settings.recordingsMax,
+              idleMs: RECORDING_IDLE_MS,
+              maxMs: RECORDING_MAX_MS,
+              graceMs: RECORDING_TAB_GRACE_MS,
+              launch: (env, startPath) =>
+                spawnRecorder(env, startPath, workspace.toolVariables()),
+              logIn: (env) =>
+                manager.withCleanupLock(env, () =>
+                  logInFor(env, workspace.toolVariables(), "the recording")
+                ),
+              sessionMissing: (env) =>
+                buildEnvironment(env).signsIn &&
+                !fs.existsSync(
+                  path.join(
+                    workspace.toolVariables().E2E_AUTH_DIR ??
+                      path.join(E2E_ROOT, ".auth"),
+                    `${env}.json`
+                  )
+                ),
+              baseUrl: (env) => buildEnvironment(env).baseUrl,
+              audit: (entry) =>
+                access.audit({
+                  email: null,
+                  role: null,
+                  status: 200,
+                  ...entry,
+                }),
+              now: () => Date.now(),
+            }),
+          inject: [WORKSPACE, RunManager],
+        },
         {
           provide: ModelProxy,
           useFactory: (ledger: SpendLedger) =>
@@ -226,6 +275,7 @@ export class CoreModule {
         AuthorRuns,
         RunManager,
         RunTokens,
+        Recordings,
         ModelProxy,
         OpenAiRoute,
         CiSource,

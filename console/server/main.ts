@@ -7,6 +7,7 @@ import { ConsoleSetupError, consoleSettings } from "./config";
 import { ACCESS } from "./core/tokens";
 import { IngestService } from "./ingest/service";
 import { createRunners } from "./runners";
+import { Recordings } from "./recorder/recordings";
 import { RunManager } from "./run-manager";
 import { CiSource } from "./sources/bitbucket";
 import { SseHub } from "./sse-hub";
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
   const ingest = app.get(IngestService);
   const hub = app.get(SseHub);
   const access = app.get<IAccessControl>(ACCESS);
+  const recordings = app.get(Recordings);
   manager.restore();
   ci.start();
   ingest.start();
@@ -149,6 +151,8 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     stopping = true;
+    // Recordings are the console's own browsers: they end with it, whatever the mode.
+    recordings.stopAll();
     ci.stop();
     ingest.stop();
     void SHUTDOWNS[settings.mode](manager).finally(() => {

@@ -66,4 +66,17 @@ describe("auditDetail", () => {
     const body = { env: "staging", profile: "smoke" };
     assert.equal(auditDetail("/api/runs", body), body);
   });
+
+  it("keeps a recording's environment and start page, never its input", () => {
+    assert.deepEqual(
+      auditDetail("/api/recordings", { env: "staging", path: "/x" }),
+      { env: "staging", path: "/x" }
+    );
+    assert.deepEqual(
+      auditDetail("/api/recordings/rec-0123456789ab/input", {
+        events: [{ type: "text", text: "s3cret" }],
+      }),
+      {}
+    );
+  });
 });

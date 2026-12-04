@@ -28,4 +28,17 @@ describe("request rules", () => {
     }
     assert.equal(isAiProxyPath("/api/ai/v1/other"), false);
   });
+
+  it("a recording's input is never audited, its start and stop are", () => {
+    const input = "/api/recordings/rec-0123456789ab/input";
+    assert.equal(shouldAudit("POST", input, 200), false);
+    assert.equal(shouldAudit("POST", input, 403), false);
+    assert.equal(shouldAudit("POST", `${input}/`, 403), false);
+    assert.equal(shouldAudit("POST", input.toUpperCase(), 200), false);
+    assert.equal(shouldAudit("POST", "/api/recordings", 200), true);
+    assert.equal(
+      shouldAudit("POST", "/api/recordings/rec-0123456789ab/stop", 200),
+      true
+    );
+  });
 });
