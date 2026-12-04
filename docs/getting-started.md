@@ -101,6 +101,10 @@ In the console:
 2. Keep **Tests**, pick the environment **demo** and press **Start run**.
 3. Watch the tests go; click one to see its steps and screenshots.
 
+To make a test without writing YAML: **Tests** → **New test** → **Builder** → **Record**, pick
+**demo** and click through the site; each click becomes a step
+([Build a test from blocks](console-help.md#build-a-test-from-blocks)).
+
 Leave `pnpm console` running while you use it; `Ctrl+C` stops it.
 
 > **Never run `pnpm install` while the console runs.** It replaces the packages the console runs

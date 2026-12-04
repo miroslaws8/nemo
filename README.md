@@ -36,7 +36,7 @@ and AI agents that check your app like a tester, alone or as a step of a test.</
 nemo runs end-to-end tests against your **deployed** environments (staging, prod, a public
 site on a phone). You write tests in **YAML**, and **Playwright Test** runs them. The
 **console** lets the team start runs, watch them live, then stop, retry and clean up, and write
-tests without git. In **agent checks**, an LLM agent goes through the app like a tester and
+tests without git: from blocks, by clicking through the site while it records, or with AI. In **agent checks**, an LLM agent goes through the app like a tester and
 reports PASS / FAIL with marked-up screenshots; an **agent step** hands it the page in the middle
 of a YAML test, in the test's own signed-in browser.
 
@@ -67,7 +67,9 @@ tests:
 
 A test is a YAML file; `engine/yaml.spec.ts` turns each one into a Playwright test.
 Data-driven tests (`each:`), reusable templates, tags, and editor autocompletion from JSON
-Schemas.
+Schemas. In the console, a QA person who does not know YAML builds a test from blocks, or
+records it by clicking through the live site
+([Build a test from blocks](docs/console-help.md#build-a-test-from-blocks)).
 
 </td>
 <td width="50%" valign="top">
@@ -106,7 +108,8 @@ An environment can run as a device (`device: Pixel 7`) and without an account;
 
 Start runs, watch each step live with its screenshot, stop, retry the failed tests, clean up,
 follow CI runs, file a failure in [Jira or ClickUp](docs/trackers.md) in two clicks. QA people
-write, version and promote tests right in the console, by hand or with AI, no git needed
+write, version and promote tests right in the console (in YAML, from blocks, recorded on the live
+site, or with AI), no git needed
 ([Test store](docs/guide.md#test-store)); CI fetches them too. Locally with no sign-in, or on a
 server with OAuth sign-in, roles (viewer, runner, operator), guarded environments and an audit
 log.
@@ -156,6 +159,15 @@ and the engine blocks every write of a read-only one ([Agent steps](docs/guide.m
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/agent-check-dark.webp" />
   <img src="docs/assets/agent-check-light.webp" alt="An agent check in the console: passed, what it spent, and a screenshot on which the agent marked a 20 px tall tap target" width="900" />
+</picture>
+</details>
+
+<details>
+<summary><strong>See the test builder</strong>: a test recorded by tapping through the site on a phone</summary>
+<br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/test-builder-dark.webp" />
+  <img src="docs/assets/test-builder-light.webp" alt="The console's test editor on the Builder tab: Go to and Click blocks on the left, the live site on a phone recording on the right, its menu opened by the recorded tap" width="900" />
 </picture>
 </details>
 
@@ -230,7 +242,8 @@ for errors and for scrolling sideways.
 > `pnpm author --env demo "On a phone, the menu leads to the pricing page" --save`. AI walks the
 > page in the browser and saves the test only after it passes a run of its own
 > ([Writing a test with AI](docs/guide.md#writing-a-test-with-ai)). To start from a scaffold
-> instead: `pnpm new smoke home "Home page"`.
+> instead: `pnpm new smoke home "Home page"`. In the console: **Tests** → **New test** →
+> **Builder** → **Record**, and click through the site.
 
 ## Adapting it to your app
 
