@@ -40,3 +40,6 @@ docs/superpowers/
 
 # The web app the console package ships (console/server/scripts/build.mts copies console/web/dist)
 console/server/public/
+
+# The tarballs pnpm pack writes (scripts/pack.mts)
+packed/

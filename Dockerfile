@@ -1,10 +1,13 @@
-# The QA Console as the team's server (docs/guide.md → QA Console → Docker): the console's code, the
-# browsers of Playwright, git for the commits it tests and Hermes Agent for the agent checks. The tag must equal @playwright/test in
-# package.json (pnpm validate checks it); a branch with another version gets its own Chromium
-# in /data/browsers.
+# syntax=docker/dockerfile:1
+# The QA Console as the team's server (docs/guide.md → QA Console → Docker), published as
+# ghcr.io/miroslaws8/nemo-console:<version>: the nemo-qa-console package, the browsers of
+# Playwright, git for the commits it tests and Hermes Agent for the agent checks. The tag must equal
+# @playwright/test in package.json (pnpm validate checks it); a commit with another version gets its
+# own Chromium in /data/browsers. The team's project goes into /project in an image FROM this one
+# (console/deploy/README.md).
 FROM mcr.microsoft.com/playwright:v1.65.0-noble
 
-# git: runs test commits of nemo; procps: ps finds runs again after a restart; tini: PID 1,
+# git: clones the commits it tests; procps: ps finds runs again after a restart; tini: PID 1,
 # hands SIGTERM to the console (which stops its runs first) and reaps what their browsers leave;
 # sudo: branch code runs as qa-runner (open environments) or qa-runner-guarded (prod), never as
 # the console (QA_CONSOLE_RUNNERS=sudo; console/runner-sudoers). The console is in both groups.
@@ -43,32 +46,39 @@ RUN curl -fsSL "https://raw.githubusercontent.com/NousResearch/hermes-agent/${HE
  && chmod -R a+rX /opt/hermes/hermes-agent /opt/hermes/installs /opt/hermes/tools \
  && /usr/local/bin/qa-hermes --version
 
-# pnpm as the apps install it; the console also runs it, for the packages of the commits it tests.
+# pnpm for the commits the console tests whose lockfile is pnpm's (npm comes with the image).
 RUN npm install -g pnpm@latest-10 \
  && rm -rf /root/.npm
 
-WORKDIR /app
+# The console: nemo-qa-console@NEMO_VERSION, with the nemo-qa of the same version it depends on,
+# from npm into /opt/nemo (`pnpm release` sets the default). Before a release CI builds the image
+# from the tarballs `pnpm pack:packages` wrote (packed/*.tgz in the build context): both are installed
+# together, since npm has neither yet. Either way the version must be NEMO_VERSION.
+ARG NEMO_VERSION=0.1.0
+WORKDIR /opt/nemo
+RUN --mount=type=bind,target=/context \
+    echo '{"private": true}' > package.json \
+ && if ls /context/packed/*.tgz >/dev/null 2>&1; then \
+      npm install --omit=dev --no-audit --no-fund /context/packed/*.tgz; \
+    else \
+      npm install --omit=dev --no-audit --no-fund "nemo-qa-console@${NEMO_VERSION}"; \
+    fi \
+ && installed="$(node -p 'require("nemo-qa-console/package.json").version')" \
+ && if [ "$installed" != "$NEMO_VERSION" ]; then \
+      echo "nemo-qa-console is ${installed}, NEMO_VERSION ${NEMO_VERSION}" >&2; exit 1; \
+    fi \
+ && ln -s /opt/nemo/node_modules/.bin/nemo-qa-console /usr/local/bin/nemo-qa-console \
+ && ln -s /opt/nemo/node_modules/.bin/nemo /usr/local/bin/nemo \
+ && rm -rf /root/.npm
 
-# The packages first: a change to the code does not install them again. The console's server
-# (NestJS) has its own; it runs from source through SWC, which they include. Each install's
-# store goes with its layer: the packages stay in node_modules, hard-linked.
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --ignore-scripts --store-dir /tmp/pnpm-store \
- && rm -rf /tmp/pnpm-store
-COPY console/server/package.json console/server/pnpm-lock.yaml console/server/
-RUN pnpm --dir console/server install --frozen-lockfile --prod --store-dir /tmp/pnpm-store \
- && rm -rf /tmp/pnpm-store
-COPY console/web/package.json console/web/pnpm-lock.yaml console/web/
-RUN pnpm --dir console/web install --frozen-lockfile --store-dir /tmp/pnpm-store \
- && rm -rf /tmp/pnpm-store
-
-COPY . .
-# The web app is built here and its packages go; the console's own cleanups (and their login)
-# write reports and test results here, everything else goes to /data.
-RUN pnpm --dir console/web build \
- && rm -rf console/web/node_modules \
- && mkdir -p /data reports test-results \
- && chown pwuser:pwuser /data reports test-results
+# The console's own project (QA_CONSOLE_PROJECT): the team's tests, copied into /project by an
+# image FROM this one, or mounted there. Its nemo.config.yaml gives the environments, its
+# nemo.plugins.ts the cleanups and the sign-in of the console's own code; runs test commits of
+# QA_CONSOLE_GIT_URL. Without a project the console does not start and says so. The console's own
+# cleanups write reports and test results there; everything else goes to /data.
+WORKDIR /project
+RUN mkdir -p /data /project/reports /project/test-results /project/.auth /project/.nemo \
+ && chown pwuser:pwuser /data /project/reports /project/test-results /project/.auth /project/.nemo
 
 # The image's tag, as /api/health reports it (CI passes it; the apps do the same).
 ARG BUILD_ID=local
@@ -77,8 +87,8 @@ ENV QA_CONSOLE_MODE=server \
     QA_CONSOLE_RUNNERS=sudo \
     QA_CONSOLE_HERMES=/usr/local/bin/qa-hermes \
     QA_CONSOLE_BUILD=$BUILD_ID \
-    SWC_NODE_PROJECT=/app/console/server/tsconfig.json
+    QA_CONSOLE_PROJECT=/project
 USER pwuser
 EXPOSE 7357
 ENTRYPOINT ["tini", "--"]
-CMD ["node", "-r", "./console/server/node_modules/@swc-node/register", "console/server/main.ts"]
+CMD ["nemo-qa-console"]

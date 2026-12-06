@@ -3,13 +3,22 @@
   "version": "0.1.0",
   "description": "The QA console of nemo (nemo-qa): starts runs of a project's tests, shows them live, stops, retries and cleans up after them. Started by `npx nemo console`.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miroslaws8/nemo.git",
+    "directory": "console/server"
+  },
+  "homepage": "https://github.com/miroslaws8/nemo#readme",
   "bin": {
     "nemo-qa-console": "dist/main.js"
   },
   "main": "dist/main.js",
   "files": [
     "dist",
-    "public"
+    "public",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=22"

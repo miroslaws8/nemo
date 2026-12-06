@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "Automated QA for web apps: end-to-end tests written in YAML, executed by Playwright Test, with a QA console and AI agent checks.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miroslaws8/nemo.git"
+  },
+  "homepage": "https://github.com/miroslaws8/nemo#readme",
   "bin": {
     "nemo": "dist/engine/cli.js"
   },
@@ -58,7 +63,7 @@
     "console:setup": "pnpm --dir console/server install --frozen-lockfile && pnpm --dir console/web install --frozen-lockfile && pnpm --dir console/web build && pnpm demo:install",
     "console:dev": "pnpm --dir console/web dev",
     "console:check": "pnpm --dir console/server typecheck && pnpm --dir console/web typecheck && pnpm --dir console/web build",
-    "console:docker": "docker compose -f console/compose.yaml up --build",
+    "console:docker": "pnpm build && pnpm console:build && pnpm pack:packages && docker compose -f console/compose.yaml up --build",
     "schema": "NEMO_ROOT=\"$PWD/engine/__fixtures__/project\" tsx engine/cli.ts schema --out schema",
     "skills": "tsx engine/cli.ts skills",
     "skills:migrate": "QA_CONSOLE_PROJECT=\"${QA_CONSOLE_PROJECT:-$PWD/examples/demo}\" pnpm --silent --dir console/server skills:migrate",
@@ -70,7 +75,9 @@
     "typecheck": "tsc --noEmit -p .",
     "format": "prettier --write \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"console/server/**/*.mts\" \"scripts/**/*.mts\"",
     "format:check": "prettier --check \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"console/server/**/*.mts\" \"scripts/**/*.mts\"",
-    "demo:install": "pnpm build && pnpm --dir examples/demo install --frozen-lockfile"
+    "demo:install": "pnpm build && pnpm --dir examples/demo install --frozen-lockfile",
+    "pack:packages": "tsx scripts/pack.mts",
+    "release": "tsx scripts/release.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.6.0",

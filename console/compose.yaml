@@ -1,8 +1,10 @@
 # The server console on this machine, built and run the way the team's server runs it
 # (docs/guide.md → QA Console → Docker): pnpm console:docker → http://127.0.0.1:7359
-# nemo's .env (and ~/.hermes/.env) give the settings (QA_CONSOLE_IDP_*, _OAUTH_CLIENT_ID,
-# _GIT_URL/_GIT_TOKEN, QA_* for the QA accounts); console/users.yaml (a copy of
-# users.example.yaml) the people.
+# The image installs the tarballs `pnpm pack:packages` wrote from this working tree (pnpm console:docker
+# packs them first). Its project (/project, QA_CONSOLE_PROJECT) is the demo, or the folder
+# NEMO_PROJECT_DIR names (an absolute path). The project's .env (and ~/.hermes/.env) give the settings
+# (QA_CONSOLE_IDP_*, _OAUTH_CLIENT_ID, _GIT_URL/_GIT_TOKEN/_GIT_PATH, QA_* for the QA accounts);
+# console/users.yaml (a copy of users.example.yaml) the people.
 # Runs, the clone, packages and sessions stay in the volume qa-console-data.
 name: qa-console
 
@@ -11,12 +13,12 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: qa-console:local
-    # Where the engine reads them too: ~/.hermes/.env, then nemo's .env (it wins).
+    image: nemo-console:local
+    # Where the engine reads them too: ~/.hermes/.env, then the project's .env (it wins).
     env_file:
       - path: ${HOME}/.hermes/.env
         required: false
-      - path: ../.env
+      - path: ${NEMO_PROJECT_DIR:-../examples/demo}/.env
         required: false
     # The shape of this container; these win over .env.
     environment:
@@ -35,6 +37,8 @@ services:
       - "127.0.0.1:7359:7357"
     volumes:
       - qa-console-data:/data
+      # The console's own project: its config, plugins and the reports of its own cleanups.
+      - ${NEMO_PROJECT_DIR:-../examples/demo}:/project
       # Missing, it stops compose instead of becoming an empty folder.
       - type: bind
         source: ./users.yaml

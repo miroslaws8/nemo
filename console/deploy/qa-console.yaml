@@ -1,8 +1,9 @@
 # The QA console on Kubernetes at qa.example.com: a reference to adapt to your cluster
 # (console/deploy/README.md says what to fill in). One replica on one
 # volume: the console holds one lock per environment and its runs, sessions and clone live on it.
-# Not here: the Secret qa-console-secrets (its keys are in the README) and the image tag. Agent
-# checks also reach api.anthropic.com over HTTPS.
+# Not here: the Secret qa-console-secrets (its keys are in the README) and the image: the team's
+# own, FROM ghcr.io/miroslaws8/nemo-console:<version> with its test project in /project (README →
+# The image). Agent checks also reach api.anthropic.com over HTTPS.
 
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -37,7 +38,10 @@ data:
   # The IdP's public OAuth client with the redirect https://qa.example.com/auth/callback.
   QA_CONSOLE_OAUTH_CLIENT_ID: "<client id>"
   QA_CONSOLE_USERS_FILE: /config/users.yaml
-  QA_CONSOLE_GIT_URL: https://github.com/<owner>/nemo.git
+  # The repository of the team's test project (runs test its commits); QA_CONSOLE_GIT_PATH
+  # names the project's folder in it when that is not the root (an app's monorepo: qa).
+  QA_CONSOLE_GIT_URL: https://github.com/<owner>/<tests>.git
+  # QA_CONSOLE_GIT_PATH: qa
   # One run at a time to start with; two once the pod's resources prove enough (an agent check
   # beside a test run: 3 Gi more memory, below).
   QA_CONSOLE_MAX_ACTIVE_RUNS: "1"
@@ -98,7 +102,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: console
-          image: <registry>/qa-console:TAG
+          image: <registry>/qa-console:TAG # FROM ghcr.io/miroslaws8/nemo-console, with /project
           securityContext:
             # Branch code runs as the image's runner users through sudo (QA_CONSOLE_RUNNERS=sudo):
             # sudo needs it. A cluster that forbids it: QA_CONSOLE_RUNNERS=self in the settings.

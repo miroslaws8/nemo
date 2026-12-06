@@ -1,0 +1,98 @@
+# A release: `pnpm release <version>`, commit, then push the tag v<version>. Both packages go to
+# npm with provenance (nemo-qa first: the console depends on it at exactly the same version), from
+# the very tarballs ci/pack-smoke.sh installed and ran; then the console's image goes to
+# ghcr.io/miroslaws8/nemo-console:<version> and :latest, built from the same tarballs.
+# Needs the repository secret NPM_TOKEN (an npm automation token that may publish both packages).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    name: npm · nemo-qa and nemo-qa-console
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The browsers' image, as for the tests: pack-smoke runs the demo in it.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      options: --ipc=host
+    permissions:
+      contents: read
+      # npm's provenance: the packages are signed as built by this workflow from this commit.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pnpm
+      - name: The tag is the packages' version
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          console="$(node -p 'require("./console/server/package.json").version')"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ] || [ "${console}" != "${version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME}, nemo-qa ${version}, nemo-qa-console ${console}: run pnpm release first" >&2
+            exit 1
+          fi
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir console/server install --frozen-lockfile
+          pnpm --dir console/web install --frozen-lockfile
+      - name: Build, pack and run as a user would
+        run: bash ci/pack-smoke.sh
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > "$HOME/.npmrc"
+          npm publish "packed/nemo-qa-${version}.tgz" --provenance --access public
+          npm publish "packed/nemo-qa-console-${version}.tgz" --provenance --access public
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packed
+          path: packed/*.tgz
+          retention-days: 7
+
+  image:
+    name: ghcr.io/miroslaws8/nemo-console
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      # The tarballs just published: the image installs them (Dockerfile), the same bytes as npm's.
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed
+          path: packed
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            NEMO_VERSION=${{ steps.version.outputs.version }}
+            BUILD_ID=${{ steps.version.outputs.version }}
+          tags: |
+            ghcr.io/miroslaws8/nemo-console:${{ steps.version.outputs.version }}
+            ghcr.io/miroslaws8/nemo-console:latest
