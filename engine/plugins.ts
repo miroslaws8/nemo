@@ -80,6 +80,64 @@ const stepSchema = z.object({
   run: functionOf<IRegisteredStep["run"]>(),
 });
 
+// A record a gateway hands back, checked where it comes in: the guard compares its owner with the
+// test user's id. Fields of the app's own (an uuid its remove needs) are kept.
+const ownedRecordSchema = z.looseObject({
+  kind: z.string().min(1),
+  id: z.number(),
+  title: z.string(),
+  ownerId: z.number().nullable(),
+  createdAt: z.date().nullable(),
+  trashed: z.boolean(),
+});
+
+function problemsOf(error: z.ZodError): string {
+  return error.issues
+    .map((issue) =>
+      issue.path.length === 0
+        ? issue.message
+        : `${issue.path.join(".")}: ${issue.message}`
+    )
+    .join("; ");
+}
+
+// The plugin's gateway, with what it reads checked: a mistake names the file, the gateway and the
+// call instead of reaching the guard.
+function checkedGateway(
+  gateway: IResourceGateway,
+  file: string
+): IResourceGateway {
+  const refusal = (call: string, error: z.ZodError): Error =>
+    new Error(
+      `${file}: gateway "${
+        gateway.kind
+      }" ${call} returned a record that is not one: ${problemsOf(error)}`
+    );
+  return {
+    kind: gateway.kind,
+    fetch: async (api, id) => {
+      const record: unknown = await gateway.fetch(api, id);
+      if (record === null) {
+        return null;
+      }
+      const parsed = ownedRecordSchema.safeParse(record);
+      if (!parsed.success) {
+        throw refusal("fetch", parsed.error);
+      }
+      return parsed.data;
+    },
+    listOwned: async (api, ownerId) => {
+      const records: unknown = await gateway.listOwned(api, ownerId);
+      const parsed = z.array(ownedRecordSchema).safeParse(records);
+      if (!parsed.success) {
+        throw refusal("listOwned", parsed.error);
+      }
+      return parsed.data;
+    },
+    remove: (api, record) => gateway.remove(api, record),
+  };
+}
+
 const partsSchema = z.strictObject({
   setups: z.array(setupSchema).optional(),
   gateways: z.array(gatewaySchema).optional(),
@@ -217,16 +275,13 @@ function readPlugins(root: string): IPlugins {
   }
   const parsed = partsSchema.safeParse(exportedParts(loaded));
   if (!parsed.success) {
-    const problems = parsed.error.issues.map((issue) =>
-      issue.path.length === 0
-        ? issue.message
-        : `${issue.path.join(".")}: ${issue.message}`
-    );
-    throw new Error(`${name}: ${problems.join("; ")}`);
+    throw new Error(`${name}: ${problemsOf(parsed.error)}`);
   }
   const plugins: IPlugins = {
     setups: parsed.data.setups ?? [],
-    gateways: parsed.data.gateways ?? [],
+    gateways: (parsed.data.gateways ?? []).map((gateway) =>
+      checkedGateway(gateway, name)
+    ),
     steps: parsed.data.steps ?? [],
     testUserId: parsed.data.testUserId ?? null,
     signIn: parsed.data.signIn ?? null,

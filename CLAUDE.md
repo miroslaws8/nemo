@@ -363,8 +363,10 @@ from its installed `nemo-qa`. It reads its Playwright from `@playwright/test`: p
 
 - Never delete or edit data the tests did not create. Deletion goes through
   `engine/cleanup/guard.ts`: the live title must start with `safety.data_prefix`, must not be in
-  `safety.protected_titles`, and the test user must own the record. A plugin's gateway is only
-  ever called through the guard, never around it.
+  `safety.protected_titles`, and the test user must own the record (a record with no owner never
+  passes). A plugin's gateway is only ever called through the guard, never around it; its records
+  are checked with zod where they come in (`checkedGateway` in `engine/plugins.ts`), and
+  `fetchTestUserId` refuses a test user's id that is not a number.
 - Never complete a payment or enter card details; never publish to real learners.
 - Credentials only from the environment, the git-ignored `.env` or Bitbucket secured variables.
   `.auth/`, traces and reports contain session tokens: never commit them.

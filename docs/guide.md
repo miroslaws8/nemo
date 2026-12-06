@@ -1294,7 +1294,11 @@ A read-only tier may not use a creating setup, and an environment without an acc
   (Ctrl+C, the console's Stop) follows `on_interrupt` (delete).
 - Before deleting, the record is read again and must still start with the prefix, not be
   protected and belong to the test user — anything else is skipped and reported, never deleted
-  (`engine/cleanup/guard.ts`). A gateway is only ever called through that guard.
+  (`engine/cleanup/guard.ts`). A gateway is only ever called through that guard. `testUserId` must
+  return a number, and every record a gateway returns is checked as it comes in (`kind`, `id`,
+  `title`, `ownerId` a number or null, `createdAt` a Date or null, `trashed`; fields of your own
+  are kept): a mistake names `nemo.plugins.ts`, the gateway and the call. A record with no owner is
+  never deleted.
 - `nemo sweep` deletes the test user's prefixed leftovers older than `sweeper.older_than`;
   `--run <run id>` takes one run's data instead, whatever its age. Without `--apply` it only
   lists them, it stops if there are more than `max_deletes`, and `--json` prints one JSON object.
