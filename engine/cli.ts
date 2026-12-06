@@ -3,21 +3,13 @@ import { COMMANDS } from "./cli/commands";
 import { packageVersion } from "./package-info";
 import { findProjectRoot, NoProjectError } from "./paths";
 import { runWhenMain } from "./scripts/cli-options";
-import type { ICliCommand } from "./types";
+import type { ICliCommand, ICliOptions } from "./types";
 
 // nemo: every engine command, run in the user's project (nemo.config.yaml here or above).
 //   nemo <command> [arguments]   nemo help   nemo --version
 
 const HELP_WORDS = new Set(["help", "--help", "-h"]);
 const VERSION_WORDS = new Set(["--version", "-v"]);
-
-export interface ICliOptions {
-  commands: Record<string, ICliCommand>;
-  // The project's root for this cwd, or null: outside a project.
-  findProject: () => string | null;
-  print: (text: string) => void;
-  printError: (text: string) => void;
-}
 
 /** The help: every command with its summary. */
 export function helpText(commands: Record<string, ICliCommand>): string {

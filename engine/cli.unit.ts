@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { z } from "zod";
 import { createCommands } from "./cli/commands";
 import { playwrightConfig } from "./cli/playwright";
-import { runCli, type ICliOptions } from "./cli";
+import { runCli } from "./cli";
 import { packagePath, projectRoot } from "./paths";
-import type { IProcessCommand } from "./types";
+import type { ICliOptions, IProcessCommand } from "./types";
 
 interface ICapture {
   out: string[];

@@ -1176,3 +1176,20 @@ export interface IInitResult {
   written: string[];
   skipped: string[];
 }
+
+/** How the CLI runs (engine/cli.ts): its commands, the project lookup and its output; tests pass fakes. */
+export interface ICliOptions {
+  commands: Record<string, ICliCommand>;
+  // The project's root for this cwd, or null: outside a project.
+  findProject: () => string | null;
+  print: (text: string) => void;
+  printError: (text: string) => void;
+}
+
+/** Where the starter files come from: the package's, or a test's. */
+export interface IInitSources {
+  // The starter templates (config.yaml, plugins.ts, env.example).
+  starter: string;
+  // The demo project --example copies.
+  example: string;
+}

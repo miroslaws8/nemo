@@ -5,20 +5,17 @@ import { addEnvironment } from "../onboard/config-environment";
 import { setEnvValue } from "../onboard/env-file";
 import { packagePath } from "../paths";
 import { renderScaffold } from "../scaffolds";
-import type { IInitEnvironment, IInitOptions, IInitResult } from "../types";
+import type {
+  IInitEnvironment,
+  IInitOptions,
+  IInitResult,
+  IInitSources,
+} from "../types";
 
 // `nemo init` writes a project into a folder: the config, an empty plugin file, an example test,
 // .env.example, the .gitignore lines and the editor's schema mapping. It never overwrites a file:
 // each one already there is reported as skipped. --example copies the demo project instead of the
 // starter config and test.
-
-/** Where the starter files come from: the package's, or a test's. */
-export interface IInitSources {
-  // The starter templates (config.yaml, plugins.ts, env.example).
-  starter: string;
-  // The demo project --example copies.
-  example: string;
-}
 
 export const DEFAULT_INIT_SOURCES: IInitSources = {
   starter: packagePath("scaffolds", "project"),
