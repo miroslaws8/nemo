@@ -4,7 +4,12 @@ import vm from "node:vm";
 import { z } from "zod";
 import { loadE2eConfig } from "../config";
 import { buildEnvironment } from "../environment";
-import { buildJsonSchemaFiles } from "../json-schemas";
+import {
+  buildJsonSchemaFiles,
+  ensureSchemas,
+  SCHEMA_FOLDER,
+  staleSchemaFiles,
+} from "../json-schemas";
 import { loadTestSuites, parseTestSuite } from "../loader";
 import { PACKAGE_ROOT, packagePath, projectPath, projectRoot } from "../paths";
 import { resolveRun } from "../run-selection";
@@ -73,11 +78,10 @@ function findBrokenScaffolds(): string[] {
       continue;
     }
     const label = path.relative(PACKAGE_ROOT, source);
-    const target = projectPath("tests", tierName, "example.test.yaml");
     try {
       const suite = parseTestSuite(
         label,
-        parseYamlText(renderScaffold(tierName, "Example", target), label),
+        parseYamlText(renderScaffold(tierName, "Example"), label),
         environment
       );
       if (suite.tier !== tierName) {
@@ -90,20 +94,27 @@ function findBrokenScaffolds(): string[] {
   return problems;
 }
 
-function findStaleSchemas(): string[] {
-  return buildJsonSchemaFiles()
-    .filter(
-      (file) =>
-        !fs.existsSync(file.path) ||
-        fs.readFileSync(file.path, "utf8") !== file.content
-    )
-    .map(
-      (file) =>
-        `${path.relative(
-          projectRoot(),
-          file.path
-        )} is out of date — run pnpm schema`
-    );
+// The project's editor schemas are written when missing or stale: never a failure.
+function writeSchemas(): string[] {
+  if (ensureSchemas(projectRoot())) {
+    console.log(`Wrote ${SCHEMA_FOLDER}`);
+  }
+  return [];
+}
+
+// nemo's own repository keeps a copy in schema/ for the console's web app (its build reads it): it
+// must match what `pnpm schema` writes. An installed package has no console/web.
+function findStaleRepositorySchemas(): string[] {
+  if (!fs.existsSync(packagePath("console", "web"))) {
+    return [];
+  }
+  return staleSchemaFiles(buildJsonSchemaFiles(packagePath("schema"))).map(
+    (file) =>
+      `${path.relative(
+        PACKAGE_ROOT,
+        file.path
+      )} is out of date — run pnpm schema`
+  );
 }
 
 // Hermes reads each skill's SKILL.md, written from its skill.yaml and the shared template.
@@ -214,7 +225,8 @@ export async function main(): Promise<number> {
   });
   problems.push(
     ...runCheck(findBrokenScaffolds),
-    ...runCheck(findStaleSchemas),
+    ...runCheck(writeSchemas),
+    ...runCheck(findStaleRepositorySchemas),
     ...runCheck(findStaleSkills),
     ...runCheck(findBrokenSkillTemplates),
     ...runCheck(findBrokenMarkHelper),

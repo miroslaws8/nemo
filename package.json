@@ -50,7 +50,7 @@
     "console:dev": "pnpm --dir console/web dev",
     "console:check": "pnpm --dir console/server typecheck && pnpm --dir console/web typecheck && pnpm --dir console/web build",
     "console:docker": "docker compose -f console/compose.yaml up --build",
-    "schema": "tsx engine/cli.ts schema",
+    "schema": "tsx engine/cli.ts schema && tsx engine/cli.ts schema --out schema",
     "skills": "tsx engine/cli.ts skills",
     "skills:migrate": "pnpm --silent --dir console/server skills:migrate",
     "skills:pull": "pnpm --silent --dir console/server skills:pull",

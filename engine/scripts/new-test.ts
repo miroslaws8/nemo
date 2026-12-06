@@ -50,8 +50,7 @@ export async function main(argv: string[]): Promise<number> {
 
   const content = renderScaffold(
     tierName,
-    suiteName ?? suiteNameFrom(relativeName),
-    target
+    suiteName ?? suiteNameFrom(relativeName)
   );
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, content);

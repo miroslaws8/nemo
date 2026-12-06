@@ -1,18 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PACKAGE_ROOT, packagePath, projectPath } from "./paths";
+import { PACKAGE_ROOT, packagePath } from "./paths";
 
-// The scaffolds ship with the package; the schema they point at is the project's.
+// The scaffolds ship with the package. A test file needs no `$schema` comment: the project's
+// .vscode/settings.json (nemo init) maps tests/**/*.test.yaml to .nemo/schema.
 export function scaffoldPath(tierName: string): string {
   return packagePath("scaffolds", `${tierName}.test.yaml`);
 }
 
-/** The scaffold of a tier with its placeholders filled in, for a test file at `targetPath`. */
-export function renderScaffold(
-  tierName: string,
-  suiteName: string,
-  targetPath: string
-): string {
+/** The scaffold of a tier with its suite name filled in. */
+export function renderScaffold(tierName: string, suiteName: string): string {
   const source = scaffoldPath(tierName);
   if (!fs.existsSync(source)) {
     throw new Error(
@@ -22,16 +19,7 @@ export function renderScaffold(
       )}`
     );
   }
-
-  const schemaPath = path
-    .relative(
-      path.dirname(targetPath),
-      projectPath("schema", "test-file.schema.json")
-    )
-    .split(path.sep)
-    .join("/");
   return fs
     .readFileSync(source, "utf8")
-    .replaceAll("__SCHEMA_PATH__", schemaPath)
     .replaceAll("__SUITE__", JSON.stringify(suiteName));
 }

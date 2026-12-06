@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=__SCHEMA_PATH__
 # Smoke tests are read-only: they also run as the scheduled prod monitor.
 suite: __SUITE__
 tier: smoke

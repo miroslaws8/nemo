@@ -22,7 +22,7 @@ const MAX_SLUG_LENGTH = 60;
 const TITLE_SEPARATOR = /›/g;
 
 const HEADER = [
-  "# yaml-language-server: $schema=../../schema/test-file.schema.json",
+  "# yaml-language-server: $schema=../../.nemo/schema/test-file.schema.json",
   "# Written by `pnpm author` from a description, and verified by a run of its own.",
 ];
 

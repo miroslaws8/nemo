@@ -41,7 +41,7 @@ export const SKILL_SOURCE = "skill.yaml";
 export const SKILL_FILE = "SKILL.md";
 // The first line of a skill.yaml: the editor completes and checks it against the schema.
 export const SKILL_SOURCE_HEADER =
-  "# yaml-language-server: $schema=../../../schema/skill-file.schema.json";
+  "# yaml-language-server: $schema=../../../.nemo/schema/skill-file.schema.json";
 const GENERATED_NOTE =
   "# Written by `pnpm skills` from skill.yaml and hermes/skill-template.md: edit those.";
 

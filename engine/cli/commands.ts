@@ -3,12 +3,28 @@ import { projectRoot } from "../paths";
 import type { ICliCommand, ISpawner } from "../types";
 import { playwrightCommand, playwrightTest, spawnInherit } from "./playwright";
 
+// The editor's schemas follow the project's steps and tiers: written when stale, never a failure
+// (a config that does not load is the run's own error to report).
+async function refreshSchemas(root: string): Promise<void> {
+  try {
+    (await import("../json-schemas.ts")).ensureSchemas(root);
+  } catch {
+    return;
+  }
+}
+
 // What `nemo <command>` runs. Each command loads its code only when it runs, so `nemo --version`
 // and `nemo help` start fast and work outside a project.
 
 /** The commands, with the spawner that starts Playwright (tests pass a fake one). */
 export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
   return {
+    init: {
+      summary:
+        "init [--example] [--yes] [--no-install]: make this folder a nemo project",
+      needsProject: false,
+      run: async (argv) => (await import("../scripts/init.ts")).main(argv),
+    },
     env: {
       summary: "env add: add an environment to the config, with questions",
       needsProject: true,
@@ -24,7 +40,11 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
       summary:
         "run the tests (Playwright's arguments: --grep, --headed, --list, …)",
       needsProject: true,
-      run: (argv) => spawner(playwrightTest(argv, projectRoot())),
+      run: async (argv) => {
+        const root = projectRoot();
+        await refreshSchemas(root);
+        return spawner(playwrightTest(argv, root));
+      },
     },
     validate: {
       summary: "check the config, tests, templates and skills offline",
@@ -47,9 +67,10 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
       run: async (argv) => (await import("../scripts/sweep.ts")).main(argv),
     },
     schema: {
-      summary: "write the editor's JSON schemas",
+      summary: "write the editor's JSON schemas into .nemo/schema",
       needsProject: true,
-      run: async () => (await import("../scripts/generate-schema.ts")).main(),
+      run: async (argv) =>
+        (await import("../scripts/generate-schema.ts")).main(argv),
     },
     skills: {
       summary: "write each Hermes skill's SKILL.md from its skill.yaml",

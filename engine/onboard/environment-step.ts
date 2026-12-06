@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { log, note, text } from "@clack/prompts";
 import { z } from "zod";
 import { nameSchema } from "../config";
@@ -96,7 +97,10 @@ async function askAccount(
   }
 }
 
-async function askEnvironment(taken: string[]): Promise<IEnvironmentAnswers> {
+/** Asks for one environment: its name (not one of `taken`), addresses, account and whether it is live. */
+export async function askEnvironment(
+  taken: string[]
+): Promise<IEnvironmentAnswers> {
   const name = await askName(taken);
   const settings: INewEnvironment = {
     base_url: await askText(
@@ -157,7 +161,7 @@ function save(answers: IEnvironmentAnswers): void {
 export async function runEnvironmentStep(): Promise<"continue"> {
   const listing = (): string =>
     Object.keys(readConfig().environments).join(", ");
-  log.info(`Environments in e2e.config.yaml: ${listing()}`);
+  log.info(`Environments in ${path.basename(configPath())}: ${listing()}`);
   while (await ask("Add an environment for your app?", false)) {
     const answers = await askEnvironment(
       Object.keys(readConfig().environments)
@@ -169,8 +173,8 @@ export async function runEnvironmentStep(): Promise<"continue"> {
       log.warn("Nothing was written. Answer again to retry.");
       continue;
     }
-    log.success(`Added "${answers.name}" to e2e.config.yaml.`);
-    note(`E2E_ENV=${answers.name} pnpm exec playwright test`, "Run its tests");
+    log.success(`Added "${answers.name}" to ${path.basename(configPath())}.`);
+    note(`E2E_ENV=${answers.name} npx nemo test`, "Run its tests");
   }
   return "continue";
 }

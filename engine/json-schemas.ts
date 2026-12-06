@@ -1,7 +1,8 @@
+import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { e2eConfigSchema, loadE2eConfig } from "./config";
-import { projectPath } from "./paths";
+import { projectRoot } from "./paths";
 import {
   durationSchema,
   REPEAT_KEYWORD,
@@ -133,9 +134,13 @@ function buildEditorTemplateFileSchema(stepSchema: z.ZodType): z.ZodType {
   });
 }
 
-/** The JSON Schemas behind YAML autocompletion; `pnpm schema` writes them, validate compares. */
-export function buildJsonSchemaFiles(): IJsonSchemaFile[] {
-  const schemaFolder = projectPath("schema");
+/** Where a project's editor schemas go (git-ignored; .vscode/settings.json maps the files to them). */
+export const SCHEMA_FOLDER = path.join(".nemo", "schema");
+
+/** The JSON Schemas behind YAML autocompletion, to be written into `schemaFolder`. */
+export function buildJsonSchemaFiles(
+  schemaFolder: string = path.join(projectRoot(), SCHEMA_FOLDER)
+): IJsonSchemaFile[] {
   const stepSchema = buildEditorStepSchema();
   return [
     {
@@ -159,4 +164,30 @@ export function buildJsonSchemaFiles(): IJsonSchemaFile[] {
       content: toJsonText(skillTemplateFileSchema),
     },
   ];
+}
+
+/** The files of `files` that are missing or differ on disk. */
+export function staleSchemaFiles(
+  files: readonly IJsonSchemaFile[]
+): IJsonSchemaFile[] {
+  return files.filter(
+    (file) =>
+      !fs.existsSync(file.path) ||
+      fs.readFileSync(file.path, "utf8") !== file.content
+  );
+}
+
+/**
+ * Writes the project's editor schemas (<root>/.nemo/schema) when one is missing or out of date;
+ * returns whether it wrote. They include the project's own steps, setups, tiers and templates.
+ */
+export function ensureSchemas(root: string): boolean {
+  const stale = staleSchemaFiles(
+    buildJsonSchemaFiles(path.join(root, SCHEMA_FOLDER))
+  );
+  for (const file of stale) {
+    fs.mkdirSync(path.dirname(file.path), { recursive: true });
+    fs.writeFileSync(file.path, file.content);
+  }
+  return stale.length > 0;
 }

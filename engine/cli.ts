@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-import fs from "node:fs";
-import { z } from "zod";
 import { COMMANDS } from "./cli/commands";
-import { findProjectRoot, NoProjectError, packagePath } from "./paths";
+import { packageVersion } from "./package-info";
+import { findProjectRoot, NoProjectError } from "./paths";
 import { runWhenMain } from "./scripts/cli-options";
 import type { ICliCommand } from "./types";
 
@@ -12,21 +11,12 @@ import type { ICliCommand } from "./types";
 const HELP_WORDS = new Set(["help", "--help", "-h"]);
 const VERSION_WORDS = new Set(["--version", "-v"]);
 
-const packageSchema = z.object({ version: z.string() });
-
 export interface ICliOptions {
   commands: Record<string, ICliCommand>;
   // The project's root for this cwd, or null: outside a project.
   findProject: () => string | null;
   print: (text: string) => void;
   printError: (text: string) => void;
-}
-
-/** nemo-qa's version, from its package.json. */
-export function packageVersion(): string {
-  return packageSchema.parse(
-    JSON.parse(fs.readFileSync(packagePath("package.json"), "utf8"))
-  ).version;
 }
 
 /** The help: every command with its summary. */

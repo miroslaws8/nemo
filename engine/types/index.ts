@@ -1149,3 +1149,30 @@ export interface IProcessCommand {
 
 /** Starts a command and resolves with its exit code; tests pass a fake one. */
 export type ISpawner = (command: IProcessCommand) => Promise<number>;
+
+/** The package manager a project uses (nemo init adds nemo-qa with it). */
+export type IPackageManager = "npm" | "pnpm" | "yarn";
+
+/** The environment `nemo init` asks for (its wizard), written into the new nemo.config.yaml. */
+export interface IInitEnvironment {
+  name: string;
+  settings: INewEnvironment;
+  // QA_* variables for .env (the account's email and password).
+  secrets: ReadonlyMap<string, string>;
+}
+
+/** What `nemo init` writes. */
+export interface IInitOptions {
+  // Copy the demo project (examples/demo) instead of the starter config and test.
+  example: boolean;
+  ci: "github" | "bitbucket" | null;
+  packageManager: IPackageManager;
+  // The wizard's environment; null: a placeholder staging environment (--yes).
+  environment: IInitEnvironment | null;
+}
+
+/** The files `nemo init` wrote and the ones it left as they were, relative to the project. */
+export interface IInitResult {
+  written: string[];
+  skipped: string[];
+}

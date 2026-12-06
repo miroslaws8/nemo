@@ -6,7 +6,7 @@ import type { ISkillDraft, ISkillFields } from "@/types";
 // draft. The console checks the file, never the draft.
 
 const SCHEMA_LINE =
-  "# yaml-language-server: $schema=../../../schema/skill-file.schema.json";
+  "# yaml-language-server: $schema=../../../.nemo/schema/skill-file.schema.json";
 const SAFETIES = ["read_only", "records_activity", "creates_data"] as const;
 
 export function emptyDraft(): ISkillDraft {
