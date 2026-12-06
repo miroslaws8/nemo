@@ -103,9 +103,12 @@ function writeSchemas(): string[] {
 }
 
 // nemo's own repository keeps a copy in schema/ for the console's web app (its build reads it): it
-// must match what `pnpm schema` writes. An installed package has no console/web.
+// must match what `pnpm schema` writes. Checked only when the repository validates itself.
 function findStaleRepositorySchemas(): string[] {
-  if (!fs.existsSync(packagePath("console", "web"))) {
+  if (
+    projectRoot() !== PACKAGE_ROOT ||
+    !fs.existsSync(packagePath("console", "web"))
+  ) {
     return [];
   }
   return staleSchemaFiles(buildJsonSchemaFiles(packagePath("schema"))).map(
