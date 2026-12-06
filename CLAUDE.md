@@ -116,8 +116,11 @@ Script arguments go without `--` (pnpm passes it on). A user's project may use n
 The server console installs a commit's packages from its lockfile, found from the project's folder
 (`QA_CONSOLE_GIT_PATH`) up to the repository's root: `pnpm-lock.yaml` or `package-lock.json`
 (`npm ci`), both `--ignore-scripts`, yarn refused (`console/server/workspaces/deps-cache.ts`,
-store `<data dir>/pnpm-store`); a commit without `nemo-qa` is refused, and its protocol is read
-from its installed `nemo-qa`. It reads its Playwright from `@playwright/test`: pnpm keeps
+store `<data dir>/pnpm-store`; only that folder's `package.json` and lockfile: no workspace
+packages, `pnpm-workspace.yaml` settings or `.npmrc`); a commit without `nemo-qa` is refused, and
+its protocol is read from its installed `nemo-qa`, the one its runs and listings use
+(`installedNemo`), never one checked in under the project. `supports()` rejects with why a
+commit's packages do not install, never reads it as a missing feature. It reads its Playwright from `@playwright/test`: pnpm keeps
 `playwright-core` out of the top `node_modules`.
 
 ## Writing tests
@@ -180,7 +183,7 @@ from its installed `nemo-qa`. It reads its Playwright from `@playwright/test`: p
   skill's safety): a blocked write is an `ai review` note, never only the prompt; the guard comes
   off when the step ends, thrown or not. The step is never `observesOnly` and never replayed; one that cannot run passes with a `not_run` note and `ai review`. Its result is
   the `agent` note (`agentNoteSchema`), shown on the step's row.
-- Unit tests are `engine/**/*.unit.ts` and `console/server/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
+- Unit tests are `engine/**/*.unit.ts`, `console/server/**/*.unit.mts` and `scripts/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
 
 ## Engine code (TypeScript)
 

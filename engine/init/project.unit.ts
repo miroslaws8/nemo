@@ -97,6 +97,21 @@ test("keeps existing files", () => {
   assert.equal(read(root, "tsconfig.json"), "{}\n");
 });
 
+for (const example of [false, true]) {
+  test(`a folder with e2e.config.yaml keeps it: no nemo.config.yaml shadows it${
+    example ? " (--example)" : ""
+  }`, () => {
+    const root = emptyFolder();
+    fs.writeFileSync(path.join(root, "e2e.config.yaml"), "# mine\n");
+    const result = writeProject(root, { ...OPTIONS, example });
+    assert.ok(!fs.existsSync(path.join(root, "nemo.config.yaml")));
+    assert.ok(!result.written.includes("nemo.config.yaml"));
+    assert.ok(result.skipped.includes("e2e.config.yaml"));
+    assert.ok(!result.skipped.includes("nemo.config.yaml"));
+    assert.equal(read(root, "e2e.config.yaml"), "# mine\n");
+  });
+}
+
 test("--example copies the demo", () => {
   const demo = emptyFolder();
   fs.mkdirSync(path.join(demo, "tests"));

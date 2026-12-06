@@ -381,7 +381,8 @@ export interface IWorkspace {
     stored: IResolvedStoredTest[],
     skills: IStoredSkillFile[]
   ): Promise<ICatalogTest[]>;
-  // Whether the commit's engine does `feature` (its console-protocol.json features).
+  // Whether the commit's engine does `feature` (its console-protocol.json features); a commit whose
+  // packages cannot be installed rejects with why.
   supports(source: IRunSource, feature: IEngineFeature): Promise<boolean>;
   // Keeps the run's commit as long as its folder (a branch may be force-pushed meanwhile).
   pin(runId: string, source: IRunSource): Promise<void>;

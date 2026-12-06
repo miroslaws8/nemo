@@ -52,7 +52,8 @@ the app's lives in `node_modules`, so `npm update nemo-qa` upgrades it.
 environment to fill in), `nemo.plugins.ts` (commented, empty), `tests/smoke/example.test.yaml`,
 `.env.example`, `tsconfig.json`, the `.gitignore` lines and `.vscode/settings.json` (the editor's
 schemas for `tests/**/*.test.yaml`). It never overwrites a file: each one already there is kept
-and listed. It adds `nemo-qa` to `package.json` with the folder's own package manager (the
+and listed, and a folder with a config under either name (`nemo.config.yaml`, or the older
+`e2e.config.yaml`) keeps it: no second config is written to shadow it. It adds `nemo-qa` to `package.json` with the folder's own package manager (the
 lockfile says which, else the one that ran it; it creates a `package.json` when there is none)
 and installs Chromium; `--no-install` skips both. `--example` copies the demo (below) instead of
 the example test and config; `--ci github` or `--ci bitbucket` also writes the CI files
@@ -782,6 +783,19 @@ folder up to the repository's root: `pnpm-lock.yaml` (`pnpm install --frozen-loc
 with what was found. A set of packages is shared by every commit with the same lockfile (the three
 latest sets stay); pnpm's files are hard links to its store (`<data dir>/pnpm-store`), which drops
 what no set uses when the console starts.
+
+Only that folder's `package.json` and its lockfile go into the install, nothing else of the
+commit, so a server console does not support:
+
+- a workspace monorepo whose lockfile sits above the project (`pnpm-workspace.yaml`, npm
+  `workspaces`): the install sees the root's `package.json` alone, without the workspace's
+  packages or the project's own dependencies, so it fails or the commit is refused as not
+  depending on `nemo-qa`. Give the test project a lockfile of its own in its folder (`QA_CONSOLE_GIT_PATH`),
+  outside the workspace;
+- pnpm settings kept beside the lockfile: `overrides`, `patchedDependencies` (and the patch
+  files), `catalog:` versions or anything else in `pnpm-workspace.yaml`;
+- an `.npmrc` (a private registry, its token, `node-linker` and other settings): packages come
+  from the public npm registry with the console's own defaults.
 
 A commit's tests run on the `nemo-qa` the commit installs, not the console's. A commit is refused
 (409) when it does not depend on `nemo-qa`, when its `nemo-qa` speaks another console protocol than

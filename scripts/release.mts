@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 // pnpm release <version> [--dry]: one version for both packages. It sets `version` in package.json
 // (nemo-qa) and console/server/package.json (nemo-qa-console) and the Dockerfile's NEMO_VERSION,
-// then checks the three agree. The console's dependency on nemo-qa stays `link:../..` here (its
+// then reads the three back and checks they agree. The console's dependency on nemo-qa stays `link:../..` here (its
 // lockfile and this repository's own installs need it); `pnpm pack:packages` writes the exact version into
 // the tarball, which is what is published. examples/demo keeps its links. --dry prints the
 // changes and writes nothing. Then: commit, tag v<version> and push the tag
@@ -62,25 +63,62 @@ function dockerfileChange(version: string): IChange {
   };
 }
 
-// What must hold after the change: one version everywhere, and the console's dependency on
-// nemo-qa a link (the exact version is pnpm pack:packages's to write).
-function problemsAfter(changes: IChange[]): string[] {
-  const problems = changes
-    .filter((change) => change.to !== changes[0]?.to)
-    .map((change) => `${change.file}: ${change.to}`);
-  const consoleChange = changes.find((change) =>
-    change.file.startsWith("console")
+function readManifest(
+  root: string,
+  file: string
+): z.infer<typeof manifestSchema> {
+  return manifestSchema.parse(
+    JSON.parse(fs.readFileSync(path.join(root, file), "utf8"))
   );
-  const dependency =
-    consoleChange === undefined
-      ? undefined
-      : manifestSchema.parse(JSON.parse(consoleChange.text)).dependencies?.[
-          CONSOLE_DEPENDENCY
-        ];
-  if (dependency !== undefined && !dependency.startsWith("link:")) {
-    problems.push(
-      `console/server/package.json: ${CONSOLE_DEPENDENCY} is "${dependency}", keep "link:../.." (pnpm pack:packages writes the exact version)`
-    );
+}
+
+// The console's dependency on nemo-qa stays a link here; null: it is (or this is not the console).
+function linkProblem(
+  file: string,
+  manifest: z.infer<typeof manifestSchema>
+): string | null {
+  const dependency = manifest.dependencies?.[CONSOLE_DEPENDENCY];
+  if (
+    manifest.name !== "nemo-qa-console" ||
+    (dependency !== undefined && dependency.startsWith("link:"))
+  ) {
+    return null;
+  }
+  return `${file}: ${CONSOLE_DEPENDENCY} is "${String(
+    dependency
+  )}", keep "link:../.." (pnpm pack:packages writes the exact version)`;
+}
+
+// The version a manifest has, and the console's dependency on nemo-qa when it is the console's.
+function manifestProblems(
+  root: string,
+  file: string,
+  version: string
+): string[] {
+  const manifest = readManifest(root, file);
+  const problems =
+    manifest.version === version
+      ? []
+      : [`${file}: ${manifest.version}, not ${version}`];
+  const link = linkProblem(file, manifest);
+  return link === null ? problems : [...problems, link];
+}
+
+/**
+ * What disagrees with `version` in the files under `root` as they are now: both manifests and the
+ * Dockerfile at that version, and the console's dependency on nemo-qa a link (the exact version is
+ * pnpm pack:packages's to write).
+ */
+export function versionProblems(root: string, version: string): string[] {
+  const problems = MANIFESTS.flatMap((file) =>
+    manifestProblems(root, file, version)
+  );
+  const dockerfile = fs.readFileSync(path.join(root, DOCKERFILE), "utf8");
+  const current = dockerfile.match(NEMO_VERSION_PATTERN)?.[1];
+  if (current === undefined) {
+    problems.push(`${DOCKERFILE}: no \`ARG NEMO_VERSION=<version>\` line`);
+  } else if (current !== version) {
+    problems.push(`${DOCKERFILE}: ${current}, not ${version}`);
   }
   return problems;
 }
@@ -96,9 +134,11 @@ function main(argv: string[]): number {
     ...MANIFESTS.map((file) => manifestChange(file, version)),
     dockerfileChange(version),
   ];
-  const problems = problemsAfter(changes);
-  if (problems.length > 0) {
-    console.error(`✗ ${problems.join("\n✗ ")}`);
+  const notLinked = MANIFESTS.flatMap(
+    (file) => linkProblem(file, readManifest(ROOT, file)) ?? []
+  );
+  if (notLinked.length > 0) {
+    console.error(`✗ ${notLinked.join("\n✗ ")}`);
     return 1;
   }
   for (const change of changes) {
@@ -115,6 +155,12 @@ function main(argv: string[]): number {
   for (const change of changes) {
     fs.writeFileSync(path.join(ROOT, change.file), change.text);
   }
+  // Read back: what was written is what a release tags.
+  const problems = versionProblems(ROOT, version);
+  if (problems.length > 0) {
+    console.error(`✗ ${problems.join("\n✗ ")}`);
+    return 1;
+  }
   console.log(
     [
       `Both packages are ${version}. Next:`,
@@ -126,4 +172,10 @@ function main(argv: string[]): number {
   return 0;
 }
 
-process.exitCode = main(process.argv.slice(2));
+// Run as `pnpm release`, not when a test imports it.
+if (
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  process.exitCode = main(process.argv.slice(2));
+}

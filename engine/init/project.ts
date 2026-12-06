@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { addEnvironment } from "../onboard/config-environment";
 import { setEnvValue } from "../onboard/env-file";
-import { packagePath } from "../paths";
+import { CONFIG_FILES, packagePath } from "../paths";
 import { playwrightVersion } from "../package-info";
 import { renderScaffold } from "../scaffolds";
 import { PACKAGE_MANAGER_COMMANDS } from "./package-manager";
@@ -16,7 +16,8 @@ import type {
 
 // `nemo init` writes a project into a folder: the config, an empty plugin file, an example test,
 // .env.example, the .gitignore lines and the editor's schema mapping. It never overwrites a file:
-// each one already there is reported as skipped. --example copies the demo project instead of the
+// each one already there is reported as skipped (and no config is written into a folder that has
+// one under either name). --example copies the demo project instead of the
 // starter config and test.
 
 export const DEFAULT_INIT_SOURCES: IInitSources = {
@@ -123,6 +124,19 @@ class ProjectWriter {
     this.replace(file, content, mode);
   }
 
+  /**
+   * Writes the config unless the folder has one under either name: a new nemo.config.yaml would
+   * shadow an e2e.config.yaml. The one there is reported.
+   */
+  createConfig(file: string, content: string | Buffer): void {
+    const existing = CONFIG_FILES.find((name) => this.exists(name));
+    if (existing !== undefined) {
+      this.result.skipped.push(existing);
+      return;
+    }
+    this.create(file, content);
+  }
+
   /** Writes a file this run decided to change (the .gitignore lines, the editor settings). */
   replace(file: string, content: string | Buffer, mode?: number): void {
     fs.mkdirSync(path.dirname(this.full(file)), { recursive: true });
@@ -171,7 +185,12 @@ function writeExample(writer: ProjectWriter, folder: string): void {
     throw new Error(`no example project at ${folder}`);
   }
   for (const file of exampleFiles(folder)) {
-    writer.create(file, fs.readFileSync(path.join(folder, file)));
+    const content = fs.readFileSync(path.join(folder, file));
+    if (CONFIG_FILES.some((name) => name === file)) {
+      writer.createConfig(file, content);
+    } else {
+      writer.create(file, content);
+    }
   }
 }
 
@@ -264,7 +283,7 @@ export function writeProject(
   if (options.example) {
     writeExample(writer, sources.example);
   } else {
-    writer.create(
+    writer.createConfig(
       "nemo.config.yaml",
       configText(sources.starter, options.environment)
     );

@@ -113,18 +113,24 @@ function placeForListing(
 }
 
 /**
- * The protocol of the nemo-qa installed in `nodeModules` (a commit's packages); a commit whose
+ * The nemo-qa installed in `nodeModules` (a commit's packages): the one its protocol is read from
+ * and its runs and listings use, never one the commit checked in under its project. A commit whose
  * packages have none is refused, named by `commit`.
  */
-export function protocolOf(
-  nodeModules: string,
-  commit: string
-): IEngineProtocol {
+export function installedNemo(nodeModules: string, commit: string): string {
   const installed = path.join(nodeModules, "nemo-qa");
   if (!fs.existsSync(path.join(installed, "package.json"))) {
     throw new HttpError(409, `${commit} does not depend on nemo-qa`);
   }
-  const file = protocolFileOf(fs.realpathSync(installed));
+  return fs.realpathSync(installed);
+}
+
+/** The protocol of the nemo-qa installed in `nodeModules` (a commit's packages). */
+export function protocolOf(
+  nodeModules: string,
+  commit: string
+): IEngineProtocol {
+  const file = protocolFileOf(installedNemo(nodeModules, commit));
   try {
     return readJson(file, protocolSchema);
   } catch (error) {
@@ -342,7 +348,7 @@ export class WorkingTree implements IWorkspace {
 }
 
 /** Snapshots of nemo's commits (a server console). */
-class GitSnapshots implements IWorkspace {
+export class GitSnapshots implements IWorkspace {
   readonly testsFrom = "git";
   // Its runs reach their models through the console (the model proxy), and a draft goes into the
   // console's test store.
@@ -368,7 +374,7 @@ class GitSnapshots implements IWorkspace {
   private readonly runBrowsers = new Map<string, IBrowsers>();
 
   constructor(
-    settings: IConsoleSettings,
+    settings: Pick<IConsoleSettings, "dataDir">,
     git: IGitSettings,
     private readonly runners: IRunners
   ) {
@@ -449,19 +455,17 @@ class GitSnapshots implements IWorkspace {
     await this.repo.pin(runId, this.shaOf(source));
   }
 
+  // A commit whose packages do not install (or that has none) says why: that is not an engine
+  // without the feature.
   async supports(
     source: IRunSource,
     feature: IEngineFeature
   ): Promise<boolean> {
-    try {
-      const protocol = await this.protocolAt(
-        this.shaOf(source),
-        describeCommit(source)
-      );
-      return protocol.features.includes(feature);
-    } catch {
-      return false;
-    }
+    const protocol = await this.protocolAt(
+      this.shaOf(source),
+      describeCommit(source)
+    );
+    return protocol.features.includes(feature);
   }
 
   async prepare(
@@ -721,7 +725,8 @@ class GitSnapshots implements IWorkspace {
   }
 
   // The commit's files with its packages, in a folder the runner of `env` may write in: the
-  // package set it uses, its project's folder and the nemo-qa that project installs.
+  // package set it uses, its project's folder and the nemo-qa of that set (the one whose protocol
+  // was checked).
   private async snapshot(
     sha: string,
     folder: string,
@@ -745,10 +750,7 @@ class GitSnapshots implements IWorkspace {
       );
       this.runners.share(env, folder);
       const project = path.join(folder, this.projectFolder);
-      const nemoRoot = nemoRootOf(project);
-      if (nemoRoot === null) {
-        throw new HttpError(409, `${commit} does not depend on nemo-qa`);
-      }
+      const nemoRoot = installedNemo(packages.modules, commit);
       return { depsKey: packages.depsKey, project, nemoRoot };
     } catch (error) {
       removeSnapshot(folder);
