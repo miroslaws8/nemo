@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { spawnSync } from "node:child_process";
+import { nemoRootOf } from "../../../engine/installs.ts";
 import type { IRunners } from "../types.ts";
 import { GitSnapshots, installedNemo, protocolOf } from "./strategies.ts";
 
@@ -67,6 +68,8 @@ describe("a snapshot's nemo-qa", () => {
       '{"name":"nemo-qa","version":"9.9.9"}'
     );
     fs.symlinkSync(modules, path.join(snapshot, "node_modules"), "dir");
+    // Resolved from the project, as runs once were: the checked-in copy, past the protocol check.
+    assert.equal(nemoRootOf(project), fs.realpathSync(checkedIn));
 
     assert.equal(
       installedNemo(modules, "main (abc1234)"),

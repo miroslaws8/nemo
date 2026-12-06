@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { createRequire } from "node:module";
+import Module, { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -198,4 +198,19 @@ test("the engine's nemo-qa is only for the plugin's load: later requires resolve
     () => createRequire(path.join(root, "nemo.plugins.js"))("nemo-qa"),
     /the project's own nemo-qa was loaded/
   );
+});
+
+test("without Node's resolve hooks (before 22.15), a .ts or CommonJS .js plugin still gets the engine's copies", () => {
+  const registerHooks: unknown = Reflect.get(Module, "registerHooks");
+  Reflect.set(Module, "registerHooks", undefined);
+  try {
+    for (const file of ["nemo.plugins.ts", "nemo.plugins.js"]) {
+      const plugins = loadPlugins(
+        projectWithOtherCopies(file, PLUGINS_OF_EACH_KIND[file] ?? "")
+      );
+      assert.equal(plugins.file, file);
+    }
+  } finally {
+    Reflect.set(Module, "registerHooks", registerHooks);
+  }
 });
