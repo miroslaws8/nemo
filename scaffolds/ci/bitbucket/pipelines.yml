@@ -1,9 +1,9 @@
 # nemo in Bitbucket Pipelines (`nemo init --ci bitbucket` wrote this as bitbucket-pipelines.yml).
 #
-#   custom: nemo-staging / nemo-prod   started by the app's deploy pipelines (atlassian/trigger-pipeline)
+#   custom: e2e-staging / e2e-prod     started by the app's deploy pipelines (atlassian/trigger-pipeline)
 #                                      or by hand (Run pipeline)
-#   custom: nemo-prod-monitor          for a Schedule: the smoke tier on prod
-#   custom: nemo-sweep                 for a Schedule: deletes leftover test data on staging and prod
+#   custom: e2e-prod-monitor           for a Schedule: the smoke tier on prod
+#   custom: e2e-sweep                  for a Schedule: deletes leftover test data on staging and prod
 #   custom: agent-checks-staging /     for a Schedule: a server QA console runs the environment's agent
 #           agent-checks-prod          checks (agent_checks in nemo.config.yaml)
 #   pushes and pull requests           nemo ci validate (no browser run)
@@ -33,13 +33,13 @@ definitions:
           - __INSTALL__
           - __NEMO__ ci validate
 
-    - step: &nemo-staging
+    - step: &e2e-staging
         name: nemo staging
         size: 2x
         # Above the 15m deploy wait + the post-deploy profile's 60m global_timeout: a step killed
         # by max-time skips its after-script, and with it the Slack message.
         max-time: 90
-        concurrency-group: nemo-staging
+        concurrency-group: e2e-staging
         caches:
           - hermes
         script:
@@ -55,10 +55,10 @@ definitions:
           - reports/**
           - test-results/**
 
-    - step: &nemo-prod
-        <<: *nemo-staging
+    - step: &e2e-prod
+        <<: *e2e-staging
         name: nemo prod
-        concurrency-group: nemo-prod
+        concurrency-group: e2e-prod
         script:
           - __INSTALL__
           - export E2E_ENV=prod E2E_PROFILE="${E2E_PROFILE:-post-deploy}" E2E_NOTIFY_SUCCESS=true
@@ -76,7 +76,7 @@ pipelines:
       - step: *validate
 
   custom:
-    nemo-staging:
+    e2e-staging:
       - variables:
           - name: E2E_PROFILE
             default: post-deploy
@@ -87,9 +87,9 @@ pipelines:
             description: Image tag of the frontend deploy to wait for (empty = don't wait)
           - name: E2E_EXPECT_API_BUILD
             description: Image tag of the API deploy to wait for (empty = don't wait)
-      - step: *nemo-staging
+      - step: *e2e-staging
 
-    nemo-prod:
+    e2e-prod:
       - variables:
           - name: E2E_PROFILE
             default: post-deploy
@@ -100,11 +100,11 @@ pipelines:
             description: Image tag of the frontend deploy to wait for (empty = don't wait)
           - name: E2E_EXPECT_API_BUILD
             description: Image tag of the API deploy to wait for (empty = don't wait)
-      - step: *nemo-prod
+      - step: *e2e-prod
 
-    nemo-prod-monitor:
+    e2e-prod-monitor:
       - step:
-          <<: *nemo-prod
+          <<: *e2e-prod
           name: nemo prod monitor
           size: 1x
           script:
@@ -112,7 +112,7 @@ pipelines:
             - export E2E_ENV=prod E2E_PROFILE=smoke
             - __NEMO__ ci run
 
-    nemo-sweep:
+    e2e-sweep:
       - step:
           name: Sweep test data
           script:
