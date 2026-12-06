@@ -72,8 +72,9 @@ Sign in as the bot account and create a token at
 
 ### 3. The console's settings
 
-Add the three settings to the console: the git-ignored `.env` for a console on your machine, the
-console's secrets for a server console (see [Deploying on Kubernetes](../console/deploy/README.md)).
+Add the three settings to the console: the project's git-ignored `.env` for a console on your
+machine, the console's secrets for a server console (see
+[Deploying on Kubernetes](../console/deploy/README.md)).
 
 ```bash
 QA_CONSOLE_JIRA_URL=https://your-site.atlassian.net   # the site; https (http only for 127.0.0.1 / localhost)
@@ -82,7 +83,7 @@ QA_CONSOLE_JIRA_TOKEN=ATATT3x…                        # its API token
 ```
 
 All three, or none: with only some of them, the console does not start and says what is
-missing. Restart the console (`pnpm console`) and go on to [Set the format](#set-the-format).
+missing. Restart the console (`npx nemo console`) and go on to [Set the format](#set-the-format).
 
 ## ClickUp
 

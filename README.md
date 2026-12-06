@@ -10,9 +10,9 @@ and AI agents that check your app like a tester, alone or as a step of a test.</
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
   <a href="https://github.com/miroslaws8/nemo/actions/workflows/validate.yml"><img src="https://github.com/miroslaws8/nemo/actions/workflows/validate.yml/badge.svg" alt="Validate" /></a>
-  <img src="https://img.shields.io/github/package-json/dependency-version/miroslaws8/nemo/dev/@playwright/test?label=Playwright&logo=playwright&color=2EAD33" alt="Playwright version" />
-  <img src="https://img.shields.io/badge/node-24-339933?logo=node.js&logoColor=white" alt="Node.js 24" />
-  <img src="https://img.shields.io/badge/pnpm-10-F69220?logo=pnpm&logoColor=white" alt="pnpm 10" />
+  <a href="https://www.npmjs.com/package/nemo-qa"><img src="https://img.shields.io/npm/v/nemo-qa?label=nemo-qa&logo=npm" alt="nemo-qa on npm" /></a>
+  <img src="https://img.shields.io/github/package-json/dependency-version/miroslaws8/nemo/@playwright/test?label=Playwright&logo=playwright&color=2EAD33" alt="Playwright version" />
+  <img src="https://img.shields.io/badge/node-22%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22 or newer" />
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome" /></a>
 </p>
 
@@ -65,7 +65,7 @@ tests:
 
 ### 📝 Tests without code
 
-A test is a YAML file; `engine/yaml.spec.ts` turns each one into a Playwright test.
+A test is a YAML file; nemo turns each one into a Playwright test.
 Data-driven tests (`each:`), reusable templates, tags, and editor autocompletion from JSON
 Schemas. In the console, a QA person who does not know YAML builds a test from blocks, or
 records it by clicking through the live site
@@ -132,7 +132,7 @@ credits, so it runs only after a green smoke tier), combined into profiles such 
 
 `ai_check: <question>` asks a vision model about the page; when unsure, it looks again and
 asks a stronger one. OpenAI-compatible servers (OpenAI, OpenRouter, Gemini, Ollama, vLLM) and
-Anthropic, with a budget per run. `pnpm author` writes a test from a description and keeps it
+Anthropic, with a budget per run. `npx nemo author` writes a test from a description and keeps it
 only if it passes a run of its own; in the console, **Write with AI** puts the draft in the test
 editor and says whether it passed. A server console's runs
 reach the models through the console ([model proxy](docs/guide.md#model-proxy)), within one
@@ -174,51 +174,56 @@ and the engine blocks every write of a read-only one ([Agent steps](docs/guide.m
 ## How it works
 
 ```
+your project                        nemo-qa (npm)
 tests/**/*.test.yaml ─┐
-templates/            ├─► engine/ (YAML → Playwright Test) ─► reports/ (HTML, traces, JUnit)
-data/                 │     steps · setups · cleanup · error monitor
-e2e.config.yaml ──────┘     agent step ─► Hermes Agent in the test's own browser (CDP)
-                             ▲                    ▲
-          ci/ + .github/workflows/        console/ (NestJS + Vue)
-          bitbucket-pipelines.yml               ├─► test store and skill store (a folder or S3)
-                                                ├─► model proxy for a server console's runs
-                                                └─► hermes/ skills → agent checks (Hermes Agent)
+templates/, data/     ├─► nemo test ─► the engine (YAML → Playwright Test) ─► reports/
+nemo.config.yaml      │                  steps · setups · cleanup · error monitor
+nemo.plugins.ts ──────┘                  agent step ─► Hermes Agent in the test's own browser
+hermes/skills/                              ▲                     ▲
+                       nemo ci … (GitHub Actions,         nemo console ─► nemo-qa-console (npm)
+                       Bitbucket Pipelines)                 ├─► test store and skill store (a folder or S3)
+                                                            ├─► model proxy for a server console's runs
+                                                            └─► hermes/skills → agent checks (Hermes Agent)
 ```
 
-CI and the console both run the engine. The console hands a run the tests and skills written in it
+Your tests, config and app code live in your project; nemo comes from npm as two packages released
+together: `nemo-qa` (the engine and the `nemo` command) and `nemo-qa-console` (the console, which
+`nemo console` starts at the same version). CI and the console both run the engine. The console hands a run the tests and skills written in it
 (its stores); CI fetches the stored tests from the console. Hermes runs on its own in an agent
 check, or inside a test as an agent step; CI installs it only for a run whose tests use one.
 
 ## Quick start
 
-> **Requirements:** Node.js 24 and pnpm 10 (`npm install -g pnpm@latest-10`).
+> **Requirements:** Node.js 22 or newer, and npm, pnpm or yarn.
 
 ```bash
-git clone https://github.com/miroslaws8/nemo.git && cd nemo
-pnpm install
-pnpm onboard                        # the setup wizard: asks a few questions and sets everything up
+mkdir qa && cd qa
+npm init -y
+npm i -D nemo-qa
+npx nemo init --example      # a project: config, the demo's tests, .env.example; installs Chromium
+npx nemo test                # the demo: edplay.ai's landing on a phone, no .env needed
+npx nemo report              # its HTML report: each step and its screenshot
+npx nemo console             # the QA console → http://127.0.0.1:7357
 ```
 
-`pnpm onboard` installs Chromium, creates your `.env` (and asks for the AI keys), adds your
-app's environments (`pnpm onboard env` adds one later), checks the setup and offers to run the
-demo. To do the same by hand, or step by step, see [Getting started](docs/getting-started.md):
+`nemo init` makes the folder a nemo project: `nemo.config.yaml`, `nemo.plugins.ts`, a test,
+`.env.example`, the `.gitignore` lines and the editor's schemas. It never overwrites a file. In a
+terminal it asks for your app's first environment; `--example` starts from the demo instead (its
+tests run a public site signed out, on an emulated Pixel 7: the home page, the mobile menu, the FAQ
+and six pages, each checked for errors and for scrolling sideways), `--ci github` or
+`--ci bitbucket` adds the CI files. In a folder that already has a `package.json` (an app's
+repository, a `qa/` folder in it), skip `npm init`. Step by step, with what to do when something
+goes wrong: [Getting started](docs/getting-started.md).
 
-```bash
-pnpm exec playwright install chromium
-pnpm validate                       # offline: config, tests, templates, schemas, skills
-pnpm demo                           # the demo: edplay.ai's landing on a phone, no .env needed
-pnpm report                         # its HTML report: each step and its screenshot
-```
-
-The demo (`tests/demo/`, environment `demo` in `e2e.config.yaml`) tests a public site, signed
-out, on an emulated Pixel 7: the home page, the mobile menu, the FAQ and six pages, each checked
-for errors and for scrolling sideways.
+New versions come with `npm update nemo-qa`. `nemo console` always starts the console of the
+same version, so there is nothing else to update.
 
 ### Point it at your app
 
-1. **`e2e.config.yaml`:** your environments (`base_url`, `api_url`, the sign-in origin, a
-   `device` to test as a phone), tiers, profiles and safety settings. See
-   [Configuration](docs/guide.md#configuration--e2econfigyaml).
+1. **`nemo.config.yaml`:** your environments (`base_url`, `api_url`, the sign-in origin, a
+   `device` to test as a phone), tiers, profiles and safety settings
+   (`npx nemo env add` asks for one and adds it). See
+   [Configuration](docs/guide.md#configuration--nemoconfigyaml).
 2. **`.env`** (git-ignored; start from `cp .env.example .env`): the QA account of each
    environment, by its `credentials` name (a public site needs none):
    ```bash
@@ -227,55 +232,105 @@ for errors and for scrolling sideways.
    ```
 3. **Run:**
    ```bash
-   pnpm exec playwright test                          # the default profile (smoke) on staging
-   E2E_PROFILE=post-deploy pnpm exec playwright test  # every tier
-   pnpm report                                        # the HTML report: each step and its screenshot
-   pnpm ui                                            # Playwright's UI mode
+   npx nemo validate                         # offline: config, tests, templates, skills
+   npx nemo test                             # the default profile (smoke) on staging
+   E2E_PROFILE=post-deploy npx nemo test     # every tier
+   npx nemo report                           # the HTML report: each step and its screenshot
+   npx nemo ui                               # Playwright's UI mode
    ```
 4. **Open the console:**
    ```bash
-   pnpm console:setup && pnpm console                 # → http://127.0.0.1:7357
+   npx nemo console                          # → http://127.0.0.1:7357
    ```
 
 > [!TIP]
 > To write a new test from a description, run
-> `pnpm author --env demo "On a phone, the menu leads to the pricing page" --save`. AI walks the
-> page in the browser and saves the test only after it passes a run of its own
+> `npx nemo author --env demo "On a phone, the menu leads to the pricing page" --save`. AI walks
+> the page in the browser and saves the test only after it passes a run of its own
 > ([Writing a test with AI](docs/guide.md#writing-a-test-with-ai)). To start from a scaffold
-> instead: `pnpm new smoke home "Home page"`. In the console: **Tests** → **New test** →
+> instead: `npx nemo new smoke home "Home page"`. In the console: **Tests** → **New test** →
 > **Builder** → **Record**, and click through the site.
 
 ## Adapting it to your app
 
-The engine, the console and the skill framework are generic. Everything else that ships is a
-demo of a public landing page on a phone: `tests/demo/`, `data/demo-pages.yaml`,
-`templates/demo/` and the skill `qa-landing-mobile`. For your own app you write:
+Everything generic ships in the packages; everything about your app lives in your project. You
+never edit a file in `node_modules`:
 
-| Part | Ships, generic | You write for your app |
+| Part | Ships in nemo-qa | You write in your project |
 |---|---|---|
 | Tests | the format, steps, tiers, templates, scaffolds, signed-out and phone environments | `tests/`, `data/`, `templates/` |
-| Sign-in | the login project for an email + password form (`login` in `e2e.config.yaml`), `QA_<ENV>_*` credentials | a sign-in of another kind: `engine/auth.setup.ts` |
-| Test data | the API client, the registry, cleanup guard, sweeper, data prefix | setups (`engine/setups/`), one cleanup gateway per kind of record (`engine/cleanup/gateways.ts`), who the test user is (`engine/cleanup/test-user.ts`) |
-| Agent checks and steps | the console's runner, the `agent` step, the skill format and linter, `hermes/skill-template.md`, `hermes/skill-templates/` | `hermes/skills/` (or the skill store), the environments in `hermes/qa-shared.md` |
-| Console sign-in | OAuth 2 authorization code with PKCE, roles, audit | the IdP's "who am I" call (`/api/auth`, `console/server/auth/`) |
+| Sign-in | the login project for an email + password form (`login` in `nemo.config.yaml`), `QA_<ENV>_*` credentials | a sign-in of another kind: `signIn` in `nemo.plugins.ts` |
+| Test data | the API client, the registry, cleanup guard, sweeper, data prefix | in `nemo.plugins.ts`: setups, one cleanup gateway per kind of record, who the test user is |
+| Steps | every step of the format | steps of your own: `steps` in `nemo.plugins.ts` |
+| Agent checks and steps | the console's runner, the `agent` step, the skill format and linter, the skill template and starters | `hermes/skills/` (or the skill store) |
+| Console sign-in | OAuth 2 authorization code with PKCE, roles, audit | the IdP's settings (`QA_CONSOLE_IDP_*`) |
 
-Steps, setups and cleanup gateways are registries: a new one is a file plus one line in its
-`index.ts` ([Adding a step](docs/guide.md#adding-a-step)).
+`nemo.plugins.ts` is one file at the project's root (`.js` or `.mjs` also work), loaded by every
+nemo command, the tests and the console. Every part is optional:
+
+```ts
+import { definePlugins, z, type IOwnedRecord } from "nemo-qa";
+
+// One kind of record the tests create: how cleanup and `nemo sweep` read it back, list the test
+// user's own and delete one. They delete only behind the safety guard (the data prefix, the
+// protected titles, records the test user owns).
+const quizSchema = z.object({ id: z.number(), title: z.string(), user_id: z.number() });
+const asRecord = (quiz: z.infer<typeof quizSchema>): IOwnedRecord => ({
+  kind: "quiz",
+  id: quiz.id,
+  title: quiz.title,
+  ownerId: quiz.user_id,
+  createdAt: null,
+  trashed: false,
+});
+
+export default definePlugins({
+  gateways: [
+    {
+      kind: "quiz",
+      fetch: async (api, id) => {
+        const quiz = await api.find(`/api/quizzes/${id}`, quizSchema);
+        return quiz === null ? null : asRecord(quiz);
+      },
+      listOwned: async (api, ownerId) =>
+        (await api.get(`/api/quizzes?user_id=${ownerId}`, z.array(quizSchema))).map(asRecord),
+      remove: (api, record) => api.delete(`/api/quizzes/${record.id}`),
+    },
+  ],
+  // The id the app's records name their owner by.
+  testUserId: async (api) => (await api.get("/api/me", z.object({ id: z.number() }))).id,
+});
+```
+
+A mistake in it names the file and the part (`nemo.plugins.ts: testUserId: must be a function`),
+and a step, setup or kind whose name is already taken is refused. Setups (`defineSetup`), steps
+(`defineStep`) and `signIn`: [the guide → Plugins](docs/guide.md#plugins).
 
 <details>
-<summary><strong>Project layout</strong></summary>
+<summary><strong>Layout</strong></summary>
 <br />
+
+**Your project** (`nemo init` writes it):
 
 | Path | What it is |
 |---|---|
-| `engine/` | the TypeScript engine: loader, runner, steps, setups, cleanup, error monitor, scripts (`validate`, `new`, `sweep`, `ui`) |
-| `tests/`, `templates/`, `data/`, `scaffolds/` | YAML tests, reusable blocks of steps, test data, new-test scaffolds |
-| `e2e.config.yaml` | environments, tiers, profiles, safety, cleanup, error monitor, sweeper |
-| `schema/` | JSON Schemas for editor autocompletion (`pnpm schema` writes them) |
-| `console/` | the console: `server` (NestJS), `web` (Vue 3 + Vite + Tailwind), `shared` (the HTTP contract), `deploy` (Kubernetes reference) |
-| `hermes/` | agent skills for Hermes Agent, their shared contract and template |
-| `ci/` | CI scripts: run, validate, sweep, wait for a deploy, Slack, live ingest into the console, fetching stored tests, installing Hermes when a run needs it |
-| `.github/workflows/`, `bitbucket-pipelines.yml` | CI on GitHub Actions and on Bitbucket Pipelines |
+| `nemo.config.yaml` | environments, tiers, profiles, safety, cleanup, error monitor, sweeper (`e2e.config.yaml` is read when there is none) |
+| `nemo.plugins.ts` | your app's code: setups, cleanup gateways, the test user, steps, a sign-in |
+| `tests/`, `templates/`, `data/` | YAML tests, reusable blocks of steps, test data |
+| `hermes/skills/` | your agent skills |
+| `.env` | credentials and keys (git-ignored; `.env.example` lists them) |
+| `.nemo/`, `reports/`, `test-results/`, `.auth/` | written by nemo (git-ignored): editor schemas, reports, traces, signed-in sessions |
+
+**This repository** (nemo itself):
+
+| Path | What it is |
+|---|---|
+| `engine/` | the engine and the `nemo` command (nemo-qa): loader, runner, steps, setups, cleanup, error monitor, plugins, `nemo ci` |
+| `console/` | the console (nemo-qa-console): `server` (NestJS), `web` (Vue 3 + Vite + Tailwind), `shared` (the HTTP contract), `deploy` (Kubernetes reference) |
+| `scaffolds/` | what `nemo init` and `nemo new` write: starter files, test scaffolds, CI files |
+| `hermes/` | the skills' shared contract, template, page-marking helper and starters (shipped) |
+| `examples/demo/` | the demo, a project that uses the packages (`nemo init --example` copies it) |
+| `ci/`, `scripts/`, `.github/workflows/` | this repository's own checks, build, packing and release |
 
 </details>
 
@@ -285,7 +340,7 @@ Steps, setups and cleanup gateways are registries: a new one is a file plus one 
 |---|---|
 | 🚀 [Getting started](docs/getting-started.md) | From an empty machine to tests running and the console open, step by step, with what to do when something goes wrong |
 | 🧭 [Console help](docs/console-help.md) | The console in plain words, for the QA people who use it in the browser (also inside the console, at `/help`) |
-| 📖 [Guide](docs/guide.md) | The full reference: [CI](docs/guide.md#ci-github-actions) · [Run](docs/guide.md#run) · [Console](docs/guide.md#qa-console) · [Agent checks](docs/guide.md#agent-checks) · [Test store](docs/guide.md#test-store) · [Model proxy](docs/guide.md#model-proxy) · [Agent steps](docs/guide.md#agent-steps) · [Writing a test with AI](docs/guide.md#writing-a-test-with-ai) · [Configuration](docs/guide.md#configuration--e2econfigyaml) · [A test file](docs/guide.md#a-test-file) · [Steps](docs/guide.md#steps) · [Setups](docs/guide.md#setups) · [Test data and cleanup](docs/guide.md#test-data-and-cleanup) · [Templates](docs/guide.md#templates--reusable-blocks-of-steps) · [Hermes agent skills](docs/guide.md#hermes-agent-skills) |
+| 📖 [Guide](docs/guide.md) | The full reference: [CI](docs/guide.md#ci-github-actions) · [Run](docs/guide.md#run) · [Console](docs/guide.md#qa-console) · [Agent checks](docs/guide.md#agent-checks) · [Test store](docs/guide.md#test-store) · [Model proxy](docs/guide.md#model-proxy) · [Agent steps](docs/guide.md#agent-steps) · [Writing a test with AI](docs/guide.md#writing-a-test-with-ai) · [Plugins](docs/guide.md#plugins) · [CLI](docs/guide.md#the-project-and-the-cli) · [Configuration](docs/guide.md#configuration--nemoconfigyaml) · [A test file](docs/guide.md#a-test-file) · [Steps](docs/guide.md#steps) · [Setups](docs/guide.md#setups) · [Test data and cleanup](docs/guide.md#test-data-and-cleanup) · [Templates](docs/guide.md#templates--reusable-blocks-of-steps) · [Hermes agent skills](docs/guide.md#hermes-agent-skills) |
 | 🎫 [Jira and ClickUp](docs/trackers.md) | Filing a run's failures as Jira issues or ClickUp tasks: the bot account, its token, the format, duplicates |
 | ☸️ [Deploying on Kubernetes](console/deploy/README.md) | The console as the team's server |
 | 🤝 [CLAUDE.md](CLAUDE.md) | Conventions for AI coding agents working in this repository, and a good summary of the architecture for people too |

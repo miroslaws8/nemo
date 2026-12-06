@@ -1,8 +1,9 @@
 # Guide
 
-The full reference: CI, running tests, the QA Console (agent checks, agent tests, the skill and
-test stores, the model proxy), configuration, AI, agent steps, writing a test with AI, the test
-format, steps, setups, cleanup, templates and the Hermes agent skills. Start with the
+The full reference: the project and the CLI, CI, running tests, the QA Console (agent checks,
+agent tests, the skill and test stores, the model proxy), configuration, AI, agent steps, writing a
+test with AI, the test format, steps, setups, cleanup, templates, plugins and the Hermes agent
+skills. Start with the
 [README](../README.md).
 
 ## Branches and releases
@@ -13,71 +14,160 @@ format, steps, setups, cleanup, templates and the Hermes agent skills. Start wit
 - When the app is released to prod, merge `develop` into `main` here as well, so prod is tested
   against its own features only.
 
+## The project and the CLI
+
+nemo is two npm packages, released together with one version: `nemo-qa` (the engine, the CLI
+`nemo` and the skill framework) and `nemo-qa-console` (the [QA Console](#qa-console)). They need
+Node.js 22 or newer. Your tests live in a **project**: a folder with `nemo.config.yaml` (a folder
+with only `e2e.config.yaml` is read too, so an older checkout can migrate), anywhere — a
+repository of its own, or a folder such as `qa/` in the app's repository. `nemo` finds it from
+the current folder upward, so it works from any folder inside it; `NEMO_ROOT` names it
+explicitly. Run anywhere else, every command but `init`, `help` and `--version` says
+`no nemo.config.yaml here or above (<folder>): run \`npx nemo init\`` and exits 1.
+
+```bash
+npm i -D nemo-qa                  # or pnpm add -D / yarn add -D
+npx nemo init                     # writes the project here (questions; --yes takes the defaults)
+npx nemo init --example           # …the demo project instead of an example test
+npx nemo test                     # the default profile (smoke) on staging
+```
+
+What belongs to the project, and what to the package:
+
+| In the project | What it is |
+|---|---|
+| `nemo.config.yaml` | environments, tiers, profiles, safety, cleanup ([Configuration](#configuration--nemoconfigyaml)) |
+| `nemo.plugins.ts` | the app's own code: setups, cleanup gateways, the test user, steps, a sign-in ([Plugins](#plugins)) |
+| `tests/`, `templates/`, `data/` | YAML tests, [templates](#templates--reusable-blocks-of-steps), test data |
+| `hermes/skills/` | the project's [agent skills](#hermes-agent-skills) |
+| `.env` | credentials and keys (git-ignored; `.env.example` lists them) |
+| `.auth/`, `reports/`, `test-results/` | sessions, reports and traces of the runs (git-ignored: they hold session tokens) |
+| `.nemo/schema/` | the editor's JSON Schemas (git-ignored; written when missing or stale) |
+
+The package brings the rest: the engine, the steps, the scaffolds, Hermes's shared files
+(`qa-shared.md`, `skill-template.md`, `qa-mark.js`, `skill-templates/`) and the demo. Nothing of
+the app's lives in `node_modules`, so `npm update nemo-qa` upgrades it.
+
+`nemo init` writes `nemo.config.yaml` (from its questions; with `--yes` a commented staging
+environment to fill in), `nemo.plugins.ts` (commented, empty), `tests/smoke/example.test.yaml`,
+`.env.example`, `tsconfig.json`, the `.gitignore` lines and `.vscode/settings.json` (the editor's
+schemas for `tests/**/*.test.yaml`). It never overwrites a file: each one already there is kept
+and listed. It adds `nemo-qa` to `package.json` with the folder's own package manager (the
+lockfile says which, else the one that ran it; it creates a `package.json` when there is none)
+and installs Chromium; `--no-install` skips both. `--example` copies the demo (below) instead of
+the example test and config; `--ci github` or `--ci bitbucket` also writes the CI files
+([CI](#ci-github-actions)).
+
+| Command | What it does |
+|---|---|
+| `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
+| `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
+| `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
+| `nemo validate` | checks the config, tests, templates and skills offline |
+| `nemo new <tier> <path> ["Suite"]` | a test file from the tier's scaffold ([New test from a scaffold](#new-test-from-a-scaffold)) |
+| `nemo author [--env e] "what to check"` | AI writes a test ([Writing a test with AI](#writing-a-test-with-ai)) |
+| `nemo sweep --env e [--apply] [--run <id>]` | finds (and deletes) leftover test data |
+| `nemo schema` | writes the editor's JSON Schemas into `.nemo/schema/` |
+| `nemo skills` | writes each Hermes skill's `SKILL.md` from its `skill.yaml` |
+| `nemo ui [--env e] [--profile p]` | Playwright's UI mode for one environment |
+| `nemo report` | opens the last run's HTML report |
+| `nemo console [--port p] [--check]` | the [QA Console](#qa-console) for this project |
+| `nemo record` | a recording session for the QA console (the console starts it: NDJSON on stdin) |
+| `nemo ci <command>` | what CI runs (below) |
+| `nemo help`, `nemo --version` | |
+
+| `nemo ci …` | What it does |
+|---|---|
+| `run [--no-wait]` | waits for the deploy, then runs the tests (`E2E_ENV`, `E2E_PROFILE`); with `QA_CONSOLE_INGEST_*` it takes the console's stored tests, waits for its turn and sends the run live |
+| `validate` | `nemo validate`, then every environment × profile is listed (no browser, no credentials) |
+| `sweep` | signs in and deletes leftover test data on each of `E2E_SWEEP_ENVS` (default `staging prod`) |
+| `ingest wait\|follow\|report\|agents [--after-deploy]` | sends the run to the QA console; `agents` has it queue the environment's agent checks |
+| `stored-tests` | fetches the console's stored tests for `E2E_ENV` into `reports/stored-tests` |
+| `wait-for-deploy` | waits until `E2E_EXPECT_FRONTEND_BUILD` / `_API_BUILD` serve (`reports/ready.json`) |
+| `notify-slack` | posts the run's outcome to `SLACK_WEBHOOK_URL` (failures; a success too with `E2E_NOTIFY_SUCCESS=true`) |
+| `uses-agent` | exits 0 when the selected tests use `agent` steps, 1 when they do not |
+| `install-hermes` | installs Hermes at the commit nemo-qa pins (cached) and prints its binary, for `QA_HERMES` |
+
+**The demo.** `examples/demo` in nemo's repository (and in the package) is a project like
+yours: the public landing of edplay.ai on a phone (environment `demo`: no `credentials`, so no
+login and no data; `device: Pixel 7`), with its tests, a template, data and the skill
+`qa-landing-mobile`. `npx nemo init --example` copies it into your folder; `npx nemo test` then
+runs it with no `.env`. In nemo's repository it uses the working tree's packages (`link:../..`),
+and `pnpm demo` builds them and runs it.
+
 ## CI (GitHub Actions)
 
-`.github/workflows/` runs the same scripts in `ci/` as the Bitbucket pipelines below, on the same
-Playwright image (`pnpm validate` checks its version in every workflow too).
+`npx nemo init --ci github` writes three workflows into `.github/workflows/`. Each installs the
+project's packages with its package manager and calls `npx nemo ci …` on the Playwright image of
+the `@playwright/test` that `nemo-qa` pins (`nemo validate` checks the image's version in every
+workflow and in `bitbucket-pipelines.yml`).
 
 | Workflow | Started by | What it runs |
 |---|---|---|
-| `Validate` (`validate.yml`) | every push to `main` / `develop`, every pull request | `ci/validate.sh` (no browser run) |
-| `E2E` (`e2e.yml`) | the app's deploys through the API, or Run workflow | `ci/run.sh` on `environment` with `profile`; tests from `develop` (staging) or `main` (prod), or the `ref` given |
-| `E2E` on its schedule | hourly, once `E2E_SCHEDULES` is `true` | profile `smoke` on prod (the prod monitor) |
-| `Sweep test data` (`sweep.yml`) | daily once `E2E_SCHEDULES` is `true`, or Run workflow | `ci/sweep.sh`: leftover test data on staging and prod |
+| `nemo validate` (`nemo-validate.yml`) | every push to `main` / `develop`, every pull request | `nemo ci validate` (no browser run) |
+| `nemo` (`nemo.yml`) | the app's deploys through the API, or Run workflow | `nemo ci run` on `environment` with `profile`, then `nemo ci notify-slack` |
+| `nemo` on its schedule | hourly, once `NEMO_SCHEDULES` is `true` | profile `smoke` on prod (the prod monitor) |
+| `nemo sweep` (`nemo-sweep.yml`) | daily once `NEMO_SCHEDULES` is `true`, or Run workflow | `nemo ci sweep`: leftover test data on staging and prod |
 
 - **Secrets** (Settings → Secrets and variables → Actions): `QA_STAGE_EMAIL`,
   `QA_STAGE_PASSWORD`, `QA_PROD_EMAIL`, `QA_PROD_PASSWORD`, `QA_AI_OPENAI_KEY` /
   `QA_AI_ANTHROPIC_KEY` (the models of the [AI judge](#ai) and of [agent steps](#agent-steps),
-  once a test uses `ai_check` or `agent`), and `SLACK_WEBHOOK_URL` (optional).
-  **Variable** `E2E_SCHEDULES=true` turns the schedules on; without it they are skipped, so a fork
-  without an app to test stays quiet.
-- An `E2E` job runs in the GitHub environment named like the test environment (`staging`,
+  once a test uses `ai_check` or `agent`), `SLACK_WEBHOOK_URL` (optional), and
+  `QA_CONSOLE_INGEST_URL` / `QA_CONSOLE_INGEST_TOKEN` to follow the run live in a server console
+  (optional). **Variable** `NEMO_SCHEDULES=true` turns the schedules on; without it they are
+  skipped, so a fork without an app to test stays quiet.
+- A `nemo` job runs in the GitHub environment named like the test environment (`staging`,
   `prod`): give `prod` required reviewers there to guard it, and keep its secrets there if you
   like.
-- The app's deploy pipeline starts a run once its deploy is out; `ci/wait-for-deploy.ts` waits
-  until the expected build serves:
+- The app's deploy pipeline starts a run once its deploy is out; `nemo ci run` waits until the
+  expected build serves (`nemo ci wait-for-deploy`):
   ```bash
-  gh workflow run e2e.yml -R <owner>/<repo> -f environment=staging \
+  gh workflow run nemo.yml -R <owner>/<repo> -f environment=staging \
     -f expect_frontend_build=<tag> -f expect_api_build=<tag>
   ```
-  (or `POST /repos/<owner>/<repo>/actions/workflows/e2e.yml/dispatches` with a token that may
+  (or `POST /repos/<owner>/<repo>/actions/workflows/nemo.yml/dispatches` with a token that may
   run workflows).
 - Results: the job's Slack message on failure (on success too after a prod deploy), and the HTML
-  report, traces and results in the run's artifact `e2e-<env>-<run>` (14 days).
+  report, traces and results in the run's artifact `nemo-<env>-<run>` (14 days).
 - A run whose tests use `agent` installs Hermes Agent first, into a cached folder
   ([Agent steps](#agent-steps) → In CI); the others install nothing.
-- Not on GitHub Actions yet: the QA console's CI pages, CI runs live (`ci/ingest.mts`) and the
-  scheduled agent checks. The console reads Bitbucket Pipelines only.
+- Not on GitHub Actions yet: the QA console's CI pages and the scheduled agent checks. The
+  console reads Bitbucket Pipelines only.
+
+nemo's own repository runs only the demo this way (`.github/workflows/e2e.yml`, by hand), with
+`nemo-qa` built from the commit.
 
 ## CI (Bitbucket Pipelines)
 
-`bitbucket-pipelines.yml` runs the tests against the deployed environments; the scripts are in `ci/`.
+`npx nemo init --ci bitbucket` writes `bitbucket-pipelines.yml`, which runs the tests against the
+deployed environments through `npx nemo ci …`.
 
 | Pipeline | Started by | What it runs |
 |---|---|---|
 | `custom: e2e-staging` | the app's staging deploys (branch `develop`), or Run pipeline | profile `post-deploy` (or `smoke`) on staging |
 | `custom: e2e-prod` | prod deploys (branch `main`), or Run pipeline | profile `post-deploy` on prod; a green run is reported too |
 | `custom: e2e-prod-monitor` | a Schedule on `main` | profile `smoke` on prod |
-| `custom: e2e-sweep` | a daily Schedule on `main` | deletes leftover test data on staging and prod |
+| `custom: e2e-sweep` | a daily Schedule on `main` | `nemo ci sweep`: leftover test data on staging and prod |
 | `custom: agent-checks-staging` / `agent-checks-prod` | a Schedule (`develop` / `main`) | has the QA console run the environment's agent checks (QA Console → Agent checks) |
-| every push / pull request | automatically | Validate (no browser run); a PR can also run staging by hand |
+| every push / pull request | automatically | `nemo ci validate` (no browser run) |
 
-- Before the tests, `ci/wait-for-deploy.ts` waits (up to 15 minutes) until the frontend's
+- Before the tests, `nemo ci run` waits (up to 15 minutes) until the frontend's
   `/version.json` and the API's `/api/health` report the build passed in
   `E2E_EXPECT_FRONTEND_BUILD` / `E2E_EXPECT_API_BUILD`. If a newer build is already serving, the
-  run is skipped: that build's own run tests it.
+  run is skipped: that build's own run tests it. `nemo ci run --no-wait` waits for nothing.
 - Results: the pipeline's Tests tab (JUnit), the HTML report in the artifacts, and a Slack
-  message for every failure (`ci/notify-slack.mts`).
+  message for every failure (`nemo ci notify-slack`).
 - Secured repository variables: `QA_STAGE_EMAIL`, `QA_STAGE_PASSWORD`,
   `QA_PROD_EMAIL`, `QA_PROD_PASSWORD` (the QA accounts), `QA_AI_OPENAI_KEY` /
   `QA_AI_ANTHROPIC_KEY` (the models of the [AI judge](#ai) and of [agent steps](#agent-steps),
   once a test uses `ai_check` or `agent`) and `SLACK_WEBHOOK_URL`. An e2e step whose tests use
   `agent` installs Hermes Agent first (the `hermes` cache keeps it).
-- The app's deploy pipelines start a run with `atlassian/trigger-pipeline` (`REPOSITORY: nemo`,
-  `CUSTOM_PIPELINE_NAME: e2e-staging` or `e2e-prod`, the expected build in `PIPELINE_VARIABLES`),
-  using a repository access token of nemo with Pipelines write access.
+- The app's deploy pipelines start a run with `atlassian/trigger-pipeline` (`REPOSITORY`: the
+  test project's repository, `CUSTOM_PIPELINE_NAME: e2e-staging` or `e2e-prod`, the expected
+  build in `PIPELINE_VARIABLES`), using a repository access token of it with Pipelines write
+  access.
 - After a deploy it tested, an e2e step has the QA console run the environment's agent checks
-  (`node ci/ingest.mts agents --after-deploy` in its after-script; the prod monitor runs none).
+  (`nemo ci ingest agents --after-deploy` in its after-script; the prod monitor runs none).
   For checks on a schedule too, add a Schedule per environment in Bitbucket: the repository's
   **Pipelines** → **Schedules** (top right) → **New schedule**, branch `develop` with the pipeline
   `agent-checks-staging` (or `main` with `agent-checks-prod`), hourly, daily or weekly; the
@@ -86,33 +176,30 @@ Playwright image (`pnpm validate` checks its version in every workflow too).
 
 ## Run
 
-Packages install with pnpm 10: `npm install -g pnpm@latest-10`
-(or `brew install pnpm`). A script's arguments go straight after its name, without `--` (pnpm
-hands it on to the script): `pnpm sweep --env staging`.
+In the project (any folder inside it), with the packages installed:
 
 ```bash
-pnpm install                                                     # once
-pnpm onboard                                                     # a new machine: questions that set everything up
-pnpm onboard env                                                 # add an environment (e2e.config.yaml + its account in .env)
-pnpm exec playwright test                                        # default profile (smoke) on staging
-E2E_PROFILE=post-deploy pnpm exec playwright test                # everything, as after a deploy
-E2E_ENV=prod E2E_PROFILE=smoke pnpm exec playwright test         # another environment
-E2E_PROFILE=post-deploy pnpm exec playwright test --grep "Hero"  # narrow a profile by name or @tag
-pnpm exec playwright test --list                                 # what would run, without running it
-pnpm demo                                                        # the demo environment's tests (no .env needed)
-pnpm author --env demo "the menu leads to the pricing" --save    # AI writes a test (Writing a test with AI)
-pnpm report                                                      # HTML report: each step + its screenshot
-pnpm ui                                                          # UI mode: watch, stop and re-run tests live
-pnpm ui --profile post-deploy                                    # …with every tier (--env prod needs --confirm prod)
-pnpm validate                                                    # offline check of config, tests, templates, schemas, skills
-pnpm skills                                                      # Hermes skills: each SKILL.md from its skill.yaml
-pnpm new regression orders/checkout "Order — check out"          # new test file from the tier's scaffold
-pnpm sweep --env staging                                         # list leftover test data (dry run)
-pnpm sweep --env staging --apply                                 # …and delete it
-pnpm sweep --env staging --run <run id>                          # one run's data, whatever its age
-pnpm typecheck && pnpm format:check                              # engine code checks (pnpm format fixes)
+npx nemo test                                                  # default profile (smoke) on staging
+E2E_PROFILE=post-deploy npx nemo test                          # everything, as after a deploy
+E2E_ENV=prod E2E_PROFILE=smoke npx nemo test                   # another environment
+E2E_PROFILE=post-deploy npx nemo test --grep "Hero"            # narrow a profile by name or @tag
+npx nemo test --list                                           # what would run, without running it
+npx nemo env add                                               # add an environment (nemo.config.yaml + its account in .env)
+npx nemo author --env demo "the menu leads to the pricing" --save   # AI writes a test (Writing a test with AI)
+npx nemo report                                                # HTML report: each step + its screenshot
+npx nemo ui                                                    # UI mode: watch, stop and re-run tests live
+npx nemo ui --profile post-deploy                              # …with every tier (--env prod needs --confirm prod)
+npx nemo validate                                              # offline check of config, tests, templates, skills
+npx nemo skills                                                # Hermes skills: each SKILL.md from its skill.yaml
+npx nemo new regression orders/checkout "Order — check out"    # new test file from the tier's scaffold
+npx nemo sweep --env staging                                   # list leftover test data (dry run)
+npx nemo sweep --env staging --apply                           # …and delete it
+npx nemo sweep --env staging --run <run id>                    # one run's data, whatever its age
 ```
 
+`nemo test` runs Playwright Test from `nemo-qa`'s own `@playwright/test` with the package's
+config, in the project: reports, traces and `.auth/` land in the project, whichever folder inside
+it you start from. With pnpm, `pnpm exec nemo …` works the same; arguments go without `--`.
 
 ## QA Console
 
@@ -124,17 +211,30 @@ For the people who use it in the browser, [the console's help](console-help.md) 
 plain words (QA, no terminal); the console shows the same page at `/help`.
 
 ```bash
-pnpm console:setup       # once, and after package changes: the server's and the web app's packages, and the web build
-pnpm console             # → http://127.0.0.1:7357 (another port: pnpm console --port 7400)
+npx nemo console               # → http://127.0.0.1:7357, for this project
+npx nemo console --port 7400   # another port
+npx nemo console --check       # starts, answers /api/health once and exits (0: it works)
+```
+
+The console is the package `nemo-qa-console`. `nemo console` starts the one of exactly the
+installed `nemo-qa`'s version: the project's own when it has it (`npm i -D nemo-qa-console`),
+otherwise through `npx -y nemo-qa-console@<version>`. It hands the console the project
+(`QA_CONSOLE_PROJECT`), whose config, `.env` and plugins it reads, and whose working tree its
+local runs test. `--check` picks a free port unless `--port` names one. The console keeps
+everything in files (the project's `reports/runs/`, or the data folder of a server console), no
+database.
+
+Developing the console itself, in nemo's repository: the server (`console/server`) is a NestJS
+application with its own `package.json`, run from source through SWC; the web app
+(`console/web`) is Vue 3; both read the same HTTP contract (`console/shared/api.ts`).
+
+```bash
+pnpm console:setup       # once, and after package changes: the server's and the web app's packages, the web build, the demo
+pnpm console             # → http://127.0.0.1:7357, on examples/demo (QA_CONSOLE_PROJECT for another project)
 pnpm console:dev         # next to pnpm console: the web app with hot reload, http://127.0.0.1:7358
 pnpm console:check       # the server's types and the web app's (vue-tsc), and a build of the web app
 pnpm --dir console/server start:dev         # instead of pnpm console: restarts on server changes
 ```
-
-The server (`console/server`) is a NestJS application with its own `package.json`, run from source
-through SWC; the web app (`console/web`) is Vue 3. Both read the same HTTP contract
-(`console/shared/api.ts`). The console keeps everything in files (`reports/runs/`, or the data
-folder of a server console), no database.
 
 - **The frame:** a sidebar on the left, no header: **New run** (key `C`), **Runs**, **CI** (once
   Bitbucket is set up) and **Tests** (YAML and agent tests), then each environment with what goes
@@ -146,7 +246,7 @@ folder of a server console), no database.
   the strip then shows only that environment, with its **New run**. **All** / **Failed** narrows
   the list. There is no Environments page.
 
-- **A run** is `pnpm exec playwright test` with a folder of its own, `reports/runs/<run id>/`
+- **A run** is `nemo test` with a folder of its own, `reports/runs/<run id>/`
   (`QA_CONSOLE_DATA_DIR`; see `E2E_RUN_DIR` above): its events, log, HTML report, traces and the
   latest screenshot of each test. The console keeps the newest 30 runs (`QA_CONSOLE_KEEP_RUNS`)
   and deletes the older folders.
@@ -166,7 +266,7 @@ folder of a server console), no database.
   free; at most two runs go at once (`QA_CONSOLE_MAX_ACTIVE_RUNS`).
 - **Stop** lets the tests delete their data first (`cleanup.on_interrupt`). After 3 minutes, or
   with **Force stop**, the browsers are killed; **Clean up** then removes what the run left (the
-  same as `pnpm sweep --run <run id>`).
+  same as `nemo sweep --run <run id>`).
 - **Retry:** the failed tests (of a stopped run: the ones that did not finish), all tests again,
   or one test. A retry is a new run that links to the one it repeats; a retry of AI tests can
   skip the smoke tier they wait for.
@@ -186,21 +286,21 @@ folder of a server console), no database.
   a track, the log while they go, and once a step is over its test report (**Tests** / **Log**)
   with the failed tests and their errors. **Stop**, **Run again** (the same pipeline and
   profile, testing what is deployed now instead of waiting for a deploy) and **Clean up**
-  (`pnpm sweep --run <build number>`). The strip on Runs and New run say when CI is running on
+  (`nemo sweep --run <build number>`). The strip on Runs and New run say when CI is running on
   an environment (the sidebar's dot follows the console's own runs): both use the same QA account
   and its API limit.
 - CI needs the repository and a repository access token: in Bitbucket, the repository's **…** →
   **Settings** → **Security** → **Access tokens** → **Create access token**, with the permissions
-  **Pipelines: Read** and **Pipelines: Write** (the token is shown once). Put both in nemo's
-  `.env` as `QA_CONSOLE_BITBUCKET_REPOSITORY=<workspace>/<repository>` and
+  **Pipelines: Read** and **Pipelines: Write** (the token is shown once). Put both in the
+  project's `.env` as `QA_CONSOLE_BITBUCKET_REPOSITORY=<workspace>/<repository>` and
   `QA_CONSOLE_BITBUCKET_TOKEN=…`, and start the console again. The token stays in the
   console's server; the console asks Bitbucket only while one of its pages is open (every 20 s
   while a pipeline goes, every 5 minutes otherwise) to stay well under Bitbucket's limit of about
   1,000 requests an hour.
 - **CI runs live** (a server console): with `QA_CONSOLE_INGEST_URL` (the console's address) and
   `QA_CONSOLE_INGEST_TOKEN` (one of its `QA_CONSOLE_INGEST_TOKENS`) among the repository's
-  variables, an e2e step sends its run to the console as it goes (`ci/ingest.mts`, started by
-  `ci/run.sh`): it shows in the run list as **CI** `b<build number>` (`-2`, `-3` for a rerun of the
+  variables, an e2e step sends its run to the console as it goes (`nemo ci ingest`, started by
+  `nemo ci run`): it shows in the run list as **CI** `b<build number>` (`-2`, `-3` for a rerun of the
   step), with its tests, steps, errors and, while someone watches, its step screenshots; its
   report comes when the step ends. The console checks with Bitbucket that the pipeline is running
   (so it needs `QA_CONSOLE_BITBUCKET_TOKEN` too) and keeps the place in the stream: after a
@@ -210,7 +310,7 @@ folder of a server console), no database.
   pipeline's page. A console that is down or refuses never fails the step. The newest 30 CI runs
   are kept, apart from the console's own.
 - **CI and the console take turns** on an environment (the same QA account): before its tests an
-  e2e step asks the console for its environment (`node ci/ingest.mts wait`) and waits while a run
+  e2e step asks the console for its environment (`nemo ci ingest wait`) and waits while a run
   of the console's own goes there — up to 20 minutes, and not at all when the console does not
   answer for 30 s. From that moment until the CI run ends, the console's runs on that environment
   wait their turn (a cleanup is refused). An operator may start a run **alongside CI** in New run
@@ -222,7 +322,7 @@ folder of a server console), no database.
 (the YAML tests), **Agent check** (where the console runs them) and **Write a test**. An agent
 check: [Hermes Agent](#hermes-agent-skills) opens the app in a browser of its own and
 follows one agent test (a skill) — the skill store's ([Skill store](#skill-store)), or one in
-`hermes/skills` of the branch the run tests (or of this working copy) — the way a tester would, with one of the console's models (OpenAI's GPT-6 Luna by default where the console has the
+the project's `hermes/skills` on the branch the run tests (or in this working copy) — the way a tester would, with one of the console's models (OpenAI's GPT-6 Luna by default where the console has the
 OpenAI key, Claude Haiku 5.5 or Claude Sonnet 5.5). The same agent test can also run inside a
 YAML test, in that test's browser: an [agent step](#agent-steps). A check is a run like the others: it waits its turn on its environment, prod takes
 an operator and its name, and **Stop** ends it: Hermes gets SIGINT (its chat ends at once and
@@ -246,9 +346,9 @@ and closes the browser.
   Haiku, nine cents on Sonnet and under a cent on GPT-6 Luna (which takes about three times as
   long).
 - **From CI:** after each deploy an e2e step tested, and on the `agent-checks-*` Schedules, CI
-  asks the console (`node ci/ingest.mts agents`, with the ingest token; the console checks with
+  asks the console (`nemo ci ingest agents`, with the ingest token; the console checks with
   Bitbucket that the pipeline is running) to queue the checks its environment lists in
-  `agent_checks` (`e2e.config.yaml` of the environment's branch, e.g. `agent_checks:
+  `agent_checks` (`nemo.config.yaml` of the environment's branch, e.g. `agent_checks:
   [qa-landing-mobile]`) on the default model (GPT-6 Luna; Claude
   Haiku 5.5 where the console has no OpenAI key). They wait their turn like any run, count
   towards the day's limit, and their page says **Queued by** the pipeline; a step that asks again
@@ -259,7 +359,7 @@ and closes the browser.
 - **Clean up** removes the data the check made. The console hands Hermes `QA_DATA_PREFIX`
   (`[SMOKE] E2E <run id> `); a skill starts the title of everything it creates with it
   (`hermes/qa-shared.md`), and Clean up deletes what carries it, as for a run of the tests
-  (`pnpm sweep --run <run id>`). The nightly sweep removes what is left after a day. An
+  (`nemo sweep --run <run id>`). The nightly sweep removes what is left after a day. An
   attempt or a learner's progress stays: there is nothing to delete.
 - **Not offered yet:** skills that drive the browser from Playwright scripts of their own (a
   `scripts` folder). New run lists them with why.
@@ -284,12 +384,12 @@ write). A check (`console/server/agents/agent-run.mts`, run as the environment's
 commit's skills there, writes Hermes's config (the model; the tools `browser`, `terminal`,
 `skills`, `vision`, `todo`; Playwright's Chromium at 1440×900; whatever would need an approval is
 refused) and puts the environment's QA account into Hermes's vault for its `login_origin`
-(`e2e.config.yaml`), once per account: the browser fills the password, the agent never sees it,
+(`nemo.config.yaml`), once per account: the browser fills the password, the agent never sees it,
 and Hermes gets no `QA_*` variable. The key of the model's provider reaches the check through
 its environment and stays in `.hermes/.env` only while it runs (`ANTHROPIC_API_KEY` or
 `OPENAI_API_KEY`, as Hermes reads them; its provider `anthropic` or `openai-api`).
 
-On a Mac (`pnpm console`, `QA_CONSOLE_RUNNERS=self`) a check runs as you, with a terminal:
+On a Mac (`nemo console`, `QA_CONSOLE_RUNNERS=self`) a check runs as you, with a terminal:
 Hermes may read whatever you may, `~/.hermes/.env` with its passwords among it. The skills keep
 to the app, but a model can stray (one opened screenshots of an older run in `~/nemo-output` by a
 path it guessed). A check that nobody watches belongs on the Docker or the team's console, where
@@ -357,22 +457,21 @@ changes. One click (**Add agent test**), and nothing is left to do:
   new version, by whom and when (a Mac's console knows no one: by nobody); local and staging run
   it at once, prod once it is promoted.
 - **On a Mac without it** it writes `hermes/skills/<name>/skill.yaml` and its `SKILL.md` into the
-  working copy, as `pnpm skills` would; commit them to share the skill. **Delete…** on its page
+  project's working copy, as `nemo skills` would; commit them to share the skill. **Delete…** on its page
   removes such a folder while git does not keep it (one added and not committed).
 - **On a server without it** it keeps the skill in the console (`<data dir>/skills/<name>/`: every version, as
   it was added, by whom and when), not in git, and it runs at once on every environment. A check
   keeps the version it ran: **Run again** repeats it, a new check takes the newest. The `SKILL.md`
-  is written from the console's own `hermes/skill-template.md`, and every check attaches the one
+  is written from the console's own `hermes/skill-template.md` (its `nemo-qa`'s), and every check attaches the one
   Hermes read. A skill of the same name in a branch's repo wins on that branch (the console's is
   marked shadowed): that is how one moves into git — **skill.yaml** downloads it, commit it as
   above, and once merged the repo's runs.
 
-A template of your own is a file in `hermes/skill-templates/<id>.yaml`: a `label` (what the
-console's card says), `about` (a sentence or two on when to start from it) and `skill` (a
-skill.yaml's fields, with `[[…]]` where the author's words go). Copy one of the three to start;
-the editor checks it against `schema/skill-template.schema.json`, and `pnpm validate` fails
-while a template does not read or makes no `SKILL.md`. The console offers it once it is on the
-default environment's branch (or in this working copy).
+The templates ship in `nemo-qa` (`hermes/skill-templates/<id>.yaml`), and the console offers
+those of its own `nemo-qa`. Each has a `label` (what the console's card says), `about` (a sentence
+or two on when to start from it) and `skill` (a skill.yaml's fields, with `[[…]]` where the
+author's words go). A new one is a change to nemo ([CONTRIBUTING](../CONTRIBUTING.md)): its
+`pnpm validate` fails while a template does not read or makes no `SKILL.md`.
 
 On a Mac, the `hermes` launcher installs an environment of its own (about 640 MB, a few minutes)
 for every new Hermes home, so for each agent home. To use the install you have, point
@@ -383,7 +482,7 @@ for every new Hermes home, so for each agent home. To use the install you have, 
 
 The team keeps its skills in one place every console reads — the team's and each Mac's — instead
 of git: an S3 bucket of its own (S3-compatible; `QA_CONSOLE_SKILLS_*`, below). Only the
-skills that run Playwright scripts stay in `hermes/skills`: they are code, with packages of
+skills that run Playwright scripts stay in the project's `hermes/skills`: they are code, with packages of
 their own. The console's pages call a skill an agent test.
 
 - **In the bucket:** `<prefix>skills/<name>/meta.json` (the skill's versions, who added each and
@@ -399,7 +498,7 @@ their own. The console's pages call a skill an agent test.
 - **Staging and prod:** a new version runs at once on local and staging; prod keeps the version
   an operator promoted (its page → **Versions** → **Promote to prod**: it asks first, and
   goes into the audit log). Going back is promoting an older version. An environment's
-  `skill_channel` (`e2e.config.yaml`) says which it runs: `latest` (the default) or `prod`
+  `skill_channel` (`nemo.config.yaml`) says which it runs: `latest` (the default) or `prod`
   (prod's). A skill with no version on prod yet is not offered there, CI's checks and agent steps
   included; New run says why.
 - **Of two skills with one name** the store's runs, and the repo's is marked shadowed. The console
@@ -410,16 +509,19 @@ their own. The console's pages call a skill an agent test.
 - **A run of tests** whose agent steps name stored skills gets them the same way: the
   environment's versions are written into the run's folder (`stored-skills/`, with
   `stored-skills.json`; `E2E_STORED_SKILLS`) and recorded on the run, and a retry runs its
-  parent's. A branch older than agent steps (no `"agent-step"` in
-  `engine/console-protocol.json`) gets none.
+  parent's. A branch older than agent steps (its `nemo-qa`'s console protocol has no
+  `"agent-step"`) gets none.
+
+In the project (`npx nemo-qa-console …` with the console installed, or `npx -y
+nemo-qa-console@<version> …`; in the image, `nemo-qa-console …`):
 
 ```bash
-pnpm skills:migrate --dry-run         # what would move into the store (needs a key that may write)
-pnpm skills:migrate                   # moves the hermes/skills folders that run no scripts (v1, promoted to
-                                      # prod) and, on a server console, its own store with every version;
-                                      # what the store has already is left alone
-pnpm skills:pull                      # the store's skills into ~/.hermes/skills, for Hermes run by hand
-                                      # (--channel prod; --to <folder>)
+nemo-qa-console skills migrate --dry-run   # what would move into the store (needs a key that may write)
+nemo-qa-console skills migrate             # moves the hermes/skills folders that run no scripts (v1, promoted
+                                           # to prod) and, on a server console, its own store with every
+                                           # version; what the store has already is left alone
+nemo-qa-console skills pull                # the store's skills into ~/.hermes/skills, for Hermes run by hand
+                                           # (--channel prod; --to <folder>)
 ```
 
 Without `QA_CONSOLE_SKILLS_*` a console keeps skills as before: a Mac in its working copy, a server
@@ -430,7 +532,7 @@ in its data folder.
 QA people write tests in the console, without git (**Tests** in the sidebar). A test's id is its
 path under `tests/` (`staging/pricing.test.yaml`, folders allowed); the first folder decides which
 environments run it, as for a repository file. **New test** opens the editor: start from a
-scaffold (a tier of `scaffolds/`), type it from blank, or **Write with AI** (a panel: the
+scaffold (a tier of nemo-qa's `scaffolds/`), type it from blank, or **Write with AI** (a panel: the
 description and an environment that is not guarded start an author run, `POST /api/author-runs`,
 whose steps the panel follows; its draft, verified or not, lands in the editor, with a path when
 none was given: [Writing a test with AI](#writing-a-test-with-ai)). The editor checks the YAML at
@@ -458,7 +560,7 @@ Where the tests are kept is `QA_CONSOLE_TESTS_STORE`:
 
 | | Local console | Server console |
 |---|---|---|
-| `folder` (default) | the working tree's `tests/` itself: every file there, no versions (commit them) | `<data dir>/tests/<path>/meta.json` and `v<n>/test.yaml` |
+| `folder` (default) | the project's `tests/` itself: every file there, no versions (commit them) | `<data dir>/tests/<path>/meta.json` and `v<n>/test.yaml` |
 | `s3` | the skill store's bucket (`QA_CONSOLE_SKILLS_*`), under `<prefix>tests/`, mirrored in `<data dir>/tests-registry` | the same |
 
 A stored test has versions that never change once written. An environment runs the newest
@@ -472,11 +574,11 @@ queued, writes them into the run's folder (`stored-tests/`, with `stored-tests.j
 their versions on the run; the engine lists them beside `tests/` (`E2E_STORED_TESTS`), and a
 report names one `store:<path>@v<n>`. A retry runs its parent's versions. A stored test that does
 not load (a template the branch lacks) fails alone, as one test in its own tier; the others run. A
-branch older than the store (no `"stored-tests"` in `engine/console-protocol.json`) runs none, and
-the run says so.
+branch older than the store (its `nemo-qa`'s console protocol has no `"stored-tests"`) runs none,
+and the run says so.
 
-**CI.** `ci/run.sh` fetches them before the run (`node ci/ingest.mts stored-tests`, with
-`QA_CONSOLE_INGEST_URL` and `_TOKEN`; GitHub Actions too) into `reports/stored-tests/`. The console
+**CI.** `nemo ci run` fetches them before the run (`nemo ci stored-tests`, with
+`QA_CONSOLE_INGEST_URL` and `_TOKEN`; Bitbucket and GitHub Actions alike) into `reports/stored-tests/`. The console
 pins its first answer to the CI run (`bitbucket-<build>`, `github-<run id>`; 30 days in
 `state/ci-stored-tests/`), so a re-run step runs the same versions. A console that does not answer
 leaves a warning and the Slack line "Stored tests not fetched": the repository's tests run all the
@@ -487,7 +589,7 @@ same.
 A server console's runs reach their models through the console: each run gets
 `QA_AI_PROXY_URL` and a token valid until it ends (`QA_AI_PROXY_TOKEN`), and its model calls go to
 `POST /api/ai/complete` with only the role and the request. The console takes everything else from
-**its own** `e2e.config.yaml` — the model, `base_url`, key variable (from the console's
+**its own** project's `nemo.config.yaml` — the model, `base_url`, key variable (from the console's
 environment, e.g. `QA_AI_OPENAI_KEY`) and prices — never the branch's, so a branch cannot point the
 console's key elsewhere. It counts the cost against the run's `budget_usd_per_run` and the
 console's daily limit (`QA_CONSOLE_AI_DAILY_USD`); past either, the call is refused as "budget
@@ -575,12 +677,13 @@ an operator sees the issue's key; anyone else sees the greyed button with its re
 
 ### Console settings
 
-The console reads `QA_CONSOLE_*` once at start, from the environment or else nemo's `.env`.
+The console reads `QA_CONSOLE_*` once at start, from the environment or else its project's `.env`.
 Set up wrong, it does not start: it lists what to fix.
 
 | Setting | Default | What it sets |
 |---|---|---|
-| `QA_CONSOLE_MODE` | `local` | `local`: this Mac, nobody signs in, tests from this working copy, runs outlive the console. `server`: the team's console with sign-in, which stops its runs before it exits |
+| `QA_CONSOLE_PROJECT` | the current folder; `nemo console` sets it; the image `/project` | The console's own project (a folder with `nemo.config.yaml`): the environments, the `.env` these settings may come from, the plugins its own code (cleanups, recordings) runs with; a local console's runs test its working tree. `NEMO_ROOT` is read when it is unset. Without a project the console does not start |
+| `QA_CONSOLE_MODE` | `local` | `local`: this Mac, nobody signs in, tests from the project's working copy, runs outlive the console. `server`: the team's console with sign-in, which stops its runs before it exits |
 | `QA_CONSOLE_HOST` | `127.0.0.1`; server `0.0.0.0` | The address it listens on. A local console only listens on loopback (127.0.0.1, localhost) |
 | `QA_CONSOLE_PORT` | `7357` | Its port (`--port` wins) |
 | `QA_CONSOLE_PUBLIC_URL` | — | Server, required: where people open it, e.g. `https://qa.example.com` (https, except for 127.0.0.1 / localhost). Requests must come for this address, or for loopback while the console listens there; a page asked at another address is sent here |
@@ -588,9 +691,10 @@ Set up wrong, it does not start: it lists what to fix.
 | `QA_CONSOLE_IDP_API_URL` | — | Server, required: the app's API, e.g. `https://api.example.com` (`/api/auth`: who signed in) |
 | `QA_CONSOLE_OAUTH_CLIENT_ID` | — | Server, required: the console's public OAuth client on that IdP |
 | `QA_CONSOLE_USERS_FILE` | — | Server, required: who may use the console, and as what (below) |
-| `QA_CONSOLE_GIT_URL` | — | Server, required: the nemo repository the runs take their tests from, e.g. `https://github.com/<owner>/nemo.git` (below) |
+| `QA_CONSOLE_GIT_URL` | — | Server, required: the repository of the test project the runs take their tests from, e.g. `https://github.com/<owner>/<tests>.git` (below) |
+| `QA_CONSOLE_GIT_PATH` | the repository's root | Server: the project's folder in that repository, e.g. `qa` in an app's monorepo (below) |
 | `QA_CONSOLE_GIT_TOKEN` | — | A repository access token (**Repositories: Read**) for a private https repository |
-| `QA_CONSOLE_DATA_DIR` | `reports`; server `/data` | Where the run folders go (`<dir>/runs/`); a server also keeps its sessions and audit log (`state/`), its clone (`git/`), the packages of the commits it runs (`deps/`, hard links to pnpm's store `pnpm-store/`), Chromium for other Playwright versions (`browsers/`), run snapshots (`work/`) and the QA accounts' sessions (`auth/`, `runner-auth/`) there |
+| `QA_CONSOLE_DATA_DIR` | the project's `reports`; server `/data` | Where the run folders go (`<dir>/runs/`); a server also keeps its sessions and audit log (`state/`), its clone (`git/`), the packages of the commits it runs (`deps/`; pnpm's store `pnpm-store/`, npm's cache `npm-cache/`), Chromium for other Playwright versions (`browsers/`), run snapshots (`work/`) and the QA accounts' sessions (`auth/`, `runner-auth/`) there |
 | `QA_CONSOLE_MAX_ACTIVE_RUNS` | `2` | Runs going at once, 1–8 |
 | `QA_CONSOLE_KEEP_RUNS` | `30` | Run folders kept, 1–1000 |
 | `QA_CONSOLE_BITBUCKET_REPOSITORY` | — | CI (above): the Bitbucket repository as `<workspace>/<repository>` |
@@ -614,12 +718,13 @@ Set up wrong, it does not start: it lists what to fix.
 | `QA_CONSOLE_CLICKUP_TOKEN` | — | Issue trackers: the ClickUp bot user's personal API token |
 
 ```bash
-# server mode on this Mac against the staging IdP: the users file is a copy of
-# console/users.example.yaml with your email; its own data folder keeps pnpm console's runs apart
+# server mode on this Mac against the staging IdP, in the project (a git repository's root): the
+# users file is a copy of console/users.example.yaml with your email; its own data folder keeps the
+# local console's runs apart
 QA_CONSOLE_MODE=server QA_CONSOLE_HOST=127.0.0.1 QA_CONSOLE_PUBLIC_URL=http://127.0.0.1:7357 \
 QA_CONSOLE_IDP_URL=https://auth.staging.example.com QA_CONSOLE_IDP_API_URL=https://api.staging.example.com \
 QA_CONSOLE_OAUTH_CLIENT_ID=<client id> QA_CONSOLE_USERS_FILE=/tmp/qa-console-users.yaml \
-QA_CONSOLE_GIT_URL="$PWD" QA_CONSOLE_DATA_DIR=/tmp/qa-console pnpm console
+QA_CONSOLE_GIT_URL="$PWD" QA_CONSOLE_DATA_DIR=/tmp/qa-console npx nemo console
 ```
 
 For probes, `GET /api/health` (the process is up) and `GET /api/ready` (it takes work; 503 while it
@@ -655,20 +760,27 @@ sent there).
 ### Tests from git (server mode)
 
 A server console runs the tests of a commit, not of a working copy: each environment's branch
-(`branch` in `e2e.config.yaml`: `main` for prod, `develop` for the rest), or the branch picked in
+(`branch` in `nemo.config.yaml`: `main` for prod, `develop` for the rest), or the branch picked in
 New run (runners and operators see the branch list). The commit is fixed when the run is queued
 and kept (a ref per run) as long as the run's folder, so a retry tests the same commit and the
 run's YAML still shows after a force-push.
 
-A commit is refused (409) when it is older than the console (no `engine/console-protocol.json`,
-or another protocol version) or lacks the environment or the profile.
+The repository is the team's test project (`QA_CONSOLE_GIT_URL`), at its root or in the folder
+`QA_CONSOLE_GIT_PATH` names (an app's monorepo keeps it in `qa/`, say): a project that depends on
+`nemo-qa`. A run works in that folder of the commit.
 
 Taken from the queue, a run is **Preparing**: the commit's files go to a folder of their own, and
-its packages (`pnpm install --frozen-lockfile --ignore-scripts` from its `pnpm-lock.yaml`, shared by
-every commit with the same lockfile; the three latest sets stay) link into it. A set's files are
-hard links to pnpm's store (`<data dir>/pnpm-store`), which drops what no set uses when the console
-starts. A commit from before nemo moved to pnpm (no `pnpm-lock.yaml`) does not run: its branch
-needs a rebase on `develop`. A commit with another Playwright than the image's gets its Chromium
+its packages link into it. They come from the commit's lockfile, looked up from the project's
+folder up to the repository's root: `pnpm-lock.yaml` (`pnpm install --frozen-lockfile`) or
+`package-lock.json` (`npm ci`), both with `--ignore-scripts`; a `yarn.lock`, or none, is refused
+with what was found. A set of packages is shared by every commit with the same lockfile (the three
+latest sets stay); pnpm's files are hard links to its store (`<data dir>/pnpm-store`), which drops
+what no set uses when the console starts.
+
+A commit's tests run on the `nemo-qa` the commit installs, not the console's. A commit is refused
+(409) when it does not depend on `nemo-qa`, when its `nemo-qa` speaks another console protocol than
+the console's (`engine/console-protocol.json`, read from the installed package), or when it lacks
+the environment or the profile. A commit with another Playwright than the image's gets its Chromium
 once per version, installed by that Playwright into `<data dir>/browsers/<version>` (the two latest
 versions stay; the image's system libraries serve them). Stop works there too; a console that
 shuts down puts a preparing run back in the queue. The folder goes when the run is over. The list
@@ -683,8 +795,8 @@ account), its sessions or secrets; it writes only in its run's folder, its snaps
 sessions folder (`runner-auth/<user>`), and a staging runner cannot read prod's runs or sessions.
 Its listings of tests run as that user too, with a temporary folder of its own. The console does
 not start in this mode on a data folder that every user may write in (a runner could replace the
-console's folders there). Still, whoever may push to nemo runs code on the server, as the
-runner of the environments they may run on.
+console's folders there). Still, whoever may push to the test repository runs code on the
+server, as the runner of the environments they may run on.
 
 ### Run files on their own origin
 
@@ -701,48 +813,78 @@ console, e.g. `qa-files.example.com` (a domain of its own would keep it apart ev
 
 ### Docker
 
-The server console's image is the `Dockerfile` at the root: the console and the browsers of
-Playwright (its tag must equal `@playwright/test`; `pnpm validate` checks it), git, `tini` as
+The server console's image is `ghcr.io/miroslaws8/nemo-console:<version>` (and `:latest`),
+published with each release. It is the `Dockerfile` at the root of nemo's repository: the
+`nemo-qa-console` package of that version from npm (with its `nemo-qa`), the browsers of
+Playwright (its tag must equal `@playwright/test`; nemo's `pnpm validate` checks it), git, `tini` as
 PID 1, sudo with the runner users (`QA_CONSOLE_RUNNERS=sudo`) and Hermes Agent for the agent
 checks (pinned by `HERMES_COMMIT`; the runners run `/usr/local/bin/qa-hermes`, with the image's
-Chromium). The image is about 6 GB. It runs as `pwuser` in server
-mode and keeps everything under `/data`: give it a volume.
+Chromium). The image is about 6 GB. It runs as `pwuser` in server mode and keeps everything under
+`/data`: give it a volume.
+
+It needs your project: `QA_CONSOLE_PROJECT` is `/project` in the image, and without a
+`nemo.config.yaml` there the console does not start and says so. Build an image of your own from
+it, with the project in it:
+
+```dockerfile
+FROM ghcr.io/miroslaws8/nemo-console:0.1.0
+COPY . /project
+```
+
+or mount the project at `/project`. Its `nemo.config.yaml` gives the environments, the model
+proxy's models and the credentials' names; its `nemo.plugins.ts` the gateways, test user and
+sign-in the console's own code uses (cleanup, sweep, the recorder's login). Its `import "nemo-qa"`
+finds the image's own `nemo-qa`, so the project needs no `node_modules` in the image. The
+console's own cleanups write into `/project/reports`, `/project/test-results`, `/project/.auth`
+and `/project/.nemo`, which are `pwuser`'s; keep `.env`, `.auth/` and `reports/` out of the build
+(`.dockerignore`): the settings and secrets come from the container's environment. Runs still
+test the commits of `QA_CONSOLE_GIT_URL`, each with the `nemo-qa` it installs.
+
+In nemo's repository, the image is tried on this machine with compose:
 
 ```bash
 cp console/users.example.yaml console/users.yaml   # your email (the file is git-ignored)
-pnpm console:docker                                # builds and starts → http://127.0.0.1:7359
+pnpm console:docker                                # builds, packs, builds the image and starts → http://127.0.0.1:7359
 docker compose -f console/compose.yaml stop        # stops the runs first, as on the server
 ```
 
-`console/compose.yaml` takes nemo's `.env` and `~/.hermes/.env`, as the engine does (the IdP
-and git settings, `QA_*` for the QA accounts), and sets what the container needs itself: server mode on port 7357, published at
-`http://127.0.0.1:7359` (run files at `http://localhost:7359`, another origin), `/data` in the
-volume `qa-console-data`, the users file mounted read-only, and the image's Hermes (a
-`QA_CONSOLE_HERMES` in `.env` is for `pnpm console` on the Mac).
-Chromium gets 1 GB of shared memory, and stopping waits up to 4 minutes: the console stops its runs
-(as **Stop** does, so their tests delete their data) and exits when they are done.
+`pnpm console:docker` builds both packages, packs them (`pnpm pack:packages` → `packed/`) and
+builds the image from those tarballs instead of npm's. `console/compose.yaml` mounts
+`examples/demo` as `/project` (`NEMO_PROJECT_DIR`, an absolute path, names another project) and
+takes the project's `.env` and `~/.hermes/.env`, as the engine does (the IdP and git settings,
+`QA_*` for the QA accounts); it sets what the container needs itself: server mode on port 7357,
+published at `http://127.0.0.1:7359` (run files at `http://localhost:7359`, another origin),
+`/data` in the volume `qa-console-data`, the users file mounted read-only, and the image's Hermes
+(a `QA_CONSOLE_HERMES` in `.env` is for `nemo console` on the Mac). Chromium gets 1 GB of shared
+memory, and stopping waits up to 4 minutes: the console stops its runs (as **Stop** does, so
+their tests delete their data) and exits when they are done.
 
 ### Kubernetes
 
-Build the image from the `Dockerfile` at the repo root (`--build-arg BUILD_ID=<tag>`) and push it
-to your registry; `/api/health` tells which image runs (`build`).
-`console/deploy/qa-console.yaml` is a reference manifest, and `console/deploy/README.md` is the
-deploy guide, step by step: the minimum node, every key and where it comes from (the git host,
-the OAuth client, the models, the skill store's bucket), the Kubernetes objects, the first
-deploy, turning the skill store on, CI, and what must stay as it is.
+Build your image (`FROM ghcr.io/miroslaws8/nemo-console:<version>` with the project, above) and
+push it to your registry; `/api/health` tells which image runs (`build`).
+`console/deploy/qa-console.yaml` is a reference manifest, and
+[console/deploy/README.md](../console/deploy/README.md) is the deploy guide, step by step: the
+minimum node, every key and where it comes from (the git host, the OAuth client, the models, the
+skill store's bucket), the Kubernetes objects, the first deploy, turning the skill store on, CI,
+and what must stay as it is.
 
-## Configuration — `e2e.config.yaml`
+## Configuration — `nemo.config.yaml`
+
+The project's config, at its root (`nemo init` writes it; `nemo env add` adds an environment). A
+project with only `e2e.config.yaml`, the name before the packages, is read the same; with both,
+`nemo.config.yaml` wins.
 
 | Section | What it sets |
 |---|---|
-| `environments` | `base_url`, `api_url`, `credentials` prefix (left out: a public site, tested signed out — no login, no setups, no `track`); `login` how the login project signs in (`path` where it starts, `submit` its button's name, `done` the path the app lands on once signed in); `api_token_cookie` the session cookie whose token the API takes as a Bearer header; `device` a Playwright device its tests run as (`Pixel 7`, `iPhone 15`: screen, user agent, touch); `tests` its own folder under `tests/` (the others leave that folder out); optional `allowed_tiers` to keep tiers off an environment, `guarded: true` to ask for a confirmation before interactive runs (`pnpm ui`, the console), `branch` the server console tests it from (default `develop`), `local_only: true` for one only a developer's machine reaches (the app on localhost: the server console neither shows nor runs it), `login_origin` the origin of its sign-in page (the console's agent checks put the QA account into Hermes's vault for it), `agent_checks` the Hermes skills CI has the console run there after a deploy and on a schedule, `skill_channel` / `test_channel` which version of a stored skill or test it runs (`latest`, the default, or `prod`: the one an operator promoted), `ai: false` no AI there, `author_writes: true` where `pnpm author` may send forms ([Writing a test with AI](#writing-a-test-with-ai)) |
+| `environments` | `base_url`, `api_url`, `credentials` prefix (left out: a public site, tested signed out — no login, no setups, no `track`); `login` how the login project signs in (`path` where it starts, `submit` its button's name, `done` the path the app lands on once signed in); `api_token_cookie` the session cookie whose token the API takes as a Bearer header; `device` a Playwright device its tests run as (`Pixel 7`, `iPhone 15`: screen, user agent, touch); `tests` its own folder under `tests/` (the others leave that folder out); optional `allowed_tiers` to keep tiers off an environment, `guarded: true` to ask for a confirmation before interactive runs (`nemo ui`, the console), `branch` the server console tests it from (default `develop`), `local_only: true` for one only a developer's machine reaches (the app on localhost: the server console neither shows nor runs it), `login_origin` the origin of its sign-in page (the console's agent checks put the QA account into Hermes's vault for it), `agent_checks` the Hermes skills CI has the console run there after a deploy and on a schedule, `skill_channel` / `test_channel` which version of a stored skill or test it runs (`latest`, the default, or `prod`: the one an operator promoted), `ai: false` no AI there, `author_writes: true` where `nemo author` may send forms ([Writing a test with AI](#writing-a-test-with-ai)) |
 | `tiers` | per tier: `workers`, `retries`, `needs` (tiers that must pass first), `read_only`, `agent` (its tests may use [agent steps](#agent-steps)) |
 | `profiles` | which tiers one run includes, `global_timeout`, `ai: false` (no AI in its runs) |
 | `default_profile` | the profile of a bare run |
 | `safety` | `data_prefix` (the title prefix of everything the tests create), `protected_titles` (never deleted) |
 | `cleanup` | `on_pass` / `on_fail` / `on_interrupt`: `delete` or `keep` the data a test created |
 | `error_monitor` | `auto_check` (end every test with the error check), `ignore` (regexes of known, accepted errors) |
-| `sweeper` | `older_than`, `max_deletes` for `pnpm sweep` |
+| `sweeper` | `older_than`, `max_deletes` for `nemo sweep` |
 | `ai` | the models AI features use (`models`) and their roles: `judge`, `author`, `agent`, with `budget_usd_per_run` ([AI](#ai)) |
 
 Each tier is its own Playwright project: `ai` needs `smoke`, so AI credits are never spent on a
@@ -751,7 +893,7 @@ deploy whose smoke tests fail. A read-only tier may not create data: no creating
 
 ## AI
 
-The `ai` section of `e2e.config.yaml` names the models AI features use, by role, and works with
+The `ai` section of `nemo.config.yaml` names the models AI features use, by role, and works with
 any model: `protocol: openai` speaks the OpenAI-compatible API (OpenAI, and through `base_url`
 OpenRouter, Gemini's OpenAI endpoint, vLLM, LM Studio, Ollama at `http://localhost:11434/v1` with
 `key: null`), `protocol: anthropic` Anthropic's. A model must have `vision: true` to judge (it gets
@@ -796,7 +938,7 @@ nothing more is asked. In CI (`CI` set) a run whose tests use `ai_check` while t
 key stops at start (listing tests does not), so a forgotten secret is not mistaken for passing
 checks; a missing escalation key only skips the escalation. `ai: false` on an environment or a profile turns AI off
 there (prod here); with AI off, `ai_check` only attaches the screenshot and the question. A local
-QA console (`pnpm console`) runs with this machine's `.env`, so its runs are judged like the CLI's;
+QA console (`nemo console`) runs with the project's `.env`, so its runs are judged like the CLI's;
 a server console's runs get no AI keys: they ask through the console ([Model proxy](#model-proxy)). In the
 console a test's `ai_check` step shows what the AI decided once the test ends (yes, no, unsure, did
 not judge, or off, with how sure and why); the row opens on each look the judge took and the
@@ -823,8 +965,8 @@ tester would, with the skill's checks, screenshots and report.
     safety: read_only         # the default; records_activity needs side_effects, as in a skill
 ```
 
-`tests/demo/agent-landing.test.yaml` is the example of a skill by name: `goto: /`, then
-`agent: qa-landing-mobile` on the Pixel 7 page; `tests/demo/agent-inline.test.yaml` writes the
+The demo's `tests/agent-landing.test.yaml` is the example of a skill by name: `goto: /`, then
+`agent: qa-landing-mobile` on the Pixel 7 page; its `tests/agent-inline.test.yaml` writes the
 agent's part in the test. A skill is the way to share one agent plan between tests, and to run it
 on its own as an [agent check](#agent-checks); a part only this test needs is written in it.
 
@@ -839,13 +981,13 @@ else the agent finds, each `WARNING:` line of its report and each check not answ
 skill: the tier with `agent: true`, `read_only` or `records_activity` only (`creates_data` is
 refused at its line), the write guard, the time cap, the `agent` note (which says "written in the
 test" in the console) and `ai review` when it cannot run. `arguments` is handed to the agent after
-the environment, as with a skill. `pnpm validate` and the console's check read it like any step,
+the environment, as with a skill. `nemo validate` and the console's check read it like any step,
 its mistakes at its line (`fail_iff` is an unknown field; a step with both `skill` and `do` is
-refused), and `pnpm schema` gives editors its fields. A console hands a stored test with one only
-to a commit whose engine knows it (`inline-agent-step` in `engine/console-protocol.json`); an older
-branch's run leaves it out, with a note on the run (merge develop into it).
+refused), and the editor schemas give its fields. A console hands a stored test with one only
+to a commit whose `nemo-qa` knows it (`inline-agent-step` in its console protocol); an older
+branch's run leaves it out, with a note on the run (upgrade its `nemo-qa`).
 
-**Which skills.** The repo's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
+**Which skills.** The project's (`hermes/skills/<name>/skill.yaml`), or in a console's run the skill
 store's version for the environment's `skill_channel`, which the console writes into the run's
 folder (`stored-skills/`, `E2E_STORED_SKILLS`) and records on the run; a retry runs the versions
 its parent ran, taken from the store again (never from the parent's folder). A version the store
@@ -864,12 +1006,12 @@ app (its site or `api_url`; telemetry paths aside) adds an `ai review` note nami
 <skill> is read-only: the engine blocked what it tried to write: POST /…", and the step goes on
 (an error toast the app shows right after a blocked request is not held against the test). A
 `records_activity` skill has its prompt only: it is meant to record the account's own activity,
-which the engine cannot tell apart from other writes. `pnpm validate` and the console's check refuse an unknown skill, or one that creates data,
+which the engine cannot tell apart from other writes. `nemo validate` and the console's check refuse an unknown skill, or one that creates data,
 at its line. CI has the repo's skills only: it fetches stored tests, not stored skills, so a
 stored test whose agent step names a skill only the store has does not load there.
 
 **Where it runs.** Only in a tier with `agent: true` (`ai` here: it spends AI credits, runs after
-a green smoke tier and never retries); elsewhere `pnpm validate` refuses it (`tier "smoke" does
+a green smoke tier and never retries); elsewhere `nemo validate` refuses it (`tier "smoke" does
 not allow agent (set tiers.smoke.agent: true)`). Its model is `ai.agent`:
 
 ```yaml
@@ -912,8 +1054,8 @@ guarded environment (`QA_CONSOLE_MAX_ACTIVE_RUNS: 1`), or give each runner a net
 of its own.
 
 **The skill, attached.** The step fills the skill in for a test's browser
-(`renderSkill(…, "attached")`: the same `skill.yaml` and `hermes/skill-template.md` as
-`pnpm skills`). Hermes starts from the current page, does not log in or open the vault, uses this
+(`renderSkill(…, "attached")`: the same `skill.yaml` and nemo-qa's `hermes/skill-template.md` as
+`nemo skills`). Hermes starts from the current page, does not log in or open the vault, uses this
 tab only (no new tab, no named session), and ends with `RESULT: FAIL — the test's session was
 lost` when a page asks it to sign in. The step attaches what Hermes read as
 `agent-<n>-SKILL.md`.
@@ -928,7 +1070,7 @@ Hermes's session only to read what it spent and deletes it at once (it holds the
 transcript); Hermes's stream is what it keeps and attaches. Run through Hermes's launcher script
 (`~/.hermes/hermes-agent/.hermes/bin/hermes`), Hermes prepared a runtime of its own in every new
 home before the chat started: about 380 MB and 14 s, which a console's run would pay for each
-agent step. The installed venv's `hermes` (what the Dockerfile and `ci/install-hermes.sh` link,
+agent step. The installed venv's `hermes` (what the Dockerfile and `nemo ci install-hermes` link,
 and what [Agent tests](#agent-tests) points `QA_CONSOLE_HERMES` at on a Mac) is expected not to
 prepare one per home; that is not measured yet. Point `QA_HERMES` and `QA_CONSOLE_HERMES` at the
 venv's `bin/hermes`. Under `reports/agent-steps` a home is kept and used again by the next local
@@ -952,10 +1094,11 @@ out of time** or **Agent did not run**, the skill and the model, why, each check
 row shows it, the screenshots, and **The agent's report**, folded.
 
 **Hermes.** The step runs `QA_HERMES` (a path), else `hermes` on the PATH; a console's runs get
-`QA_CONSOLE_HERMES`. **In CI** `ci/run.sh` asks `ci/uses-agent.ts` whether the run's tests use
-`agent`; only then it installs Hermes Agent (`ci/install-hermes.sh`: the Dockerfile's
-`ARG HERMES_COMMIT`, into `~/.cache/nemo-hermes/<commit>` or `QA_HERMES_CACHE`, never
-`~/.hermes`) and sets `QA_HERMES`. Both CIs cache that folder, keyed on the Dockerfile; the first
+`QA_CONSOLE_HERMES`. **In CI** `nemo ci run` asks whether the run's tests use `agent` (`nemo ci
+uses-agent`); only then it installs Hermes Agent (`nemo ci install-hermes`: the commit nemo-qa
+pins, `HERMES_COMMIT` in `engine/hermes/version.ts`, the image's too, into
+`~/.cache/nemo-hermes/<commit>` or `QA_HERMES_CACHE`, never `~/.hermes`) and sets `QA_HERMES`.
+Both CIs cache that folder, keyed on `package.json` (where the `nemo-qa` version is); the first
 install takes a minute or two. A run without agent steps installs nothing. The model key is the one
 CI already has (`QA_AI_OPENAI_KEY`, `QA_AI_ANTHROPIC_KEY`).
 
@@ -963,7 +1106,7 @@ CI already has (`QA_AI_OPENAI_KEY`, `QA_AI_ANTHROPIC_KEY`).
 
 ```bash
 E2E_ENV=demo E2E_PROFILE=post-deploy QA_HERMES=<path to hermes> \
-  pnpm exec playwright test -g "an agent finds nothing broken"   # QA_AI_OPENAI_KEY in .env
+  npx nemo test -g "an agent finds nothing broken"   # in the demo project; QA_AI_OPENAI_KEY in .env
 ```
 
 One run of the demo took about three minutes, the home's first preparation included, saved 5
@@ -974,11 +1117,11 @@ screenshots and cost about 8 cents on GPT-6 Luna.
 Describe what to check; the AI walks it in a browser with nemo's own steps and writes the test:
 
 ```bash
-pnpm author --env demo "On a phone, the FAQ question about where data lives opens its answer"
-pnpm author --env staging "the contact form sends a message" --verify 2 --save
+npx nemo author --env demo "On a phone, the FAQ question about where data lives opens its answer"
+npx nemo author --env staging "the contact form sends a message" --verify 2 --save
 ```
 
-- **How:** the project `<env>:author` (`engine/author.spec.ts`) opens the site signed in, on the
+- **How:** the Playwright project `<env>:author` (`engine/author.spec.ts`) opens the site signed in, on the
   environment's device, and shows the model the screen and the ARIA snapshot; the model calls one
   step at a time (`goto`, `click`, `fill`, `press`, `expect…`, `ai_check`) and sees the page again.
   A step that fails is not kept. When the goal is reached it adds the assertions that prove it
@@ -1020,8 +1163,8 @@ pnpm author --env staging "the contact form sends a message" --verify 2 --save
   - **New run → Write a test**: the run page shows the author's steps live, then the result, the
     verification and the draft's YAML; **Add to tests** saves a verified draft into the
     [test store](#test-store), at `tests/<the environment's folder, else authored>/<name>`,
-    never over a test that is there (with the default `folder` store on a Mac: the working
-    tree's `tests/`, to commit), **Write it again** starts over.
+    never over a test that is there (with the default `folder` store on a Mac: the project's
+    `tests/`, to commit), **Write it again** starts over.
 
   On a server console the author's model calls go through the [model proxy](#model-proxy). API:
   `POST /api/author-runs` `{ env, goal }`, `GET /api/runs/<id>/author`,
@@ -1031,7 +1174,7 @@ pnpm author --env staging "the contact form sends a message" --verify 2 --save
 
 ```yaml
 suite: Landing pages on a phone           # like describe()
-tier: smoke                               # smoke | regression | ai (e2e.config.yaml tiers)
+tier: smoke                               # smoke | regression | ai (nemo.config.yaml tiers)
 tags: [demo, mobile]                      # --grep @mobile
 setup: []                                 # like beforeEach(): data through the API (see Setups)
 each: { as: section, from: data/demo-pages.yaml } # like test.each(): one test per row
@@ -1047,14 +1190,17 @@ tests:
         unless: section.plain             # skip the step when the row's variable is truthy
 ```
 
-`tests/demo/` is the working example: the public landing of edplay.ai on a phone
-(environment `demo`, `pnpm demo`), no account and no `.env` needed. `pnpm demo` runs the smoke
-tier; `agent-landing.test.yaml` and `agent-inline.test.yaml` (tier `ai`, profile `post-deploy`)
-also need Hermes and a model key ([Agent steps](#agent-steps)).
+The demo's `tests/` (`npx nemo init --example`) is the working example: the public landing of
+edplay.ai on a phone (environment `demo`), no account and no `.env` needed. `npx nemo test` runs
+its smoke tier; `agent-landing.test.yaml` and `agent-inline.test.yaml` (tier `ai`, profile
+`post-deploy`) also need Hermes and a model key ([Agent steps](#agent-steps)).
 
-Add `# yaml-language-server: $schema=../../schema/test-file.schema.json` at the top for
-autocompletion and inline errors in the editor. Folders under `tests/` follow the tiers by
-convention; the `tier` field is what counts.
+The editor completes and checks test files with no line of their own: `nemo init` maps
+`tests/**/*.test.yaml`, `templates/**/*.template.yaml`, the config and the skills to the schemas
+in `.nemo/schema/` (`.vscode/settings.json`, for the YAML extension), and `nemo test`, `nemo
+validate` and `nemo schema` write those schemas whenever they are missing or out of date (they
+hold the project's own steps, setups, templates and kinds). Folders under `tests/` follow the
+tiers by convention; the `tier` field is what counts.
 
 ## Steps
 
@@ -1115,8 +1261,8 @@ whatever the setups set (below). A number in the path picks a list item: `${orde
 A setup prepares a test's data before it runs, through the app's API: a fresh record, titled with
 the data prefix and registered for cleanup (mode `creates`), or one that already exists (mode
 `readonly`); it puts what the test needs into a variable, e.g. `${order.url}`. None ship — they
-are the app's own. A setup is a file in `engine/setups/` with `defineSetup({ name, mode, params,
-run })` and one line in `engine/setups/index.ts`; `pnpm schema` then offers it in the editor.
+are the app's own: `defineSetup({ name, mode, params, run })` in the project's
+`nemo.plugins.ts` ([Plugins](#plugins)); the editor schemas offer it at once.
 
 ```yaml
 setup: [order]                                   # like beforeEach()
@@ -1130,19 +1276,19 @@ A read-only tier may not use a creating setup, and an environment without an acc
 - Everything a test creates is named `<data_prefix><run id> <test title>` (`${test.data_title}`)
   and registered: setups do it themselves; data made through the UI is registered with
   `- track: { kind: order, title: "${test.data_title}" }`.
-- The kinds are the app's: one **gateway** per kind in `engine/cleanup/gateways.ts` reads a record
-  back by id, lists the test user's own and deletes one, through the app's API
-  (`ApiClient`: `get`, `find`, `post`, `delete`). Who the test user is comes from one hook,
-  `fetchTestUserId` in `engine/cleanup/test-user.ts`. None ship; until they are written, `track`
-  refuses every kind and `pnpm sweep` has nothing to look for.
+- The kinds are the app's: one **gateway** per kind in `nemo.plugins.ts` (`gateways`,
+  [Plugins](#plugins)) reads a record back by id, lists the test user's own and deletes one,
+  through the app's API (`ApiClient`: `get`, `find`, `post`, `delete`). Who the test user is
+  comes from one hook, `testUserId` there. None ship; until they are written, `track` refuses
+  every kind and `nemo sweep` has nothing to look for.
 - The run id is the CI build number, or `c<date>-<time>-<random>` for a local run.
 - After the test, per `cleanup` in the config: a passing test deletes its data; a failing one
   keeps it and the report lists it under "kept for debugging"; a test interrupted by a stopped run
   (Ctrl+C, the console's Stop) follows `on_interrupt` (delete).
 - Before deleting, the record is read again and must still start with the prefix, not be
   protected and belong to the test user — anything else is skipped and reported, never deleted
-  (`engine/cleanup/guard.ts`).
-- `pnpm sweep` deletes the test user's prefixed leftovers older than `sweeper.older_than`;
+  (`engine/cleanup/guard.ts`). A gateway is only ever called through that guard.
+- `nemo sweep` deletes the test user's prefixed leftovers older than `sweeper.older_than`;
   `--run <run id>` takes one run's data instead, whatever its age. Without `--apply` it only
   lists them, it stops if there are more than `max_deletes`, and `--json` prints one JSON object.
 
@@ -1152,7 +1298,7 @@ Built-in variables: `${env.name}`, `${env.base_url}`, `${run.id}`, `${run.timest
 ## Templates — reusable blocks of steps
 
 A template (`templates/**/*.template.yaml`) is a named block of steps with typed params; a test
-calls it like a step. Example, `templates/demo/menu-link.template.yaml`:
+calls it like a step. Example, the demo's `templates/menu-link.template.yaml`:
 
 ```yaml
 template: open_menu_link                           # becomes a step keyword
@@ -1173,47 +1319,122 @@ steps:                                             # a default makes a param opt
   (`${section.…}`, what the setups set) is the test's own variables, shared in both directions.
 - Templates may call templates; params are checked when the files load (missing, unknown, wrong
   type) and again at run time for `${…}` values. Calls that loop are rejected.
-- `pnpm schema` adds every template, with its params, to the editor autocompletion.
+- The editor schemas hold every template, with its params, for autocompletion.
 
 ## New test from a scaffold
 
-`pnpm new <tier> <path> ["Suite name"]` copies `scaffolds/<tier>.test.yaml` to
-`tests/<tier>/<path>.test.yaml` with the suite name and schema line filled in. `pnpm validate`
-also checks that every scaffold still makes a valid test.
+`npx nemo new <tier> <path> ["Suite name"]` copies nemo-qa's `scaffolds/<tier>.test.yaml` to
+`tests/<tier>/<path>.test.yaml` with the suite name filled in.
 
 ## Adding a step
 
-1. `defineStep({ keyword, schema, describe, run })` in `engine/steps/`.
-2. Register it in `engine/steps/index.ts`.
-3. `pnpm schema` to refresh the editor schemas (`pnpm validate` fails while they are stale).
+A step of your own is `defineStep({ keyword, schema, describe, run })` in `steps` of
+`nemo.plugins.ts` ([Plugins](#plugins)); set `observesOnly: true` when it only looks at the page
+(a rate-limit replay may then run it again). Its keyword may not be a built-in step's. The next
+`nemo test`, `nemo validate` or `nemo schema` puts it into the editor schemas. A step every
+project would want belongs in nemo itself (`engine/steps/`, [CONTRIBUTING](../CONTRIBUTING.md)).
+
+## Plugins
+
+The app's own code lives in the project, never in `node_modules`: one file at its root,
+`nemo.plugins.ts` (or `nemo.plugins.js` / `.mjs`; the first found is loaded), that `nemo init`
+writes empty. Every part is optional:
+
+| Part | What it is |
+|---|---|
+| `setups` | `defineSetup(…)`: records a test creates or finds before it runs (`setup:`, [Setups](#setups)) |
+| `gateways` | one per kind of record the tests create: `{ kind, fetch, listOwned, remove }` ([Test data and cleanup](#test-data-and-cleanup)) |
+| `testUserId` | `async (api) => number`: the id the app's records name their owner by; cleanup and `nemo sweep` need it |
+| `steps` | `defineStep(…)`: YAML step keywords of your own ([Adding a step](#adding-a-step)) |
+| `signIn` | `async ({ page, environment, credentials }) => …`: a sign-in other than the email + password form (`login` in the config), e.g. SSO or several steps; nemo saves the session after it |
+
+```ts
+import { definePlugins, defineSetup, z } from "nemo-qa";
+import type { IResourceGateway } from "nemo-qa";
+
+const orderSchema = z.object({ id: z.number(), title: z.string(), owner_id: z.number() });
+
+const orders: IResourceGateway = {
+  kind: "order",
+  fetch: async (api, id) => {
+    const order = await api.find(`/api/orders/${id}`, orderSchema);
+    return order && { kind: "order", id: order.id, title: order.title, ownerId: order.owner_id,
+                      createdAt: null, trashed: false };
+  },
+  listOwned: async (api, ownerId) =>
+    (await api.get(`/api/orders?owner=${ownerId}`, z.array(orderSchema))).map((order) => ({
+      kind: "order", id: order.id, title: order.title, ownerId: order.owner_id,
+      createdAt: null, trashed: false,
+    })),
+  remove: (api, record) => api.delete(`/api/orders/${record.id}`),
+};
+
+const order = defineSetup({
+  name: "order",
+  mode: "creates",
+  params: z.object({ as: z.string().default("order") }),
+  run: async ({ as }, { api, resources, variables }) => {
+    // ${test.data_title}: the data prefix, the run id and the test's title (cleanup finds it).
+    const { data_title: title } = z.object({ data_title: z.string() }).parse(variables.test);
+    const created = await api.post("/api/orders", { title }, orderSchema);
+    resources.track({ kind: "order", id: created.id, title, url: null });
+    variables[as] = { id: created.id, url: `/orders/${created.id}` }; // ${order.url}
+  },
+});
+
+export default definePlugins({
+  setups: [order],
+  gateways: [orders],
+  testUserId: async (api) => (await api.get("/api/me", z.object({ id: z.number() }))).id,
+});
+```
+
+- **What `nemo-qa` exports** for it: `definePlugins`, `defineSetup`, `defineStep`, zod's `z` and
+  Playwright's `expect` (so the project installs neither, and gets the instances the engine
+  uses), and the types (`IResourceGateway`, `IRegisteredSetup`, `IRegisteredStep`,
+  `IEnvironment`, `ISignInArgs`, `IRunContext`, `ApiClient`, …). Everything else in the package
+  is the engine's own, with no promise between versions.
+- **Checked when it loads**, once per process: each part must have its shape, and a mistake is one
+  line naming the file and the part (`nemo.plugins.ts: testUserId …`), not a stack trace from a
+  registry. A file that throws is reported the same way. A step keyword, setup name or gateway
+  kind that is already taken (a built-in step, or twice in the file) is refused.
+- **Safety stays the engine's:** cleanup and `nemo sweep` call a gateway's `remove` only through
+  `engine/cleanup/guard.ts` (the prefix, the protected titles, the test user's ownership,
+  re-read live), never around it.
+- **TypeScript** needs no build: Playwright's own transform loads it in the test processes, and
+  `tsx` (a dependency of `nemo-qa`) in the CLI and the console (validate, sweep, cleanup, the
+  recorder).
 
 ## Hermes agent skills
 
-`hermes/` holds the `qa-*` skills for [Hermes Agent](https://github.com/NousResearch/hermes-agent):
-an AI agent that drives the browser from the command line for exploratory checks.
-`hermes/qa-shared.md` is the contract every skill follows: environments, vault login, safety
-rules, screenshots, marking what is wrong.
+A project's `hermes/skills/` holds its `qa-*` skills for
+[Hermes Agent](https://github.com/NousResearch/hermes-agent): an AI agent that drives the browser
+from the command line for exploratory checks. What every skill shares ships in `nemo-qa`
+(`node_modules/nemo-qa/hermes/`): `qa-shared.md`, the contract every skill follows
+(environments, vault login, safety rules, screenshots, marking what is wrong),
+`skill-template.md`, `qa-mark.js` and the skill templates.
 
-The repo ships one: `qa-landing-mobile`, the edplay.ai landing on a phone (environment `demo`,
-no login) — the same page the YAML tests in `tests/demo/` check, looked at the way a tester
-would. Start your own from a skill template (`hermes/skill-templates/`, or the console's Tests →
-**Agent** → **New agent test**). A skill runs on its own, as an [agent check](#agent-checks), or
-inside a YAML test, as an [agent step](#agent-steps).
+The demo has one: `qa-landing-mobile`, the edplay.ai landing on a phone (environment `demo`,
+no login) — the same page the demo's YAML tests check, looked at the way a tester would. Start
+your own from a skill template (the console's Tests → **Agent** → **New agent test**). A skill
+runs on its own, as an [agent check](#agent-checks), or inside a YAML test, as an
+[agent step](#agent-steps).
 
 ```bash
-bash hermes/install.sh                       # links the skills into ~/.hermes (backs up what was there)
+bash node_modules/nemo-qa/hermes/install.sh   # in the project: links its skills and the shared files into ~/.hermes (backs up what was there)
 hermes -z "/qa-landing-mobile demo" --accept-hooks
 ```
 
-- Edit the skills here: `~/.hermes/skills/qa-*` are symlinks to this folder. Most skills are in
-  the QA console's [skill store](#skill-store): `pnpm skills:pull` writes them into
-  `~/.hermes/skills` (`QA_CONSOLE_SKILLS_*` in `.env`; for this a key that may read is enough).
+- Edit the skills in the project: `~/.hermes/skills/qa-*` are symlinks to its `hermes/skills`.
+  Most skills are in the QA console's [skill store](#skill-store): `nemo-qa-console skills pull`
+  writes them into `~/.hermes/skills` (`QA_CONSOLE_SKILLS_*` in `.env`; for this a key that may
+  read is enough).
 - Logins come from the Hermes vault (`hermes vault add` per login origin); the script-based skills
   read `QA_<ENV>_EMAIL` / `_PASSWORD` from `~/.hermes/.env`.
 - Screenshots go to `~/nemo-output/smoke-screens/<env>/<skill>/`; make `~/nemo-output` a symlink before
   installing to keep them elsewhere.
 - What a skill finds wrong on a page it also shows marked: before a `<name>-marked.png` screenshot
-  the agent loads `hermes/qa-mark.js` into the page and frames each problem in red, draws a
+  the agent loads nemo-qa's `hermes/qa-mark.js` into the page and frames each problem in red, draws a
   dashed "Missing" frame where something should be, or a banner for what has no place on the
   screen (the shared contract → Marking what is wrong). The marks live in the agent's browser
   only. A skill needs no code of its own for it; one that should also show what it found asks for
@@ -1221,16 +1442,16 @@ hermes -z "/qa-landing-mobile demo" --accept-hooks
 
 ### Writing a skill
 
-A skill is a folder `hermes/skills/<name>/` with two files: `skill.yaml`, what the skill does
-(edit this one), and `SKILL.md`, the file Hermes reads, which `pnpm skills` writes from it
-(never edit it by hand). What every skill shares is Markdown: `hermes/skill-template.md` holds the
+A skill is a folder `hermes/skills/<name>/` in the project with two files: `skill.yaml`, what the
+skill does (edit this one), and `SKILL.md`, the file Hermes reads, which `nemo skills` writes from
+it (never edit it by hand). What every skill shares is Markdown in `nemo-qa`: `hermes/skill-template.md` holds the
 base of every `SKILL.md` (the safety paragraph, Setup and the arguments, the Screenshots and Report
 sections), and `hermes/qa-shared.md` the rules all of them follow (environments, the vault
 login, test data, browser mechanics).
 
 ```bash
-pnpm skills        # after changing a skill.yaml or the template: writes the SKILL.md files
-pnpm validate      # fails while a SKILL.md is out of date or a skill.yaml is wrong (CI runs it)
+npx nemo skills      # after changing a skill.yaml (or upgrading nemo-qa): writes the SKILL.md files
+npx nemo validate    # fails while a SKILL.md is out of date or a skill.yaml is wrong (CI runs it)
 ```
 
 | Field | What it says |
@@ -1249,18 +1470,18 @@ pnpm validate      # fails while a SKILL.md is out of date or a skill.yaml is wr
 | `pass_if`, `fail_if`, `not_a_failure` | when it passes (any of; none: whenever no FAIL case holds), when it fails (any of), what does not fail it |
 
 Long texts: `>-` joins their lines into one, `|-` keeps them (a list, a table or a code block in a
-step). The editor completes and checks the fields (the `# yaml-language-server: $schema=…` line on
-top). A new skill goes into the [skill store](#skill-store): the team's console →
+step). The editor completes and checks the fields (`nemo init` maps `hermes/skills/*/skill.yaml`
+to its schema). A new skill goes into the [skill store](#skill-store): the team's console →
 [Tests](#agent-tests) → **Agent** → **New agent test** starts one from a description, a template
 or a copy in a form (or takes the file) and checks it;
-local and staging run it at once, prod once promoted, and `agent_checks` in `e2e.config.yaml` has
+local and staging run it at once, prod once promoted, and `agent_checks` in `nemo.config.yaml` has
 CI run it. Only a skill that runs Playwright scripts goes into git: copy a folder, name it
-`qa-…` (the folder name is the skill's), change its `skill.yaml`, run `pnpm skills` and
+`qa-…` (the folder name is the skill's), change its `skill.yaml`, run `nemo skills` and
 commit both files; the QA console offers it in New run once its branch has it.
 
 ## Side effects
 
-The demo (`tests/demo/`) only reads a public site. Your own creating setups and `track` make
+The demo (`examples/demo`) only reads a public site. Your own creating setups and `track` make
 `[SMOKE] E2E …` records (deleted after a pass, kept after a failure). The smoke tier only reads,
 the `ai` tier spends the app's AI credits (and its agent steps the model's). `E2E_ENV=prod` runs the same tiers on prod unless
 `allowed_tiers` says otherwise.

@@ -1,15 +1,16 @@
 # QA console on Kubernetes
 
-Everything a server console needs, in order: keys, settings and steps. `qa-console.yaml` here is
-a reference manifest, checked on a cluster (k3s) with the image from this repo; adapt the host
-names, namespace, ingress class and registry to your cluster.
+Everything a server console needs, in order: keys, settings, the image and steps.
+`qa-console.yaml` here is a reference manifest, checked on a cluster (k3s); adapt the host names,
+namespace, ingress class and registry to your cluster.
 
 ## What it is
 
-One pod: the console (`<registry>/qa-console:<tag>`, built from the `Dockerfile` at the repo
-root). People sign in with their account of the app under test (its OAuth 2 IdP); runs test
-commits of this repository fetched from git and run in the pod (Playwright and Chromium are in
-the image), as users of their own through sudo (`qa-runner`, `qa-runner-guarded` for guarded
+One pod: the console (`<registry>/qa-console:<tag>`, your team's image: nemo's
+`ghcr.io/miroslaws8/nemo-console:<version>` with your test project in it, see
+[The image](#the-image)). People sign in with their account of the app under test (its OAuth 2
+IdP); runs test commits of your test project's repository, fetched from git and run in the pod
+(Playwright and Chromium are in the image), as users of their own through sudo (`qa-runner`, `qa-runner-guarded` for guarded
 environments such as prod). The image also holds Hermes Agent, the LLM agent of the agent checks
 (about 6 GB in all). Run files (reports, traces, screenshots) are served at a second host name
 (`qa-files.example.com` below). All state is on one volume at `/data`; optionally the skills live
@@ -30,20 +31,69 @@ One run at a time (`QA_CONSOLE_MAX_ACTIVE_RUNS: "1"`), which is what the referen
 Two runs at a time (`"2"`): add 3 GiB to the memory request and the limit, so a node of 4 vCPU,
 16 GB RAM; see [Sizing](#sizing).
 
+## The image
+
+nemo publishes `ghcr.io/miroslaws8/nemo-console:<version>` (and `:latest`) with every release:
+the `nemo-qa-console` package of that version (and its `nemo-qa`), Playwright's Chromium, git,
+Hermes Agent, and the runner users and sudo rules. It has no tests of its own: the console needs
+its own project, the team's test project (a folder with `nemo.config.yaml`), at `/project`
+(`QA_CONSOLE_PROJECT=/project` is set). Its config gives the environments, the model proxy and the
+credentials' names; its `nemo.plugins.ts` the cleanup gateways, the test user and the sign-in of
+the console's own code (cleanups, the sweep, recordings). Runs do not use it: each run tests a
+commit of `QA_CONSOLE_GIT_URL` with the packages that commit installs. Without a project the
+console does not start and says so.
+
+Build the team's image in the test project's repository (the project's folder, or the
+`QA_CONSOLE_GIT_PATH` folder of an app's repository):
+
+```dockerfile
+# Dockerfile: the same version as the project's nemo-qa
+FROM ghcr.io/miroslaws8/nemo-console:0.1.0
+COPY . /project
+```
+
+```text
+# .dockerignore: the project's code only, never this machine's state or secrets
+node_modules
+.env
+.auth
+reports
+test-results
+.nemo
+```
+
+```bash
+docker build --build-arg BUILD_ID=<tag> --tag <registry>/qa-console:<tag> .
+docker push <registry>/qa-console:<tag>
+```
+
+- The project needs no `node_modules` in the image: a plugin's `import "nemo-qa"` resolves to the
+  console's own `nemo-qa`. Keep the project's `nemo-qa` and the image at the same version, so the
+  console's code and the runs agree.
+- `/project/reports`, `test-results`, `.auth` and `.nemo` are the console's (`pwuser`) to write:
+  the image makes them; keep them out of the copy (the `.dockerignore` above).
+- Instead of baking it in, the project can be mounted at `/project` (a volume with a checkout).
+- On a developer's machine, `pnpm console:docker` in nemo's repository builds the image from the
+  working tree and runs it with the demo as its project (`console/compose.yaml`).
+
 ## 1. Before you start: what to make, and where it goes
 
 ### 1.1 The git host
 
-The console clones the tests from `QA_CONSOLE_GIT_URL`. For a private repository over https, a
-token that may read it goes into `QA_CONSOLE_GIT_TOKEN`.
+The console clones the tests from `QA_CONSOLE_GIT_URL`, the repository of your test project. When
+the project is a folder of that repository (an app's monorepo: `qa/`), name it in
+`QA_CONSOLE_GIT_PATH`; its packages are installed from the lockfile found from that folder up to
+the repository's root (`pnpm-lock.yaml` or `package-lock.json`; yarn is not supported). A commit
+must depend on `nemo-qa`. For a private repository over https, a token that may read it goes into
+`QA_CONSOLE_GIT_TOKEN`.
 
 The CI tab reads Bitbucket Pipelines (`console/server/sources/`): a **repository access token**
 with **Pipelines: Read** and **Write** → `QA_CONSOLE_BITBUCKET_TOKEN`, and the repository as
 `<workspace>/<repository>` → `QA_CONSOLE_BITBUCKET_REPOSITORY`. Without them the console works
 and its CI tab says CI is not set up.
 
-**Repository variables** for `bitbucket-pipelines.yml` (Repository settings → Pipelines →
-Repository variables):
+**Repository variables** for the project's `bitbucket-pipelines.yml` (`npx nemo init --ci
+bitbucket` writes it; Repository settings → Pipelines → Repository variables):
 
 | Variable | Value | Secured |
 |---|---|---|
@@ -118,7 +168,8 @@ QA_CONSOLE_IDP_URL: https://auth.staging.example.com
 QA_CONSOLE_IDP_API_URL: https://api.staging.example.com
 QA_CONSOLE_OAUTH_CLIENT_ID: "<client id>"   # from 1.2
 QA_CONSOLE_USERS_FILE: /config/users.yaml
-QA_CONSOLE_GIT_URL: https://github.com/<owner>/nemo.git
+QA_CONSOLE_GIT_URL: https://github.com/<owner>/<tests>.git
+# QA_CONSOLE_GIT_PATH: qa                # the project's folder in that repository, if not the root
 QA_CONSOLE_MAX_ACTIVE_RUNS: "1"
 # QA_CONSOLE_BITBUCKET_REPOSITORY: <workspace>/<repository>   # the CI tab, with its token
 # QA_CONSOLE_AI_DAILY_USD: "20"           # the console's whole AI, a day
@@ -170,7 +221,7 @@ the skill store's endpoint. Allow them where egress is restricted.
 
 ## 3. The first deploy
 
-1. **Build and push the image:**
+1. **Build and push the image** ([The image](#the-image)):
    ```bash
    docker build --build-arg BUILD_ID=<tag> --tag <registry>/qa-console:<tag> .
    docker push <registry>/qa-console:<tag>
@@ -182,10 +233,10 @@ the skill store's endpoint. Allow them where egress is restricted.
    curl https://qa.example.com/api/ready    # 200 (503 while it shuts down)
    ```
 3. **Sign in** at `https://qa.example.com` with an account of `users.yaml`.
-4. **A test run:** **New run** → **Scripted tests** → demo → `smoke`: it passes, and its report
-   opens on `qa-files.example.com`.
-5. **An agent check:** **New run** → **Agent check** → `qa-landing-mobile` → demo: it passes, for
-   about a cent.
+4. **A test run:** **New run** → **Scripted tests** → an environment → `smoke` (with the demo,
+   `npx nemo init --example`: demo): it passes, and its report opens on `qa-files.example.com`.
+5. **An agent check:** **New run** → **Agent check** → a skill of the project (the demo's
+   `qa-landing-mobile` → demo): it passes, for about a cent.
 
 ## 4. Turn the skill store on (after step 3)
 
@@ -195,11 +246,11 @@ the skill store's endpoint. Allow them where egress is restricted.
 2. **Move the skills in**, once:
    ```bash
    kubectl exec -it deploy/qa-console [-n <namespace>] -- \
-     pnpm --silent --dir console/server skills:migrate --dry-run
+     nemo-qa-console skills migrate --dry-run
    kubectl exec -it deploy/qa-console [-n <namespace>] -- \
-     pnpm --silent --dir console/server skills:migrate
+     nemo-qa-console skills migrate
    ```
-   It puts in the image's `hermes/skills` folders that run no Playwright scripts (those with
+   It puts in the project's `hermes/skills` (`/project/hermes/skills`) folders that run no Playwright scripts (those with
    scripts stay in git) and the console's own `/data/skills` with all their versions. What the
    bucket has already is left alone, so it may run again.
 3. **Check:** **Tests** (kind Agent) lists them as `Store v1 · Prod v1`, their git copies shadowed.
@@ -210,14 +261,14 @@ the skill store's endpoint. Allow them where egress is restricted.
 1. **The variables** of 1.1: `QA_CONSOLE_INGEST_URL`, and `QA_CONSOLE_INGEST_TOKEN` equal to one of
    the Secret's `QA_CONSOLE_INGEST_TOKENS`.
 2. **Check:** the next run of `e2e-staging` shows in the console's **CI** tab as it goes, and
-   afterwards CI queues the environment's agent checks (`agent_checks` in `e2e.config.yaml`).
+   afterwards CI queues the environment's agent checks (`agent_checks` in `nemo.config.yaml`).
 3. **The Schedules:** the repository's **Pipelines** → **Schedules** → **New schedule**: branch
    `develop` with `agent-checks-staging`, and `main` with `agent-checks-prod` (hourly, daily or
    weekly). The pipelines must be on those branches.
 
 ## 6. A developer's machine
 
-`.env` at the repo root (git-ignored):
+`.env` at the test project's root (git-ignored):
 
 ```bash
 # the skill store: the same bucket, the developers' key from 1.4
@@ -230,9 +281,12 @@ QA_CONSOLE_ANTHROPIC_API_KEY=<…>
 ```
 
 ```bash
-pnpm console:setup && pnpm console         # http://127.0.0.1:7357
-pnpm skills:pull                            # the store's skills for Hermes run by hand (~/.hermes/skills)
+npx nemo console                            # http://127.0.0.1:7357
+npx nemo-qa-console skills pull             # the store's skills for Hermes run by hand (~/.hermes/skills)
 ```
+
+`npx nemo-qa-console` runs the project's own `nemo-qa-console` (`npm i -D nemo-qa-console`, the
+version of its `nemo-qa`).
 
 ## 7. After a deploy
 
