@@ -3,7 +3,7 @@ import { Controller, Get, Inject, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { gatewayKinds } from "../../../engine/cleanup/gateways";
 import { loadE2eConfig } from "../../../engine/config";
-import { DEFAULT_ENVIRONMENT } from "../../../engine/environment";
+import { defaultEnvironmentName } from "../../../engine/environment";
 import type {
   IBranch,
   ICatalogTest,
@@ -118,7 +118,7 @@ export class SystemController {
         tiers: profile.tiers,
         description: profile.description ?? null,
       })),
-      defaultEnvironment: DEFAULT_ENVIRONMENT,
+      defaultEnvironment: defaultEnvironmentName(config.environments),
       defaultProfile: config.default_profile,
       testsFrom: this.workspace.testsFrom,
       commitUrl: this.workspace.commitUrl(),

@@ -79,13 +79,12 @@ function prepareCheck(
 ): IPreparedCheck {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-run-"));
   const fakeDir = path.join(dir, "fake");
-  const hermesSource = path.join(dir, "hermes");
-  fs.mkdirSync(path.join(hermesSource, "skills", SKILL), { recursive: true });
-  fs.writeFileSync(
-    path.join(hermesSource, "skills", SKILL, "SKILL.md"),
-    skillMd
-  );
-  fs.writeFileSync(path.join(hermesSource, "qa-shared.md"), "# Shared\n");
+  const skillsFolder = path.join(dir, "hermes", "skills");
+  const sharedFolder = path.join(dir, "nemo-qa", "hermes");
+  fs.mkdirSync(path.join(skillsFolder, SKILL), { recursive: true });
+  fs.mkdirSync(sharedFolder, { recursive: true });
+  fs.writeFileSync(path.join(skillsFolder, SKILL, "SKILL.md"), skillMd);
+  fs.writeFileSync(path.join(sharedFolder, "qa-shared.md"), "# Shared\n");
   const home = path.join(dir, "home");
   const config: IAgentRunConfig = {
     runId: "run-1",
@@ -101,7 +100,8 @@ function prepareCheck(
     hermes: writeFakeHermes(fakeDir, scenario),
     home,
     hermesHome: path.join(home, ".hermes"),
-    hermesSource,
+    skillsFolder,
+    sharedFolder,
     storedSkill: null,
     maxTurns: 30,
     runBudgetSeconds: 600,

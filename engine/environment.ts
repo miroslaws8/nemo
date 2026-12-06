@@ -76,8 +76,32 @@ function withoutTrailingSlash(url: string): string {
   return url.replace(/\/$/, "");
 }
 
+/**
+ * The environment a run without E2E_ENV targets: staging; in a config without staging that has
+ * one environment, not guarded, that one (the demo project's `demo`).
+ */
+export function defaultEnvironmentName(
+  environments: Record<string, { guarded: boolean }>
+): string {
+  const names = Object.keys(environments);
+  const [only] = names;
+  if (
+    !(DEFAULT_ENVIRONMENT in environments) &&
+    names.length === 1 &&
+    only !== undefined &&
+    environments[only]?.guarded === false
+  ) {
+    return only;
+  }
+  return DEFAULT_ENVIRONMENT;
+}
+
 export function selectedEnvironmentName(): string {
-  return (process.env.E2E_ENV ?? DEFAULT_ENVIRONMENT).toLowerCase();
+  const named = process.env.E2E_ENV;
+  if (named !== undefined) {
+    return named.toLowerCase();
+  }
+  return defaultEnvironmentName(loadE2eConfig().environments);
 }
 
 /** An environment from e2e.config.yaml; QA_<NAME>_URL / _API override it. */

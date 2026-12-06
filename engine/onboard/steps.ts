@@ -6,6 +6,7 @@ import {
   type IOnboardSection,
   type IOnboardSectionId,
 } from "../types";
+import { packagePath } from "../paths";
 import { missingAiKeys } from "./ai-keys";
 import { commandVersion, runCaptured, runInherited } from "./commands";
 import { runEnvironmentStep } from "./environment-step";
@@ -152,7 +153,7 @@ async function hermesSection(): Promise<"continue"> {
     await withSpinner(
       "Linking the skills",
       "Skills linked into ~/.hermes",
-      () => runCaptured("bash", ["hermes/install.sh"])
+      () => runCaptured("bash", [packagePath("hermes", "install.sh")])
     );
   }
   return "continue";

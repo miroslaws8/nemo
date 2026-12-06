@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Links the app's Hermes skills, their shared contract and the page-marking helper from this repo
-# into ~/.hermes, so Hermes runs exactly what is committed here (edit the skills in the repo). Safe
-# to run again.
+# Links a project's Hermes skills (its hermes/skills), and the shared contract and page-marking
+# helper nemo-qa ships beside this script, into ~/.hermes, so Hermes runs exactly what the project
+# commits (edit the skills there). Safe to run again.
+#   bash node_modules/nemo-qa/hermes/install.sh [project folder]   (default: NEMO_ROOT, else here)
 set -euo pipefail
 
 HERMES_DIR="$HOME/.hermes"
 QA_OUTPUT_DIR="$HOME/nemo-output"
-REPO_HERMES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACKAGE_HERMES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${1:-${NEMO_ROOT:-.}}" && pwd)"
+SKILLS_DIR="$PROJECT_DIR/hermes/skills"
 BACKUP_DIR="$HERMES_DIR/backup-$(date +%Y%m%d-%H%M%S)"
 
 # Points $2 at $1. A real file or folder already at $2 is moved to the backup folder first.
@@ -24,16 +27,17 @@ link() {
 }
 
 mkdir -p "$HERMES_DIR/skills"
-link "$REPO_HERMES_DIR/qa-shared.md" "$HERMES_DIR/qa-shared.md"
-link "$REPO_HERMES_DIR/qa-mark.js" "$HERMES_DIR/qa-mark.js"
-for skill in "$REPO_HERMES_DIR"/skills/qa-*/; do
+link "$PACKAGE_HERMES_DIR/qa-shared.md" "$HERMES_DIR/qa-shared.md"
+link "$PACKAGE_HERMES_DIR/qa-mark.js" "$HERMES_DIR/qa-mark.js"
+for skill in "$SKILLS_DIR"/qa-*/; do
+  [ -d "$skill" ] || continue
   link "${skill%/}" "$HERMES_DIR/skills/$(basename "$skill")"
 done
 
 # Skills that drive the browser from a script carry their own Playwright dependencies.
-for scripts in "$REPO_HERMES_DIR"/skills/*/scripts; do
+for scripts in "$SKILLS_DIR"/*/scripts; do
   if [ -f "$scripts/pnpm-lock.yaml" ]; then
-    echo "installing ${scripts#"$REPO_HERMES_DIR"/}"
+    echo "installing ${scripts#"$PROJECT_DIR"/}"
     (cd "$scripts" && pnpm install --frozen-lockfile --silent && pnpm exec playwright install chromium)
   fi
 done
@@ -47,4 +51,4 @@ fi
 
 echo "Done. Credentials stay in the Hermes vault and $HERMES_DIR/.env (QA_* keys), never here."
 # Most skills live in the QA console's skill store, not in git: pnpm skills:pull writes them in.
-echo "Skills from the skill store: pnpm skills:pull (QA_CONSOLE_SKILLS_* in nemo's .env; docs/guide.md → Skill store)."
+echo "Skills from the skill store: pnpm skills:pull (QA_CONSOLE_SKILLS_* in the project's .env; docs/guide.md → Skill store)."

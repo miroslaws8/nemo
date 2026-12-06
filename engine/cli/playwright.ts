@@ -19,6 +19,17 @@ export function playwrightConfig(): string {
   );
 }
 
+/**
+ * A Playwright command line (its arguments after the CLI) with the engine's config: `test …`
+ * gets `--config <engine config>` after the subcommand; any other command is left as it is.
+ */
+export function withEngineConfig(args: readonly string[]): string[] {
+  const [command, ...rest] = args;
+  return command === "test"
+    ? [command, "--config", playwrightConfig(), ...rest]
+    : [...args];
+}
+
 /** `playwright test` with the engine's config and the person's arguments, run in the project. */
 export function playwrightTest(
   argv: readonly string[],
@@ -27,7 +38,7 @@ export function playwrightTest(
 ): IProcessCommand {
   return {
     program: process.execPath,
-    args: [playwrightCli(), "test", "--config", playwrightConfig(), ...argv],
+    args: [playwrightCli(), ...withEngineConfig(["test", ...argv])],
     cwd: root,
     env: { ...env, NEMO_ROOT: root },
   };

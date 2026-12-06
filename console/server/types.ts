@@ -699,8 +699,10 @@ export interface IAgentRunConfig {
   // The environment's agent home (HOME) and its Hermes home inside (HERMES_HOME).
   home: string;
   hermesHome: string;
-  // hermes/ of the run's tests: the skills and their shared contract.
-  hermesSource: string;
+  // hermes/skills of the run's tests, and the hermes/ folder of nemo-qa holding the files every
+  // skill shares (the contract, the marking helper).
+  skillsFolder: string;
+  sharedFolder: string;
   // The folder of a skill from the console's store (its SKILL.md), which replaces the commit's
   // skill of that name; null: the commit's skill runs.
   storedSkill: string | null;

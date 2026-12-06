@@ -134,12 +134,13 @@ export function prepareHermesHome(hermesHome: string): void {
 }
 
 /**
- * The repo's skills (hermes/skills) replace the last run's links (Hermes's own skills are
- * folders); `own` (skill name → folder) puts a folder in place of the repo's skill of that name.
+ * The project's skills (its hermes/skills, `skillsFolder`; none when it has no such folder)
+ * replace the last run's links (Hermes's own skills are folders); `own` (skill name → folder) puts
+ * a folder in place of the project's skill of that name.
  */
 export function linkSkills(
   hermesHome: string,
-  hermesSource: string,
+  skillsFolder: string,
   own: Record<string, string>
 ): void {
   const skillsDir = path.join(hermesHome, "skills");
@@ -150,10 +151,10 @@ export function linkSkills(
       fs.unlinkSync(entry);
     }
   }
-  const source = path.join(hermesSource, "skills");
-  for (const name of fs.readdirSync(source)) {
-    if (fs.statSync(path.join(source, name)).isDirectory()) {
-      fs.symlinkSync(path.join(source, name), path.join(skillsDir, name));
+  const names = fs.existsSync(skillsFolder) ? fs.readdirSync(skillsFolder) : [];
+  for (const name of names) {
+    if (fs.statSync(path.join(skillsFolder, name)).isDirectory()) {
+      fs.symlinkSync(path.join(skillsFolder, name), path.join(skillsDir, name));
     }
   }
   for (const [name, folder] of Object.entries(own)) {
@@ -165,10 +166,10 @@ export function linkSkills(
   }
 }
 
-/** hermes/'s SHARED_FILES, linked into the Hermes home. */
+/** SHARED_FILES of nemo-qa's hermes/ folder (`sharedFolder`), linked into the Hermes home. */
 export function linkSharedFiles(
   hermesHome: string,
-  hermesSource: string
+  sharedFolder: string
 ): void {
   for (const name of SHARED_FILES) {
     const link = path.join(hermesHome, name);
@@ -177,7 +178,7 @@ export function linkSharedFiles(
       fs.unlinkSync(link);
     }
     // An older commit may not have it yet.
-    const source = path.join(hermesSource, name);
+    const source = path.join(sharedFolder, name);
     if (fs.existsSync(source)) {
       fs.symlinkSync(source, link);
     }

@@ -99,8 +99,7 @@ interface IOpenStep {
 // The SKILL.md Hermes reads: the console's stored skill's, else the commit's.
 function skillFileOf(config: IAgentRunConfig): string {
   return path.join(
-    config.storedSkill ??
-      path.join(config.hermesSource, "skills", config.skill),
+    config.storedSkill ?? path.join(config.skillsFolder, config.skill),
     "SKILL.md"
   );
 }
@@ -127,7 +126,8 @@ const CONFIG_TEXTS = [
   "hermes",
   "home",
   "hermesHome",
-  "hermesSource",
+  "skillsFolder",
+  "sharedFolder",
   "windowSize",
 ] as const;
 const CONFIG_NUMBERS = ["maxTurns", "runBudgetSeconds"] as const;
@@ -412,10 +412,10 @@ class AgentCheck {
     // A skill from the console's store: in place of the commit's of that name.
     linkSkills(
       config.hermesHome,
-      config.hermesSource,
+      config.skillsFolder,
       config.storedSkill === null ? {} : { [config.skill]: config.storedSkill }
     );
-    linkSharedFiles(config.hermesHome, config.hermesSource);
+    linkSharedFiles(config.hermesHome, config.sharedFolder);
     const settings = hermesConfig(
       {
         model: {

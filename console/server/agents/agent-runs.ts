@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { loadE2eConfig } from "../../../engine/config";
 import { buildEnvironment } from "../../../engine/environment";
+import { packagePath } from "../../../engine/paths";
 import type { ISkillChannel } from "../../../engine/types";
 import {
   parseSkillSource,
@@ -340,7 +341,10 @@ export class AgentRuns implements IRunKind {
       hermes: this.settings.hermes,
       home,
       hermesHome: path.join(home, ".hermes"),
-      hermesSource: path.join(prepared.cwd, path.dirname(AGENT_SKILLS_DIR)),
+      skillsFolder: path.join(prepared.cwd, AGENT_SKILLS_DIR),
+      // The contract and the marking helper ship in nemo-qa: the console's own (a snapshot's
+      // installed nemo-qa once the server mode installs it, Task 9).
+      sharedFolder: packagePath("hermes"),
       storedSkill,
       maxTurns: AGENT_MAX_TURNS,
       runBudgetSeconds: AGENT_RUN_BUDGET_SECONDS,

@@ -16,7 +16,7 @@ test("addEnvironment adds the entry last and keeps every comment and the order",
   const text = addEnvironment(CONFIG_TEXT, "uat", BASE);
   const names = Object.keys(environmentsOf(text));
   assert.deepEqual(names, [...Object.keys(environmentsOf(CONFIG_TEXT)), "uat"]);
-  assert.ok(text.startsWith("# yaml-language-server: $schema="));
+  assert.ok(text.startsWith(`${CONFIG_TEXT.split("\n")[0]}\n`));
   const comments = CONFIG_TEXT.split("\n").filter((line) =>
     line.trim().startsWith("#")
   );

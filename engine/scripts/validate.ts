@@ -12,6 +12,7 @@ import {
 } from "../json-schemas";
 import { loadTestSuites, parseTestSuite } from "../loader";
 import { PACKAGE_ROOT, packagePath, projectPath, projectRoot } from "../paths";
+import { plugins } from "../plugins";
 import { resolveRun } from "../run-selection";
 import { renderScaffold, scaffoldPath } from "../scaffolds";
 import { buildSkillFiles, findBrokenSkillTemplates } from "../skills";
@@ -103,11 +104,13 @@ function writeSchemas(): string[] {
 }
 
 // nemo's own repository keeps a copy in schema/ for the console's web app (its build reads it): it
-// must match what `pnpm schema` writes. Checked only when the repository validates itself.
+// must match what `pnpm schema` writes. Checked only from nemo's source (an installed package has
+// no console/web), for a project whose plugins add nothing to them (the demo, the unit fixture).
 function findStaleRepositorySchemas(): string[] {
+  const own = plugins();
   if (
-    projectRoot() !== PACKAGE_ROOT ||
-    !fs.existsSync(packagePath("console", "web"))
+    !fs.existsSync(packagePath("console", "web")) ||
+    own.steps.length + own.setups.length + own.gateways.length > 0
   ) {
     return [];
   }

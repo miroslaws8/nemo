@@ -76,15 +76,17 @@ function fixture(
   overrides: Partial<IAgentStepPlan> = {}
 ): IFixture {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-step-"));
-  const hermesSource = path.join(root, "hermes");
-  const skillFolder = path.join(hermesSource, "skills", SKILL);
+  const sharedFolder = path.join(root, "nemo-qa", "hermes");
+  const skillsFolder = path.join(root, "hermes", "skills");
+  const skillFolder = path.join(skillsFolder, SKILL);
   fs.mkdirSync(path.join(skillFolder, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(skillFolder, "SKILL.md"), "the check rendering");
   fs.writeFileSync(path.join(skillFolder, "skill.yaml"), "title: Demo\n");
   fs.writeFileSync(path.join(skillFolder, "scripts", "helper.py"), "pass\n");
-  fs.mkdirSync(path.join(hermesSource, "skills", "qa-other"));
-  fs.writeFileSync(path.join(hermesSource, "qa-shared.md"), "# shared\n");
-  fs.writeFileSync(path.join(hermesSource, "qa-mark.js"), "(() => 1)()\n");
+  fs.mkdirSync(path.join(skillsFolder, "qa-other"));
+  fs.mkdirSync(sharedFolder, { recursive: true });
+  fs.writeFileSync(path.join(sharedFolder, "qa-shared.md"), "# shared\n");
+  fs.writeFileSync(path.join(sharedFolder, "qa-mark.js"), "(() => 1)()\n");
   const fakeDir = path.join(root, "fake");
   const hermes = writeFakeHermes(fakeDir, scenario);
   const plan: IAgentStepPlan = {
@@ -115,7 +117,8 @@ function fixture(
       QA_DEMO_URL: "https://demo.example.com",
       QA_DATA_PREFIX: "[SMOKE] E2E r1 ",
     },
-    hermesSource,
+    skillsFolder,
+    sharedFolder,
     usdPerMillion: { input: 1, output: 10 },
     chatEnded: async () => undefined,
     ...overrides,

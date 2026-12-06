@@ -7,7 +7,7 @@ import {
   skillWriterRequest,
 } from "../../../engine/ai/skill-writer";
 import { loadE2eConfig } from "../../../engine/config";
-import { DEFAULT_ENVIRONMENT } from "../../../engine/environment";
+import { defaultEnvironmentName } from "../../../engine/environment";
 import { SKILL_NAME_PATTERN } from "../../../engine/skill-schema";
 import { skillFields } from "../../../engine/skills";
 import type { IAiSettings, IRunSpend } from "../../../engine/types";
@@ -35,7 +35,7 @@ function writingSetup(): IWritingSetup | string {
   const config = loadE2eConfig();
   const settings = resolveAiSettingsFrom(
     config,
-    DEFAULT_ENVIRONMENT,
+    defaultEnvironmentName(config.environments),
     config.default_profile
   );
   if (settings === null || settings.author === null) {

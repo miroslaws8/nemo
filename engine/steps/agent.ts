@@ -29,10 +29,15 @@ import {
   runHermesInStep,
 } from "../hermes/step";
 import { messageOf } from "../hermes/text.mts";
-import { projectPath } from "../paths";
+import { packagePath } from "../paths";
 import { runPaths } from "../run-dir";
 import { runId } from "../run-info";
-import { parseSkillSource, renderSkill, SKILL_TEMPLATE_PATH } from "../skills";
+import {
+  parseSkillSource,
+  renderSkill,
+  SKILL_TEMPLATE_PATH,
+  skillsDirectory,
+} from "../skills";
 import type {
   IAgentNote,
   IAgentStepResult,
@@ -474,7 +479,8 @@ export const agentStep = defineStep({
             // What the titles of anything the skill creates start with (hermes/qa-shared.md).
             QA_DATA_PREFIX: `${loadE2eConfig().safety.data_prefix}${runId()} `,
           },
-          hermesSource: projectPath("hermes"),
+          skillsFolder: skillsDirectory(),
+          sharedFolder: packagePath("hermes"),
           usdPerMillion: role.usdPerMillion,
           chatEnded: () => noteStrays(context, port),
         },

@@ -1,0 +1,12 @@
+{
+  "name": "nemo-demo",
+  "private": true,
+  "description": "The nemo demo: YAML tests of a public landing on a phone, run by nemo-qa from this repository.",
+  "scripts": {
+    "test": "nemo test",
+    "validate": "nemo validate"
+  },
+  "devDependencies": {
+    "nemo-qa": "link:../.."
+  }
+}

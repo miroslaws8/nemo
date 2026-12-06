@@ -1,4 +1,5 @@
-import { DEFAULT_ENVIRONMENT } from "../../../engine/environment";
+import { loadE2eConfig } from "../../../engine/config";
+import { defaultEnvironmentName } from "../../../engine/environment";
 import {
   parseSkillSource,
   parseSkillTemplate,
@@ -204,7 +205,11 @@ export class SkillCatalog {
   }
 
   private sourceOf(ref: string | null): Promise<IRunSource> {
-    return this.workspace.resolve(DEFAULT_ENVIRONMENT, null, ref);
+    return this.workspace.resolve(
+      defaultEnvironmentName(loadE2eConfig().environments),
+      null,
+      ref
+    );
   }
 
   private pick(

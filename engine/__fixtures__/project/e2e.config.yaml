@@ -1,8 +1,6 @@
-# yaml-language-server: $schema=./schema/config.schema.json
-#
-# What runs where. Each test file declares a tier; a profile picks the tiers for one run:
-#   E2E_ENV=staging E2E_PROFILE=post-deploy pnpm exec playwright test
-# A bare `pnpm exec playwright test` runs default_profile on staging.
+# The project the unit tests run in (pnpm unit sets NEMO_ROOT here): an app's three environments
+# and the demo, whose tests are tests/demo. It keeps the older name, e2e.config.yaml, on purpose:
+# the fallback is read as nemo.config.yaml is.
 
 environments:
   # Your app: replace these hosts. Each signs in with its QA account (credentials: QA_<NAME>_EMAIL

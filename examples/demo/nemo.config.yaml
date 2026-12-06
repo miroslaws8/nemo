@@ -1,0 +1,102 @@
+# The demo project (`npx nemo init --example` copies it): the public landing of edplay.ai on a
+# phone. Its one environment has no account (no credentials), so it signs in nowhere and creates
+# nothing: it runs right after the install, with no .env. A bare `npx nemo test` runs it (the only
+# environment of a config without staging is the default one); its ai tier spends AI credits.
+#   npx nemo test                          the smoke tier
+#   E2E_PROFILE=post-deploy npx nemo test  smoke and ai (agent steps: Hermes and a model key)
+
+environments:
+  demo:
+    base_url: https://edplay.ai
+    device: Pixel 7 # Chromium with a phone's screen, user agent and touch
+    allowed_tiers: [smoke, ai]
+
+tiers:
+  smoke:
+    description: Read-only checks; also the scheduled prod monitor.
+    read_only: true
+    workers: 2
+    retries: 1
+  regression:
+    description: Creates test data through the API and the UI; no AI credits.
+    workers: 2
+    retries: 1
+  ai:
+    description: AI generation spends credits, so it waits for a green smoke tier and never retries.
+    workers: 2
+    retries: 0
+    needs: [smoke]
+    agent: true # its tests may hand the page to Hermes (`agent` steps)
+
+profiles:
+  smoke:
+    description: Fast and read-only.
+    tiers: [smoke]
+    global_timeout: 15m
+  post-deploy:
+    description: Everything; runs after each deploy to staging or prod.
+    tiers: [smoke, regression, ai]
+    global_timeout: 60m
+
+default_profile: smoke
+
+safety:
+  # Titles of everything the tests create start with this; nothing else is ever deleted.
+  data_prefix: "[SMOKE] E2E "
+  # Never deleted, whatever the prefix rule says (shared fixtures).
+  protected_titles: []
+
+# What happens to the data a test created (nemo.plugins.ts → gateways) once it finishes.
+# Deletion re-reads each record first: the title prefix and the test user as owner must match.
+cleanup:
+  on_pass: delete
+  on_fail: keep # left for debugging; the sweeper removes it later
+  on_interrupt: delete # a run stopped by hand (Ctrl+C, the console's Stop) cleans up after itself
+
+# What counts as an error during a test: API 5xx/401/403, leaving the app (a login redirect),
+# error toasts and destructive alerts. auto_check fails a test that ends with any of them.
+error_monitor:
+  auto_check: true
+  ignore: [] # regular expressions for known, harmless records, e.g. "^401 GET /api/notifications"
+
+# nemo sweep: deletes leftovers of the test user that are older than this.
+sweeper:
+  older_than: 1d
+  max_deletes: 50 # more candidates than this means something is off: stop and say so
+
+# The models AI features use, by role (docs/guide.md → AI). Any OpenAI-compatible server works
+# (base_url: OpenRouter, Gemini, Ollama at http://localhost:11434/v1 with key: null, vLLM, …), and
+# Anthropic's API. `key` names the QA_* variable holding the API key (.env, CI secrets); a model
+# whose key is not set judges nothing: CI stops at start, elsewhere ai_check is marked for review.
+ai:
+  models:
+    fast:
+      protocol: openai
+      model: gpt-6-luna
+      key: QA_AI_OPENAI_KEY
+      vision: true
+      usd_per_million: { input: 0.1, output: 0.5 }
+    # The same model for tool calling (nemo author): OpenAI's reasoning models take tools in Chat
+    # Completions only without reasoning. `params` go into the request as they are.
+    tools:
+      protocol: openai
+      model: gpt-6-luna
+      key: QA_AI_OPENAI_KEY
+      vision: true
+      params: { reasoning_effort: none }
+      usd_per_million: { input: 0.1, output: 0.5 }
+    strong:
+      protocol: anthropic
+      model: claude-sonnet-5-5
+      key: QA_AI_ANTHROPIC_KEY
+      vision: true
+      usd_per_million: { input: 2, output: 10 }
+  # ai_check: the model that judges, the one asked when it stays unsure, how sure an answer must
+  # be, how many more looks before escalating, and whether a confident "fail" fails the step.
+  judge: { model: fast, escalate_to: strong, min_confidence: 0.7, retries: 2, blocking: true }
+  budget_usd_per_run: 1 # past it, AI answers nothing more in this run
+  # nemo author: the model that walks a described case and writes its test (tool calling + vision).
+  author: { model: tools, max_actions: 30 }
+  # agent steps: the model Hermes runs a skill with in the test's own browser (OpenAI through a
+  # server console's proxy), its turns and its time cap per step (a minute more and it is stopped).
+  agent: { model: tools }

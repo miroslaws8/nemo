@@ -382,10 +382,10 @@ export async function runHermesInStep(
       fs.rmSync(earlier, { recursive: true, force: true });
     }
     prepareHermesHome(hermesHome);
-    linkSkills(hermesHome, plan.hermesSource, {
+    linkSkills(hermesHome, plan.skillsFolder, {
       [plan.skill.name]: placeSkill(plan),
     });
-    linkSharedFiles(hermesHome, plan.hermesSource);
+    linkSharedFiles(hermesHome, plan.sharedFolder);
     const settings = hermesConfig(
       {
         model: plan.model,

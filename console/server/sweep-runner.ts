@@ -3,6 +3,7 @@ import { sweepErrorSchema, sweepReportSchema } from "../shared/api";
 import type { ISweepResult } from "../shared/types";
 import { HttpError } from "./http-error";
 import { runCommand } from "./process-control";
+import { withEngineConfig } from "../../engine/cli/playwright";
 import { PLAYWRIGHT_CLI } from "./settings";
 import type { ICommandLine } from "./types";
 
@@ -81,7 +82,7 @@ export async function logInFor(
   const result = await runCommand(
     ownNode([
       PLAYWRIGHT_CLI,
-      "test",
+      ...withEngineConfig(["test"]),
       `--project=${env}:login`,
       "--reporter=line",
     ]),

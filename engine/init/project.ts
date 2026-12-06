@@ -53,6 +53,9 @@ export const YAML_SCHEMAS: Record<string, string[]> = {
 const NOT_COPIED = new Set([
   "node_modules",
   "package.json",
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "yarn.lock",
   ".auth",
   "reports",
   "test-results",

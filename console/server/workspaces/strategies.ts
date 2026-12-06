@@ -15,6 +15,7 @@ import type {
 } from "../../shared/types";
 import { listTests } from "../catalog";
 import { HttpError } from "../http-error";
+import { withEngineConfig } from "../../../engine/cli/playwright";
 import { PLAYWRIGHT_CLI } from "../settings";
 import type {
   ICommandLine,
@@ -102,9 +103,13 @@ function cliIn(folder: string): string {
   return path.join(folder, "node_modules", "@playwright", "test", "cli.js");
 }
 
-// The working tree's Playwright, run by the console's own user.
+// The working tree's Playwright, run by the console's own user in the project, with the engine's
+// config (the project has none of its own: `nemo test` passes it the same way).
 function ownPlaywright(args: string[]): ICommandLine {
-  return { program: process.execPath, args: [PLAYWRIGHT_CLI, ...args] };
+  return {
+    program: process.execPath,
+    args: [PLAYWRIGHT_CLI, ...withEngineConfig(args)],
+  };
 }
 
 // A commit's page on the hosts nemo may live on; null for any other.

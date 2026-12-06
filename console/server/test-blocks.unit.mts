@@ -93,7 +93,7 @@ tests:
 describe("the test outline and its edits", () => {
   it("every repo test and scaffold file survives a no-op edit", () => {
     const files = [
-      ...repoFiles("tests/**/*.test.yaml"),
+      ...repoFiles("examples/demo/tests/**/*.test.yaml"),
       ...repoFiles("scaffolds/*.yaml"),
     ];
     for (const file of files) {
@@ -391,7 +391,7 @@ tests:
 
   it("a template call, repeat and a step with when read with their own text", () => {
     const landing = readFileSync(
-      path.join(REPO_ROOT, "tests/demo/landing.test.yaml"),
+      path.join(REPO_ROOT, "examples/demo/tests/landing.test.yaml"),
       "utf8"
     );
     const menu = outlineOf(landing)
@@ -401,7 +401,7 @@ tests:
     assert.deepEqual(menu.args, { link: "Pricing" });
     assert.equal(
       menu.text,
-      "open_menu_link: { link: Pricing } # templates/demo/menu-link.template.yaml"
+      "open_menu_link: { link: Pricing } # templates/menu-link.template.yaml"
     );
 
     const text = `suite: Modifiers
@@ -509,7 +509,7 @@ tests:
 
   it("raw parts are written back as written", () => {
     const files = [
-      ...repoFiles("tests/**/*.test.yaml"),
+      ...repoFiles("examples/demo/tests/**/*.test.yaml"),
       ...repoFiles("scaffolds/*.yaml"),
     ];
     let parts = 0;

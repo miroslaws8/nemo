@@ -576,8 +576,10 @@ export interface IAgentStepPlan {
   graceMs: number;
   // QA_<P>_URL and QA_DATA_PREFIX, for the skill.
   variables: Record<string, string>;
-  // The repo's hermes/ folder: the skills and the files they share.
-  hermesSource: string;
+  // The project's hermes/skills (the skills Hermes may load) and the package's hermes/ (the files
+  // every skill shares: SHARED_FILES).
+  skillsFolder: string;
+  sharedFolder: string;
   usdPerMillion: { input: number; output: number };
   // Called once the chat ended on its own, before its gateway stops (which closes what Hermes
   // opened): the step reads the tabs Hermes left there. Not called after a stop (time cap, kill).
