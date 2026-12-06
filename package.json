@@ -1,9 +1,42 @@
 {
-  "name": "nemo",
-  "private": true,
+  "name": "nemo-qa",
+  "version": "0.1.0",
   "description": "Automated QA for web apps: end-to-end tests written in YAML, executed by Playwright Test, with a QA console and AI agent checks.",
   "license": "Apache-2.0",
+  "bin": {
+    "nemo": "dist/engine/cli.js"
+  },
+  "main": "dist/engine/index.js",
+  "types": "dist/engine/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/engine/index.d.ts",
+      "default": "./dist/engine/index.js"
+    },
+    "./internal/*.mjs": "./dist/*.mjs",
+    "./internal/*.json": "./dist/*.json",
+    "./internal/*": "./dist/*.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "engine/console-protocol.json",
+    "scaffolds",
+    "hermes/qa-shared.md",
+    "hermes/skill-template.md",
+    "hermes/qa-mark.js",
+    "hermes/skill-templates",
+    "hermes/install.sh",
+    "examples/demo",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "build": "tsx scripts/build.mts",
     "test": "playwright test",
     "test:list": "playwright test --list",
     "unit": "tsx --test --test-timeout=30000 \"engine/**/*.unit.ts\" \"console/server/**/*.unit.mts\" \"ci/**/*.unit.mts\"",
@@ -25,21 +58,21 @@
     "onboard": "tsx engine/scripts/onboard.ts",
     "sweep": "tsx engine/scripts/sweep.ts",
     "typecheck": "tsc --noEmit -p .",
-    "format": "prettier --write \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts",
-    "format:check": "prettier --check \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts"
-  },
-  "devDependencies": {
-    "@clack/prompts": "1.8.1",
-    "@playwright/test": "1.65.0",
-    "@types/node": "^24.19.2",
-    "prettier": "2.8.8",
-    "tsx": "^4.23.15",
-    "typescript": "^5.9.3",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "format": "prettier --write \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts \"scripts/**/*.mts\"",
+    "format:check": "prettier --check \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"ci/**/*.{ts,mts}\" \"console/server/**/*.mts\" playwright.config.ts \"scripts/**/*.mts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.6.0",
-    "openai": "7.53.0"
+    "@clack/prompts": "1.8.1",
+    "@playwright/test": "1.65.0",
+    "openai": "7.53.0",
+    "tsx": "^4.23.15",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "prettier": "2.8.8",
+    "typescript": "^5.9.3"
   }
 }

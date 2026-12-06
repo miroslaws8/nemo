@@ -24,6 +24,7 @@
     "console/shared/**/*.ts",
     "ci/**/*.ts",
     "ci/**/*.mts",
+    "scripts/**/*.mts",
     "playwright.config.ts"
   ]
 }

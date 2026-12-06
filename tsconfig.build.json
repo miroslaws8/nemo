@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": ".",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": [
+    "engine/**/*.ts",
+    "engine/**/*.mts",
+    "ci/**/*.ts",
+    "ci/**/*.mts"
+  ],
+  "exclude": ["node_modules", "**/*.unit.ts", "**/*.unit.mts"]
+}
