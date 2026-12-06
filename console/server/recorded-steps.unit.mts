@@ -180,7 +180,7 @@ describe("recorded steps into the file", () => {
     ]);
     assert.equal(outline(change.text).header.tier, "regression");
     assert.deepEqual(change.notes, [
-      "This step writes data and nothing will clean it up: no kind of record is registered (engine/cleanup/gateways.ts).",
+      "This step writes data and nothing will clean it up: no kind of record is registered (nemo.plugins.ts → gateways).",
     ]);
   });
 

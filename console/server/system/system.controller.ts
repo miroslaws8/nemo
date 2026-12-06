@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Controller, Get, Inject, Res } from "@nestjs/common";
 import type { Response } from "express";
-import { GATEWAYS_BY_KIND } from "../../../engine/cleanup/gateways";
+import { gatewayKinds } from "../../../engine/cleanup/gateways";
 import { loadE2eConfig } from "../../../engine/config";
 import { DEFAULT_ENVIRONMENT } from "../../../engine/environment";
 import type {
@@ -104,7 +104,7 @@ export class SystemController {
         readOnly: tier.read_only,
         agent: tier.agent,
       })),
-      trackKinds: [...GATEWAYS_BY_KIND.keys()],
+      trackKinds: gatewayKinds(),
       recording: {
         available: this.settings.recordingsMax > 0,
         reason:

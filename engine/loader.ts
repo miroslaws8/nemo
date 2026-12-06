@@ -19,8 +19,8 @@ import {
   testFileSchema,
   testSchema,
 } from "./schema";
-import { SETUPS_BY_NAME } from "./setups";
-import { STEPS_BY_KEYWORD } from "./steps";
+import { setupByName, setups } from "./setups";
+import { stepByKeyword } from "./steps";
 import { inlineSkill } from "./inline-agent";
 import { agentSkillOf, inlineAgentOfStep } from "./steps/agent";
 import { loadTemplates } from "./templates";
@@ -276,9 +276,11 @@ function normalizeSetupCalls(
     const where = `${file} › setup[${index}]`;
     const [name, rawArgs] =
       typeof entry === "string" ? [entry, null] : singleEntry(entry, where);
-    const setup = SETUPS_BY_NAME.get(name);
+    const setup = setupByName(name);
     if (setup === undefined) {
-      const known = [...SETUPS_BY_NAME.keys()].join(", ");
+      const known = setups()
+        .map((registered) => registered.name)
+        .join(", ");
       throw new Error(
         `${where}: unknown setup "${name}" — known setups: ${known}`
       );
@@ -312,7 +314,7 @@ function stepsCreateData(
   return steps.some((step) => {
     switch (step.kind) {
       case "action":
-        return STEPS_BY_KEYWORD.get(step.keyword)?.createsData === true;
+        return stepByKeyword(step.keyword)?.createsData === true;
       case "template": {
         const template = templates.get(step.template);
         return (
@@ -343,7 +345,7 @@ function checkReadOnlyTier(
   }
 
   const creatingSetups = setupCalls
-    .filter((call) => SETUPS_BY_NAME.get(call.name)?.mode === "creates")
+    .filter((call) => setupByName(call.name)?.mode === "creates")
     .map((call) => call.name);
   if (creatingSetups.length > 0) {
     throw new Error(

@@ -7,7 +7,7 @@ import {
   stepModifiersSchema,
   targetSchema,
 } from "./schema";
-import { STEPS_BY_KEYWORD } from "./steps";
+import { stepByKeyword, steps } from "./steps";
 import { paramValueSchema } from "./template-params";
 import type {
   INormalizeScope,
@@ -178,7 +178,7 @@ function normalizeStep(
     return { ...normalizeRepeat(args, nodePath, scope, location), ...shared };
   }
 
-  const definition = STEPS_BY_KEYWORD.get(keyword);
+  const definition = stepByKeyword(keyword);
   if (definition !== undefined) {
     // Arguments with ${placeholders} are validated at run time, once their values are known.
     if (!containsPlaceholder(args)) {
@@ -198,10 +198,12 @@ function normalizeStep(
     return { kind: "template", template: keyword, args, ...shared };
   }
 
-  const steps = [...STEPS_BY_KEYWORD.keys()].join(", ");
+  const keywords = steps()
+    .map((step) => step.keyword)
+    .join(", ");
   const templates = [...scope.templates.keys()].join(", ") || "none";
   throw new Error(
-    `${location.label}: unknown step "${keyword}" — steps: ${steps}; templates: ${templates}`
+    `${location.label}: unknown step "${keyword}" — steps: ${keywords}; templates: ${templates}`
   );
 }
 

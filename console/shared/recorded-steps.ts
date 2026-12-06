@@ -28,7 +28,7 @@ export const DATA_TITLE = "${test.data_title}";
 const RECORDED_TEST_NAME = "Recorded";
 const NO_ERRORS: IStepValue = { keyword: "expect_no_errors", args: true };
 const NO_TRACK_KINDS_NOTE =
-  "This step writes data and nothing will clean it up: no kind of record is registered (engine/cleanup/gateways.ts).";
+  "This step writes data and nothing will clean it up: no kind of record is registered (nemo.plugins.ts → gateways).";
 
 /** Where a recording starts: after the selected step, or at the end of the selected test. */
 export function recordingPlace(

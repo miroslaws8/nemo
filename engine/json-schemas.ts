@@ -12,9 +12,9 @@ import {
   testFileSchema,
   testSchema,
 } from "./schema";
-import { SETUPS } from "./setups";
+import { setups } from "./setups";
 import { skillFileSchema, skillTemplateFileSchema } from "./skill-schema";
-import { STEPS } from "./steps";
+import { steps } from "./steps";
 import { loadTemplates } from "./templates";
 import type {
   IJsonSchemaFile,
@@ -66,7 +66,7 @@ function editorCallArguments(template: ITemplateSignature): z.ZodType {
 // Every built-in step, every template call (each with its own arguments) and the repeat block,
 // whose own steps are again any of these.
 function buildEditorStepSchema(): z.ZodType {
-  const actionSteps: z.ZodType[] = STEPS.map((step) =>
+  const actionSteps: z.ZodType[] = steps().map((step) =>
     z
       .strictObject({ [step.keyword]: step.schema, ...STEP_MODIFIERS_SHAPE })
       .meta({ "x-step": "action" })
@@ -106,10 +106,13 @@ function buildEditorStepSchema(): z.ZodType {
 
 // A setup entry: a bare name, or { name: { ...params } }.
 function buildEditorSetupSchema(): z.ZodType {
-  const withParams: z.ZodType[] = SETUPS.map((setup) =>
+  const withParams: z.ZodType[] = setups().map((setup) =>
     z.strictObject({ [setup.name]: z.union([setup.params, z.null()]) })
   );
-  return z.union([z.literal(SETUPS.map((setup) => setup.name)), ...withParams]);
+  return z.union([
+    z.literal(setups().map((setup) => setup.name)),
+    ...withParams,
+  ]);
 }
 
 // The editor variant of a test file: steps and template calls with their arguments, the setups

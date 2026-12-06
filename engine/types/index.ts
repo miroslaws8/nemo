@@ -362,7 +362,7 @@ export interface IStoredTestEntry {
   version: number | null;
 }
 
-// A kind of record the app's gateways know (engine/cleanup/gateways.ts), e.g. "order".
+// A kind of record the app's gateways know (nemo.plugins.ts → gateways), e.g. "order".
 export type IResourceKind = string;
 
 /** Something a test created; `id` null means "find it by its exact title" at cleanup. */
@@ -1008,6 +1008,27 @@ export interface IRegisteredSetup {
   params: z.ZodType;
   run: (args: unknown, context: IRunContext) => Promise<void>;
 }
+
+/** What a project's own sign-in gets (nemo.plugins.ts → signIn): the login page, its environment, the account. */
+export interface ISignInArgs {
+  page: Page;
+  environment: IEnvironment;
+  credentials: ICredentials;
+}
+
+/** The app's code a project gives the engine (nemo.plugins.ts); each part empty when it has none. */
+export interface IPlugins {
+  setups: IRegisteredSetup[];
+  gateways: IResourceGateway[];
+  steps: IRegisteredStep[];
+  testUserId: ((api: ApiClient) => Promise<number>) | null;
+  signIn: ((args: ISignInArgs) => Promise<void>) | null;
+  // The plugin file, relative to the project; null: the project has none.
+  file: string | null;
+}
+
+/** What a nemo.plugins.ts exports: any of the parts. */
+export type IPluginParts = Partial<Omit<IPlugins, "file">>;
 
 export type ITestBody = (
   fixtures: IE2eTestFixtures & { page: Page },

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { STEPS_BY_KEYWORD } from "../../steps";
+import { stepByKeyword } from "../../steps";
 import { argsTool, bare } from "../agent/tools";
 import type { IModelTool } from "../../types";
 import { agentLookToolOf } from "./agent-look";
@@ -51,7 +51,7 @@ export const finishSchema = z.strictObject({
 /** The author's tools; agent_look only when it is offered (agentLookOfferedTier). */
 export function authorTools(agentLook: boolean): IModelTool[] {
   const steps = AUTHOR_STEP_KEYWORDS.map((keyword) => {
-    const step = STEPS_BY_KEYWORD.get(keyword);
+    const step = stepByKeyword(keyword);
     if (step === undefined) {
       throw new Error(`No step "${keyword}" in the registry`);
     }

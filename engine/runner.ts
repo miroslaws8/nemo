@@ -5,8 +5,8 @@ import { notifier } from "./notices";
 import { projectPath } from "./paths";
 import { describeRateLimitHits, pauseForHits, sleep } from "./rate-limit";
 import { PARAMS_VARIABLE, targetSchema } from "./schema";
-import { SETUPS_BY_NAME } from "./setups";
-import { STEPS_BY_KEYWORD } from "./steps";
+import { setupByName, setups } from "./setups";
+import { stepByKeyword } from "./steps";
 import { getTemplate, resolveTemplateParams } from "./templates";
 import type {
   IActionStep,
@@ -101,7 +101,7 @@ function findSkipReason(step: IStepNode, variables: IVariables): string | null {
  * (a typed password, a tokenised link) never leave the machine.
  */
 export function stepLogLine(step: IActionStep): string {
-  const definition = STEPS_BY_KEYWORD.get(step.keyword);
+  const definition = stepByKeyword(step.keyword);
   try {
     return definition === undefined
       ? step.keyword
@@ -112,7 +112,7 @@ export function stepLogLine(step: IActionStep): string {
 }
 
 function describeAction(step: IActionStep, variables: IVariables): string {
-  const definition = STEPS_BY_KEYWORD.get(step.keyword);
+  const definition = stepByKeyword(step.keyword);
   if (definition === undefined) {
     return step.keyword;
   }
@@ -196,7 +196,7 @@ async function runAction(
   frame: IStepFrame,
   number: string
 ): Promise<void> {
-  const definition = STEPS_BY_KEYWORD.get(step.keyword);
+  const definition = stepByKeyword(step.keyword);
   if (definition === undefined) {
     throw new Error(`${step.location.label}: unknown step "${step.keyword}"`);
   }
@@ -340,7 +340,7 @@ function isGoto(step: IStepNode): boolean {
 function observesOnly(step: IStepNode): boolean {
   return (
     step.kind === "action" &&
-    (STEPS_BY_KEYWORD.get(step.keyword)?.observesOnly ?? false)
+    (stepByKeyword(step.keyword)?.observesOnly ?? false)
   );
 }
 
@@ -357,7 +357,7 @@ function canReplay(
   const failed = steps[failedIndex];
   return (
     failed.kind === "action" &&
-    !(STEPS_BY_KEYWORD.get(failed.keyword)?.neverReplay ?? false) &&
+    !(stepByKeyword(failed.keyword)?.neverReplay ?? false) &&
     steps.slice(gotoIndex + 1, failedIndex).every(observesOnly)
   );
 }
@@ -439,7 +439,7 @@ export async function runTestCase(
   context: IRunContext
 ): Promise<void> {
   for (const call of testCase.setup) {
-    const setup = SETUPS_BY_NAME.get(call.name);
+    const setup = setupByName(call.name);
     if (setup === undefined) {
       throw new Error(`Unknown setup "${call.name}"`);
     }

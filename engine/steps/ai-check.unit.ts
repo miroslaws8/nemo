@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stepLogLine } from "../runner";
-import { STEPS_BY_KEYWORD } from "./index";
+import { stepByKeyword } from "./index";
 
 test("ai_check is not replayed after a rate limit (it would be paid again)", () => {
-  assert.equal(STEPS_BY_KEYWORD.get("ai_check")?.observesOnly, false);
+  assert.equal(stepByKeyword("ai_check")?.observesOnly, false);
 });
 
 test("the step log keeps a step as written, not its values", () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { LOCATOR_KEYS } from "../../engine/schema.ts";
-import { STEPS } from "../../engine/steps/index.ts";
+import { steps } from "../../engine/steps/index.ts";
 import {
   buildCatalog,
   formFor,
@@ -18,18 +18,18 @@ const catalog = buildCatalog(
 
 describe("buildCatalog", () => {
   it("has a form for every action keyword and none for templates or repeat", () => {
-    for (const step of STEPS) {
+    for (const step of steps()) {
       assert.ok(catalog.forms.has(step.keyword), step.keyword);
     }
     assert.equal(catalog.forms.has("open_menu_link"), false);
     assert.equal(catalog.forms.has("repeat"), false);
-    assert.equal(catalog.forms.size, STEPS.length);
+    assert.equal(catalog.forms.size, steps().length);
   });
 
   it("lists the first form of every keyword in the palette", () => {
     assert.deepEqual(
       catalog.palette.map((form) => form.keyword),
-      STEPS.map((step) => step.keyword)
+      steps().map((step) => step.keyword)
     );
   });
 

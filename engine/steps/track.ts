@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { loadE2eConfig } from "../config";
-import { GATEWAYS_BY_KIND } from "../cleanup/gateways";
+import { gatewayKinds } from "../cleanup/gateways";
 import { defineStep } from "./define-step";
 
 // Data a test creates through the UI has no id the engine knows; registering its exact title lets
@@ -8,13 +8,13 @@ import { defineStep } from "./define-step";
 export const trackStep = defineStep({
   keyword: "track",
   schema: z.strictObject({
-    // A kind of record engine/cleanup/gateways.ts knows how to find and delete.
+    // A kind of record nemo.plugins.ts → gateways knows how to find and delete.
     kind: z
       .string()
       .min(1)
       .refine(
-        (kind) => GATEWAYS_BY_KIND.has(kind),
-        "no resource gateway of this kind (engine/cleanup/gateways.ts)"
+        (kind) => gatewayKinds().includes(kind),
+        "no resource gateway of this kind (nemo.plugins.ts → gateways)"
       ),
     title: z.string().min(1),
   }),

@@ -1,12 +1,21 @@
-import type { IRegisteredSetup } from "../types";
+import { plugins } from "../plugins";
+import type { IPlugins, IRegisteredSetup } from "../types";
 
 /**
  * Names usable in a suite's `setup:` list; they run in order before each test. None ship: a setup
- * creates or finds the app's own records through its API, so it is written for each app — a file
- * here with defineSetup(...) (./define-setup.ts) and one line in this list (docs/guide.md → Setups).
+ * creates or finds the app's own records through its API, so each app writes its own with
+ * defineSetup(...) and lists it in nemo.plugins.ts → setups (docs/guide.md → Setups).
  */
-export const SETUPS: readonly IRegisteredSetup[] = [];
+export function setups(
+  source: IPlugins = plugins()
+): readonly IRegisteredSetup[] {
+  return source.setups;
+}
 
-export const SETUPS_BY_NAME: ReadonlyMap<string, IRegisteredSetup> = new Map(
-  SETUPS.map((setup) => [setup.name, setup])
-);
+/** The setup of a name, or undefined when nobody registered it. */
+export function setupByName(
+  name: string,
+  source: IPlugins = plugins()
+): IRegisteredSetup | undefined {
+  return setups(source).find((setup) => setup.name === name);
+}

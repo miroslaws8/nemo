@@ -4,7 +4,7 @@ import { z } from "zod";
 import { callArguments, normalizeSteps } from "./normalize";
 import { projectPath, projectRoot } from "./paths";
 import { REPEAT_KEYWORD, templateFileSchema } from "./schema";
-import { STEPS_BY_KEYWORD } from "./steps";
+import { stepByKeyword } from "./steps";
 import { paramValueSchema } from "./template-params";
 import type {
   IParsedTemplateFile,
@@ -84,7 +84,7 @@ function registerSignatures(
   const signatures = new Map<string, ITemplateSignature>();
   for (const { signature } of files) {
     if (
-      STEPS_BY_KEYWORD.has(signature.name) ||
+      stepByKeyword(signature.name) !== undefined ||
       signature.name === REPEAT_KEYWORD
     ) {
       throw new Error(

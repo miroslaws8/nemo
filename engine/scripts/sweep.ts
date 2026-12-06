@@ -1,5 +1,5 @@
 import { ApiClient } from "../api-client";
-import { gatewayFor, RESOURCE_GATEWAYS } from "../cleanup/gateways";
+import { gatewayFor, gateways } from "../cleanup/gateways";
 import { deletionRefusal } from "../cleanup/guard";
 import { fetchTestUserId } from "../cleanup/test-user";
 import { loadE2eConfig } from "../config";
@@ -104,7 +104,7 @@ async function findCandidates(
   selection: ISweepSelection
 ): Promise<IOwnedRecord[]> {
   const candidates: IOwnedRecord[] = [];
-  for (const gateway of RESOURCE_GATEWAYS) {
+  for (const gateway of gateways()) {
     const owned = await gateway.listOwned(api, testUserId);
     candidates.push(
       ...owned.filter(
@@ -140,7 +140,7 @@ async function deleteCandidate(
 function printText(report: ISweepReport): void {
   console.log(
     report.userId === null
-      ? `${report.environment}: nothing to look for — no resource gateway is registered (engine/cleanup/gateways.ts) or the environment has no account`
+      ? `${report.environment}: nothing to look for — no resource gateway is registered (nemo.plugins.ts → gateways) or the environment has no account`
       : `${report.environment}: ${report.candidates.length} record(s) of user ${report.userId} start with "${report.dataPrefix}" and ${report.selection}`
   );
   if (report.userId === null) {
@@ -169,7 +169,7 @@ async function sweep(options: ISweepOptions): Promise<ISweepReport> {
 
   // Nothing to look for: no gateway is registered, or the environment has no account (and so no
   // data of its own). No API call is made.
-  if (RESOURCE_GATEWAYS.length === 0 || !environment.signsIn) {
+  if (gateways().length === 0 || !environment.signsIn) {
     return {
       environment: environment.name,
       userId: null,
