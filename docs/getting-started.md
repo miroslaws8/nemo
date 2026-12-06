@@ -198,7 +198,7 @@ needs a bit of code in `nemo.plugins.ts`: see
 |---|---|
 | `node -v` is below v22 | Install a newer Node (step 1). |
 | `no nemo.config.yaml here or above` | You are not in a project folder: `cd` into it, or run `npx nemo init` there. |
-| `Executable doesn't exist at …chromium…` | `npx playwright install chromium` |
+| `Executable doesn't exist at …chromium…` | `npx nemo install-browsers` (with pnpm: `pnpm exec nemo install-browsers`): the Chromium of nemo's own Playwright |
 | `npx nemo validate` lists problems | Read the first one: it names the file and line. Usually a typo in a YAML file you changed. |
 | `nemo.plugins.ts: …` | A part of your plugin file has the wrong shape: the message names it. |
 | A test fails | `npx nemo report`, open the failed test: its error, the step it failed on and the screenshot. |

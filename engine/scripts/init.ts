@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { intro, log, note, outro } from "@clack/prompts";
 import { z } from "zod";
-import { playwrightCli } from "../cli/playwright";
+import { browsersInstall, runInherit } from "../cli/playwright";
 import {
   detectPackageManager,
+  installHint,
   PACKAGE_MANAGER_COMMANDS,
 } from "../init/package-manager";
 import { writeProject } from "../init/project";
@@ -89,7 +90,7 @@ function install(root: string, manager: IPackageManager): boolean {
       return false;
     }
   }
-  return run(process.execPath, [playwrightCli(), "install", "chromium"], root);
+  return runInherit(browsersInstall([], root)) === 0;
 }
 
 async function askForEnvironment(
@@ -150,9 +151,7 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv.includes("--no-install")) {
     note(
-      `${packageManager} ${PACKAGE_MANAGER_COMMANDS[packageManager]
-        .addDev(`nemo-qa@${packageVersion()}`)
-        .join(" ")}\nnpx playwright install chromium`,
+      installHint(packageManager, packageVersion()).join("\n"),
       "Not installed (--no-install)"
     );
   } else if (!install(root, packageManager)) {

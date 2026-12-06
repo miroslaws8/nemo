@@ -111,7 +111,10 @@ The validate is offline: it needs no app, no credentials and no browser. `pnpm d
 demo's tests (a public site, no credentials). `ci/pack-smoke.sh` builds both packages, packs them
 into `packed/` (`pnpm pack:packages`), checks the tarballs hold what they need and nothing private
 (`scripts/check-tarball.mts`), installs them into a new project outside the repository and runs
-`nemo init --example`, `nemo validate`, `nemo test` (10 passed) and `nemo console --check` there.
+`nemo init --example`, `nemo install-browsers`, `nemo validate`, `nemo test` (10 passed) and
+`nemo console --check` there; then the console once more as npx runs it, installed in a folder of
+its own with its own `nemo-qa`, on that project (`--check` loads the project's plugins: one copy of
+nemo, one Playwright).
 It needs the console's packages installed (`pnpm console:setup`) and the network.
 
 ## Releases

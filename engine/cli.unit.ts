@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { test } from "node:test";
 import { z } from "zod";
 import { createCommands } from "./cli/commands";
-import { playwrightConfig } from "./cli/playwright";
+import { playwrightCli, playwrightConfig } from "./cli/playwright";
 import { runCli } from "./cli";
 import { packagePath, projectRoot } from "./paths";
 import type { ICliOptions, IProcessCommand } from "./types";
@@ -75,4 +75,18 @@ test("--version prints package.json's version", async () => {
     .parse(JSON.parse(fs.readFileSync(packagePath("package.json"), "utf8")));
   assert.equal(await runCli(["--version"], cli), 0);
   assert.deepEqual(cli.out, [version]);
+});
+
+test("install-browsers installs the Chromium of nemo-qa's own Playwright, outside a project too", async () => {
+  const cli = options(null);
+  assert.equal(await runCli(["install-browsers", "--with-deps"], cli), 0);
+  assert.equal(cli.spawned.length, 1);
+  const [spawned] = cli.spawned;
+  assert.equal(spawned.program, process.execPath);
+  assert.deepEqual(spawned.args, [
+    playwrightCli(),
+    "install",
+    "chromium",
+    "--with-deps",
+  ]);
 });

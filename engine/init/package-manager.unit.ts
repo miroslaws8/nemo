@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { detectPackageManager } from "./package-manager";
+import { detectPackageManager, installHint } from "./package-manager";
 
 // A project folder inside a repository of its own (.git), so no lockfile above it counts.
 function folderWith(...files: string[]): string {
@@ -45,4 +45,15 @@ test("user agent pnpm/10 → pnpm", () => {
 
 test("nothing → npm", () => {
   assert.equal(detectPackageManager(folderWith(), undefined), "npm");
+});
+
+test("the hint of --no-install adds nemo-qa and installs Chromium through nemo, with the project's manager", () => {
+  assert.deepEqual(installHint("pnpm", "0.1.0"), [
+    "pnpm add --save-dev nemo-qa@0.1.0",
+    "pnpm exec nemo install-browsers",
+  ]);
+  assert.deepEqual(installHint("npm", "0.1.0"), [
+    "npm install --save-dev nemo-qa@0.1.0",
+    "npx nemo install-browsers",
+  ]);
 });

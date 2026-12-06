@@ -3,6 +3,7 @@ import http from "node:http";
 import net from "node:net";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { gatewayKinds } from "../../engine/cleanup/gateways";
 import { optionValue } from "../../engine/scripts/cli-options";
 import { AppModule } from "./app.module";
 import { ConsoleSetupError, consoleSettings } from "./config";
@@ -20,7 +21,8 @@ import type { IAccessControl, IConsoleMode, IConsoleSettings } from "./types";
 // NestJS application (app.module.ts). On a developer's machine runs are separate processes: they
 // keep going when the console stops, and it follows them again when it starts. A server stops
 // them first: its container stops with every process in it.
-//   --check               starts, asks its own /api/health once, and exits (0: it answered)
+//   --check               starts, asks its own /api/health once, loads the project's plugins, and
+//                         exits (0: it answered and they load)
 //   skills migrate|pull   the skill store's scripts (console/server/scripts)
 
 async function isConsoleAt(port: number): Promise<boolean> {
@@ -130,6 +132,25 @@ function askHealth(settings: IConsoleSettings): Promise<number> {
   });
 }
 
+// The project's plugins, loaded as the console's own code loads them (GET /api/config, cleanups,
+// recordings): whether they load, said either way.
+function pluginsLoad(): boolean {
+  try {
+    const kinds = gatewayKinds();
+    console.log(
+      `The project's plugins load (cleanup gateways: ${
+        kinds.length === 0 ? "none" : kinds.join(", ")
+      })`
+    );
+    return true;
+  } catch (error) {
+    console.error(
+      `✗ ${error instanceof Error ? error.message : String(error)}`
+    );
+    return false;
+  }
+}
+
 // --port wins over QA_CONSOLE_PORT; a console set up wrong says what to fix and does not start.
 function loadSettings(): IConsoleSettings | null {
   const port = optionValue(process.argv.slice(2), "--port");
@@ -210,7 +231,7 @@ async function main(): Promise<void> {
     } else if (status !== 0) {
       console.error(`✗ /api/health answered ${status}`);
     }
-    process.exit(status === 200 ? 0 : 1);
+    process.exit(status === 200 && pluginsLoad() ? 0 : 1);
   }
 
   const manager = app.get(RunManager);

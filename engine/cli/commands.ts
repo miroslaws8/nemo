@@ -1,7 +1,12 @@
 import path from "node:path";
 import { findProjectRoot, projectRoot } from "../paths";
 import type { ICliCommand, ISpawner } from "../types";
-import { playwrightCommand, playwrightTest, spawnInherit } from "./playwright";
+import {
+  browsersInstall,
+  playwrightCommand,
+  playwrightTest,
+  spawnInherit,
+} from "./playwright";
 
 // The editor's schemas follow the project's steps and tiers: written when stale, never a failure
 // (a config that does not load is the run's own error to report).
@@ -24,6 +29,12 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
         "init [--example] [--yes] [--no-install]: make this folder a nemo project",
       needsProject: false,
       run: async (argv) => (await import("../scripts/init.ts")).main(argv),
+    },
+    "install-browsers": {
+      summary:
+        "install-browsers [--with-deps]: Chromium of the Playwright nemo-qa runs",
+      needsProject: false,
+      run: (argv) => spawner(browsersInstall(argv)),
     },
     env: {
       summary: "env add: add an environment to the config, with questions",

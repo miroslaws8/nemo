@@ -61,6 +61,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | Command | What it does |
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
+| `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
 | `nemo validate` | checks the config, tests, templates and skills offline |
@@ -213,14 +214,19 @@ plain words (QA, no terminal); the console shows the same page at `/help`.
 ```bash
 npx nemo console               # → http://127.0.0.1:7357, for this project
 npx nemo console --port 7400   # another port
-npx nemo console --check       # starts, answers /api/health once and exits (0: it works)
+npx nemo console --check       # starts, answers /api/health, loads the plugins and exits (0: it works)
 ```
 
 The console is the package `nemo-qa-console`. `nemo console` starts the one of exactly the
 installed `nemo-qa`'s version: the project's own when it has it (`npm i -D nemo-qa-console`),
 otherwise through `npx -y nemo-qa-console@<version>`. It hands the console the project
 (`QA_CONSOLE_PROJECT`), whose config, `.env` and plugins it reads, and whose working tree its
-local runs test. `--check` picks a free port unless `--port` names one. The console keeps
+local runs test. `--check` picks a free port unless `--port` names one, and loads the project's
+`nemo.plugins.ts` as the console's own code does (cleanups, recordings), so a plugin that does not
+load fails the check. The console's engine is its own `nemo-qa` (npx's copy, or the project's):
+whatever a plugin imports as `nemo-qa`, `nemo-qa/internal/…` or `@playwright/test` is that
+engine's, never a second copy from the project's `node_modules` (on Node older than 22.15, only
+for a plugin loaded through `require`: a `.ts` or a CommonJS `.js`). The console keeps
 everything in files (the project's `reports/runs/`, or the data folder of a server console), no
 database.
 
@@ -834,7 +840,8 @@ COPY . /project
 or mount the project at `/project`. Its `nemo.config.yaml` gives the environments, the model
 proxy's models and the credentials' names; its `nemo.plugins.ts` the gateways, test user and
 sign-in the console's own code uses (cleanup, sweep, the recorder's login). Its `import "nemo-qa"`
-finds the image's own `nemo-qa`, so the project needs no `node_modules` in the image. The
+is the image's own `nemo-qa`, the engine that loads it, so the project needs no `node_modules` in
+the image. The
 console's own cleanups write into `/project/reports`, `/project/test-results`, `/project/.auth`
 and `/project/.nemo`, which are `pwuser`'s; keep `.env`, `.auth/` and `reports/` out of the build
 (`.dockerignore`): the settings and secrets come from the container's environment. Runs still

@@ -97,16 +97,16 @@ pnpm console:setup && pnpm console                 # QA Console on examples/demo
 pnpm console:check                                 # server types (Nest) + web app: vue-tsc + build
 pnpm console:build                                 # nemo-qa-console → console/server/dist and public/
 pnpm pack:packages                                 # both tarballs → packed/ (build both first)
-bash ci/pack-smoke.sh                              # build, pack, check the tarballs, install them in a new project and run it
+bash ci/pack-smoke.sh                              # build, pack, check the tarballs, install them in a new project and run it (and the console as npx runs it)
 pnpm release <version> [--dry]                     # both versions and the Dockerfile's NEMO_VERSION
 pnpm console:docker                                # server console in Docker (packed tarballs, the demo as /project) → http://127.0.0.1:7359
 # The console image: the Dockerfile at the root, published as ghcr.io/miroslaws8/nemo-console
 # (console/deploy: a team's image FROM it, and reference manifests for Kubernetes)
 ```
 
-In a project (a user's, or `examples/demo`): `npx nemo init | env add | test | validate | new |
-author | sweep | schema | skills | ui | report | console | ci …` (`nemo help`). Every command but
-`init`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
+In a project (a user's, or `examples/demo`): `npx nemo init | install-browsers | env add | test |
+validate | new | author | sweep | schema | skills | ui | report | console | ci …` (`nemo help`). Every command but
+`init`, `install-browsers`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
 
 Packages: pnpm 10 (`npm install -g pnpm@latest-10`, no `packageManager`
 field) for this repository. Four projects, each with its own `pnpm-lock.yaml`: the root
@@ -229,10 +229,13 @@ from its installed `nemo-qa`. It reads its Playwright from `@playwright/test`: p
 - The console's own project is `QA_CONSOLE_PROJECT` (else `NEMO_ROOT`, else the cwd; `nemo console`
   sets it), checked at start: its config, `.env`, plugins and the reports of its own cleanups.
   `nemo console` starts the project's `nemo-qa-console` when its version is `nemo-qa`'s, else
-  `npx -y nemo-qa-console@<version>`; `--check` starts, answers `/api/health` once and exits. In a
-  project with no `node_modules` (one baked into the image) a plugin's `import "nemo-qa"` resolves
-  to the console's own `nemo-qa` (`own-nemo.ts`, NODE_PATH for the console and its own children,
-  never a server's runs).
+  `npx -y nemo-qa-console@<version>`; `--check` starts, answers `/api/health` once, loads the
+  project's plugins (as `/api/config` does) and exits. A plugin's `nemo-qa`, `nemo-qa/internal/*`
+  and `@playwright/test` are the engine that loads it (`withOwnCopies` in `engine/plugins.ts`,
+  Node's resolve hooks for the load only), never a copy in the project's `node_modules`: two
+  `@playwright/test` in one process make Playwright throw. In a project with no `node_modules`
+  (one baked into the image) the console's children find its `nemo-qa` too (`own-nemo.ts`,
+  NODE_PATH, never a server's runs).
 - A server console signs people in (`console/server/auth/`, docs/guide.md → Sign-in and roles). Every
   route declares its access with `@Access("open" | <role>)` (AccessGuard refuses one that does
   not); a route acting on an environment or reading its files also calls `requireOnEnvironment`

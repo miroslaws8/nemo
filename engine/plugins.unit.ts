@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -132,5 +133,69 @@ export default { gateways: [gateway(Kind.Order), gateway(Kind.Order)] };
   assert.throws(
     () => loadPlugins(root),
     /nemo\.plugins\.ts: gateway "order" is registered twice/
+  );
+});
+
+// A project with its own nemo-qa and @playwright/test that must never load: the console started by
+// npx runs its own engine, and a second @playwright/test in one process makes Playwright throw.
+function projectWithOtherCopies(file: string, pluginSource: string): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-plugins-"));
+  fs.writeFileSync(path.join(root, "nemo.config.yaml"), "");
+  for (const name of ["nemo-qa", path.join("@playwright", "test")]) {
+    const folder = path.join(root, "node_modules", name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, "package.json"),
+      JSON.stringify({ name, version: "0.0.0", main: "index.js" })
+    );
+    fs.writeFileSync(
+      path.join(folder, "index.js"),
+      `throw new Error("the project's own ${name} was loaded");\n`
+    );
+  }
+  fs.writeFileSync(path.join(root, file), pluginSource);
+  return root;
+}
+
+const ESM_PLUGIN = `import { definePlugins, z } from "nemo-qa";
+import { expect } from "@playwright/test";
+export default definePlugins({
+  setups: [{ name: "a_quiz", mode: "creates", params: z.object({ title: z.string() }), run: async () => {
+    expect(1).toBe(1);
+  } }],
+});
+`;
+
+const PLUGINS_OF_EACH_KIND: Record<string, string> = {
+  "nemo.plugins.ts": ESM_PLUGIN,
+  "nemo.plugins.mjs": ESM_PLUGIN,
+  "nemo.plugins.js": `const { definePlugins, z } = require("nemo-qa");
+const { expect } = require("@playwright/test");
+module.exports = definePlugins({
+  setups: [{ name: "a_quiz", mode: "creates", params: z.object({ title: z.string() }), run: async () => {
+    expect(1).toBe(1);
+  } }],
+});
+`,
+};
+
+for (const [file, source] of Object.entries(PLUGINS_OF_EACH_KIND)) {
+  test(`${file}: nemo-qa and @playwright/test are the engine's own, not the project's copies`, () => {
+    const plugins = loadPlugins(projectWithOtherCopies(file, source));
+    assert.equal(plugins.file, file);
+    const [setup] = plugins.setups;
+    assert.equal(setup?.params.safeParse({ title: "x" }).success, true);
+  });
+}
+
+test("the engine's nemo-qa is only for the plugin's load: later requires resolve as before", () => {
+  const root = projectWithOtherCopies(
+    "nemo.plugins.js",
+    PLUGINS_OF_EACH_KIND["nemo.plugins.js"] ?? ""
+  );
+  loadPlugins(root);
+  assert.throws(
+    () => createRequire(path.join(root, "nemo.plugins.js"))("nemo-qa"),
+    /the project's own nemo-qa was loaded/
   );
 });

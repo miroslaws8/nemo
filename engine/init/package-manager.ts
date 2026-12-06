@@ -47,6 +47,18 @@ export const PACKAGE_MANAGER_COMMANDS: Record<
   },
 };
 
+/** What --no-install leaves to the person: nemo-qa into the project, then Chromium through nemo. */
+export function installHint(
+  manager: IPackageManager,
+  version: string
+): string[] {
+  const commands = PACKAGE_MANAGER_COMMANDS[manager];
+  return [
+    [manager, ...commands.addDev(`nemo-qa@${version}`)].join(" "),
+    `${commands.exec} nemo install-browsers`,
+  ];
+}
+
 function lockfileManager(root: string): IPackageManager | null {
   let folder = path.resolve(root);
   for (;;) {

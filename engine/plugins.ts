@@ -1,7 +1,9 @@
 import fs from "node:fs";
+import Module from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import { projectRootOrNull } from "./paths";
+import { PACKAGE_ROOT, projectRootOrNull } from "./paths";
 import type {
   IPluginParts,
   IPlugins,
@@ -94,17 +96,88 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+const INTERNAL_PREFIX = "nemo-qa/internal/";
+
+// What a plugin imports of nemo is the engine that loads it, never another copy: the console that
+// npx starts runs its own nemo-qa while the project's node_modules has one too, and a second
+// @playwright/test in one process makes Playwright throw. `nemo-qa` is this engine's public entry
+// (from the source or the build, as it runs), `nemo-qa/internal/<path>` its files, and
+// `@playwright/test` the one this engine requires. null: resolved as Node finds it.
+function ownCopyOf(specifier: string): string | null {
+  try {
+    if (specifier === "nemo-qa") {
+      return require.resolve("./index");
+    }
+    if (specifier === "nemo-qa/package.json") {
+      return path.join(PACKAGE_ROOT, "package.json");
+    }
+    if (specifier.startsWith(INTERNAL_PREFIX)) {
+      return require.resolve(
+        path.join(__dirname, "..", specifier.slice(INTERNAL_PREFIX.length))
+      );
+    }
+    if (specifier === "@playwright/test") {
+      return require.resolve("@playwright/test");
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+type IResolveFilename = (request: string, ...rest: unknown[]) => unknown;
+
+// Node's resolve hooks (22.15+) cover require and import alike: a .ts, .js or .mjs plugin. On an
+// older Node, require's resolution only: a plugin written as an ES module resolves as Node finds it.
+// Either is in place only while the plugin file loads.
+function withOwnCopies<TResult>(load: () => TResult): TResult {
+  if (typeof Module.registerHooks === "function") {
+    const hooks = Module.registerHooks({
+      resolve: (specifier, context, nextResolve) => {
+        const own = ownCopyOf(specifier);
+        return own === null
+          ? nextResolve(specifier, context)
+          : { url: pathToFileURL(own).href, shortCircuit: true };
+      },
+    });
+    try {
+      return load();
+    } finally {
+      hooks.deregister();
+    }
+  }
+  const original: unknown = Reflect.get(Module, "_resolveFilename");
+  if (typeof original !== "function") {
+    return load();
+  }
+  const resolveFilename: IResolveFilename = function (
+    this: unknown,
+    request,
+    ...rest
+  ) {
+    return ownCopyOf(request) ?? original.call(this, request, ...rest);
+  };
+  Reflect.set(Module, "_resolveFilename", resolveFilename);
+  try {
+    return load();
+  } finally {
+    Reflect.set(Module, "_resolveFilename", original);
+  }
+}
+
 // A TypeScript plugin goes through tsx's require, scoped to this one call: it never changes how the
 // rest of the process loads files (a Playwright worker keeps its own transform). JavaScript loads as
 // it is (a .mjs through Node's require of ES modules).
 function requireFile(file: string): unknown {
-  if (file.endsWith(".ts")) {
-    const tsx: typeof import("tsx/cjs/api") = require("tsx/cjs/api");
-    const loaded: unknown = tsx.require(file, __filename);
+  return withOwnCopies(() => {
+    if (file.endsWith(".ts")) {
+      const tsx: typeof import("tsx/cjs/api") = require("tsx/cjs/api");
+      const loaded: unknown = tsx.require(file, __filename);
+      return loaded;
+    }
+    const loaded: unknown = require(file);
     return loaded;
-  }
-  const loaded: unknown = require(file);
-  return loaded;
+  });
 }
 
 // `export default definePlugins(...)`, or `module.exports = ...`.

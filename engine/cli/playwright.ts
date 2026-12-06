@@ -60,6 +60,19 @@ export function playwrightCommand(
   };
 }
 
+/** Chromium of nemo-qa's own Playwright (`nemo install-browsers`, `nemo init`), in `cwd`. */
+export function browsersInstall(
+  argv: readonly string[],
+  cwd: string = process.cwd()
+): IProcessCommand {
+  return {
+    program: process.execPath,
+    args: [playwrightCli(), "install", "chromium", ...argv],
+    cwd,
+    env: process.env,
+  };
+}
+
 /** Starts a command on this terminal and resolves with its exit code (a signal: 1). */
 export const spawnInherit: ISpawner = (command) =>
   new Promise((resolve) => {

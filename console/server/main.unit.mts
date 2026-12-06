@@ -6,7 +6,8 @@ import path from "node:path";
 import { test } from "node:test";
 
 // `nemo-qa-console --check` (what `nemo console --check` and the package's smoke test run): the
-// console starts in a project, answers its own /api/health once and exits.
+// console starts in a project, answers its own /api/health once, loads the project's plugins as
+// its own code does, and exits.
 
 const SERVER = import.meta.dirname;
 const PROJECT = path.resolve(
@@ -27,6 +28,8 @@ function check(project: string): { status: number | null; output: string } {
   };
   delete environment.QA_CONSOLE_PORT;
   delete environment.QA_CONSOLE_MODE;
+  // The project is QA_CONSOLE_PROJECT alone (pnpm unit sets NEMO_ROOT to the fixture).
+  delete environment.NEMO_ROOT;
   const result = spawnSync(
     process.execPath,
     ["-r", "@swc-node/register", "main.ts", "--check"],
@@ -50,4 +53,17 @@ test("--check outside a project names what is missing and exits 1", () => {
     result.output,
     /QA_CONSOLE_PROJECT=.*: no nemo\.config\.yaml there/
   );
+});
+
+test("--check loads the project's plugins and fails when they do not load", () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-check-plugins-"));
+  fs.cpSync(PROJECT, project, { recursive: true });
+  fs.writeFileSync(
+    path.join(project, "nemo.plugins.js"),
+    'throw new Error("no API URL");\n'
+  );
+  const result = check(project);
+  fs.rmSync(project, { recursive: true, force: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /nemo\.plugins\.js: failed to load: no API URL/);
 });
