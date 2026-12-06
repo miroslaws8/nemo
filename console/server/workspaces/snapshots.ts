@@ -5,12 +5,17 @@ import { runProgram, tailOf } from "./commands";
 import { toolEnvironment } from "./runner-env";
 
 // A commit's files in a folder of their own (<data dir>/work/<name>): what a run, or a listing of
-// its tests, works in. node_modules links to the shared packages of its lockfile, .auth to the
-// sessions every run of the server shares. The folder goes when the run is over.
+// its tests, works in (in its project's folder, QA_CONSOLE_GIT_PATH). node_modules, beside the
+// lockfile, links to the shared packages of that lockfile; the project's .auth to the sessions
+// every run of the server shares. The folder goes when the run is over.
 
 export interface ISnapshotLinks {
   modules: string;
+  // Where node_modules goes: the lockfile's folder ("" the repository's root).
+  modulesFolder: string;
   auth: string;
+  // The project's folder ("" the repository's root).
+  projectFolder: string;
 }
 
 export async function makeSnapshot(
@@ -38,8 +43,18 @@ export async function makeSnapshot(
     fs.rmSync(archive, { force: true });
   }
   fs.mkdirSync(links.auth, { recursive: true });
-  fs.symlinkSync(links.modules, path.join(folder, "node_modules"), "dir");
-  fs.symlinkSync(links.auth, path.join(folder, ".auth"), "dir");
+  const project = path.join(folder, links.projectFolder);
+  if (!fs.existsSync(project)) {
+    throw new Error(
+      `${sha.slice(0, 7)} has no ${links.projectFolder} (QA_CONSOLE_GIT_PATH)`
+    );
+  }
+  fs.symlinkSync(
+    links.modules,
+    path.join(folder, links.modulesFolder, "node_modules"),
+    "dir"
+  );
+  fs.symlinkSync(links.auth, path.join(project, ".auth"), "dir");
 }
 
 export function removeSnapshot(folder: string): void {

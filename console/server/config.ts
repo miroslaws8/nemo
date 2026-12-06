@@ -30,7 +30,7 @@ import type {
 // another origin, QA_CONSOLE_FILES_URL, so their scripts never run on the console's own.
 // Its own project (QA_CONSOLE_PROJECT, default the folder it starts in) gives the environments,
 // the .env these settings may come from and the plugins its own code (cleanups, recordings) runs
-// with; a server's runs test commits of QA_CONSOLE_GIT_URL.
+// with; a server's runs test commits of QA_CONSOLE_GIT_URL, a project in its QA_CONSOLE_GIT_PATH.
 // A console that is set up wrong does not start: it lists what to fix.
 
 const KEYS = [
@@ -47,6 +47,7 @@ const KEYS = [
   "QA_CONSOLE_USERS_FILE",
   "QA_CONSOLE_GIT_URL",
   "QA_CONSOLE_GIT_TOKEN",
+  "QA_CONSOLE_GIT_PATH",
   "QA_CONSOLE_BUILD",
   "QA_CONSOLE_INGEST_TOKENS",
   "QA_CONSOLE_FILES_URL",
@@ -94,6 +95,18 @@ export const settingsSchema = z.object({
   QA_CONSOLE_USERS_FILE: z.string().min(1).optional(),
   QA_CONSOLE_GIT_URL: z.string().min(1).optional(),
   QA_CONSOLE_GIT_TOKEN: z.string().min(1).optional(),
+  // The project's folder in that repository (an app's monorepo keeps it in qa/, say): "" its root.
+  QA_CONSOLE_GIT_PATH: z
+    .string()
+    .trim()
+    .transform((folder) => folder.replace(/^\.?\/+|\/+$/g, ""))
+    .refine(
+      (folder) =>
+        !path.isAbsolute(folder) &&
+        !folder.split("/").some((part) => part === ".." || part === "."),
+      "a folder inside the repository, e.g. qa"
+    )
+    .default(""),
   // The image's tag (its build sets it); "local" for a console run from a working tree.
   QA_CONSOLE_BUILD: z.string().min(1).default("local"),
   QA_CONSOLE_FILES_URL: webUrl.optional(),
@@ -314,7 +327,11 @@ function serverSetup(values: ISettingValues): IModeSetup {
       usersFile: path.resolve(usersFile),
       secureCookies: new URL(publicUrl).protocol === "https:",
     },
-    git: { url: gitUrl, token: gitToken ?? null },
+    git: {
+      url: gitUrl,
+      token: gitToken ?? null,
+      projectPath: values.QA_CONSOLE_GIT_PATH,
+    },
   };
 }
 

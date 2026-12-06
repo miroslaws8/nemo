@@ -283,10 +283,35 @@ export interface ISweeper {
 }
 
 /** Where a server console gets its tests: the nemo repository. */
+/** A package manager a server console installs a commit's packages with (workspaces/deps-cache.ts). */
+export type IPackageManager = "pnpm" | "npm";
+
+/** A commit's lockfile: its manager, folder ("" the repository's root), path and text. */
+export interface ILockfile {
+  manager: IPackageManager;
+  folder: string;
+  file: string;
+  text: string;
+}
+
+/** Where the package managers keep what they download (<data dir>/pnpm-store, npm-cache). */
+export interface IDepsCaches {
+  pnpmStore: string;
+  npmCache: string;
+}
+
+/** What a commit's installed nemo-qa says it speaks (engine/console-protocol.json). */
+export interface IEngineProtocol {
+  version: number;
+  features: string[];
+}
+
 export interface IGitSettings {
   url: string;
   // A repository access token (Repositories: Read); only ever in git's environment.
   token: string | null;
+  // The project's folder in the repository (QA_CONSOLE_GIT_PATH): "" for its root.
+  projectPath: string;
 }
 
 /** Where Playwright runs for a run or a listing, which CLI, with which variables. */

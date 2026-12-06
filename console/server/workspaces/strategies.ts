@@ -9,8 +9,10 @@ import {
   nemoRootOf,
   playwrightArgsOf,
   playwrightCliOf,
+  protocolFileOf,
 } from "../../../engine/installs";
 import {
+  CONFIG_FILES,
   PACKAGE_ROOT,
   packagePath,
   projectPath,
@@ -30,6 +32,7 @@ import type {
   IConsoleMode,
   IConsoleSettings,
   IEngineFeature,
+  IEngineProtocol,
   IGitSettings,
   IPreparedRun,
   IResolvedStoredTest,
@@ -38,7 +41,7 @@ import type {
   IWorkspace,
 } from "../types";
 import { BrowserCache, type IBrowsers } from "./browsers";
-import { DepsCache } from "./deps-cache";
+import { DepsCache, inFolder, lockfileOf } from "./deps-cache";
 import { GitRepo } from "./git-repo";
 import { placeStoredSkills, storedSkillsHash } from "./stored-skills";
 import { placeStoredTests, storedListHash } from "./stored-tests";
@@ -48,7 +51,9 @@ import { makeSnapshot, removeSnapshot } from "./snapshots";
 // Where a console's tests come from (IWorkspace), by its mode:
 //   local  — the working tree the console runs in, as it is now;
 //   server — a snapshot of the commit each run was started on: its environment's branch (or the
-//            one asked for) at that moment, kept by a pin until the run's folder goes.
+//            one asked for) at that moment, kept by a pin until the run's folder goes. The commit
+//            is a project that uses nemo-qa (in QA_CONSOLE_GIT_PATH of the repository): its tests
+//            run with the nemo-qa its lockfile installs, never the console's own.
 
 // The working tree lists a profile again after a minute; a commit's listing never changes.
 const WORKING_TREE_LISTING_MS = 60_000;
@@ -62,7 +67,7 @@ const protocolSchema = z.object({
   version: z.number().int(),
   features: z.array(z.string()).default([]),
 });
-// Only what the console checks of a branch's e2e.config.yaml; the run validates the rest.
+// Only what the console checks of a branch's nemo.config.yaml; the run validates the rest.
 const branchConfigSchema = z.object({
   environments: z.record(z.string(), z.unknown()),
   profiles: z.record(z.string(), z.unknown()),
@@ -107,8 +112,29 @@ function placeForListing(
   };
 }
 
-function cliIn(folder: string): string {
-  return path.join(folder, "node_modules", "@playwright", "test", "cli.js");
+/**
+ * The protocol of the nemo-qa installed in `nodeModules` (a commit's packages); a commit whose
+ * packages have none is refused, named by `commit`.
+ */
+export function protocolOf(
+  nodeModules: string,
+  commit: string
+): IEngineProtocol {
+  const installed = path.join(nodeModules, "nemo-qa");
+  if (!fs.existsSync(path.join(installed, "package.json"))) {
+    throw new HttpError(409, `${commit} does not depend on nemo-qa`);
+  }
+  const file = protocolFileOf(fs.realpathSync(installed));
+  try {
+    return readJson(file, protocolSchema);
+  } catch (error) {
+    throw new HttpError(
+      409,
+      `${commit}: its nemo-qa has no console protocol the console can read (${messageOf(
+        error
+      )})`
+    );
+  }
 }
 
 // The working tree's project runs with the nemo-qa it installed (else the console's own), as
@@ -139,6 +165,12 @@ const COMMIT_PAGES: {
     page: (match) => `https://github.com/${match[1]}/${match[2]}/commit/{sha}`,
   },
 ];
+
+// A commit as a refusal names it: its branch and short sha.
+function describeCommit(source: IRunSource): string {
+  const sha = source.sha?.slice(0, 7) ?? "?";
+  return source.ref === null ? sha : `${source.ref} (${sha})`;
+}
 
 function commitPageOf(url: string): string | null {
   for (const host of COMMIT_PAGES) {
@@ -322,6 +354,11 @@ class GitSnapshots implements IWorkspace {
   private readonly workDir: string;
   private readonly authDir: string;
   private readonly page: string | null;
+  // The project's folder in the repository ("" its root).
+  private readonly projectFolder: string;
+  // The protocol of each set of packages (one lockfile: one nemo-qa), once read; a refusal is not
+  // kept: it names the commit it was asked for.
+  private readonly protocols = new Map<string, IEngineProtocol>();
   // sha|env|profile → the listing (or the one going on).
   private readonly listings = new Map<string, Promise<ICatalogTest[]>>();
   // Commits already found fit for an environment and profile.
@@ -339,14 +376,15 @@ class GitSnapshots implements IWorkspace {
       path.join(settings.dataDir, "git", "nemo.git"),
       git
     );
-    this.deps = new DepsCache(
-      path.join(settings.dataDir, "deps"),
-      path.join(settings.dataDir, "pnpm-store")
-    );
+    this.deps = new DepsCache(path.join(settings.dataDir, "deps"), {
+      pnpmStore: path.join(settings.dataDir, "pnpm-store"),
+      npmCache: path.join(settings.dataDir, "npm-cache"),
+    });
     this.browsers = new BrowserCache(path.join(settings.dataDir, "browsers"));
     this.workDir = path.join(settings.dataDir, "work");
     this.authDir = path.join(settings.dataDir, "auth");
     this.page = commitPageOf(git.url);
+    this.projectFolder = git.projectPath;
   }
 
   async resolve(
@@ -415,17 +453,15 @@ class GitSnapshots implements IWorkspace {
     source: IRunSource,
     feature: IEngineFeature
   ): Promise<boolean> {
-    const marker = await this.repo.show(
-      this.shaOf(source),
-      "engine/console-protocol.json"
-    );
-    const protocol =
-      marker === null ? null : protocolSchema.safeParse(JSON.parse(marker));
-    return (
-      protocol !== null &&
-      protocol.success &&
-      protocol.data.features.includes(feature)
-    );
+    try {
+      const protocol = await this.protocolAt(
+        this.shaOf(source),
+        describeCommit(source)
+      );
+      return protocol.features.includes(feature);
+    } catch {
+      return false;
+    }
   }
 
   async prepare(
@@ -435,32 +471,35 @@ class GitSnapshots implements IWorkspace {
   ): Promise<IPreparedRun> {
     const folder = path.join(this.workDir, record.id);
     removeSnapshot(folder);
-    const depsKey = await this.snapshot(
+    const snapshot = await this.snapshot(
       this.shaOf(record),
       folder,
       record.env,
       signal
     );
-    this.runDeps.set(record.id, depsKey);
-    const nemoRoot = nemoRootOf(folder) ?? PACKAGE_ROOT;
+    this.runDeps.set(record.id, snapshot.depsKey);
     const browsers = await this.browsers.acquire(
-      playwrightCliOf(nemoRoot),
+      playwrightCliOf(snapshot.nemoRoot),
       signal
     );
     this.runBrowsers.set(record.id, browsers);
     return {
-      cwd: folder,
+      cwd: snapshot.project,
       env: runnerEnvironment(record.env, {
         ...variables,
         ...this.runners.variables(record.env),
+        NEMO_ROOT: snapshot.project,
         E2E_AUTH_DIR: this.authDirOf(record.env),
         ...(browsers.path === null
           ? {}
           : { PLAYWRIGHT_BROWSERS_PATH: browsers.path }),
       }),
       playwright: (args) =>
-        this.runners.node(record.env, [cliIn(folder), ...args]),
-      nemoRoot,
+        this.runners.node(
+          record.env,
+          playwrightArgsOf(snapshot.nemoRoot, args)
+        ),
+      nemoRoot: snapshot.nemoRoot,
     };
   }
 
@@ -478,13 +517,14 @@ class GitSnapshots implements IWorkspace {
     }
   }
 
+  // A file of the commit's project (its path relative to the project's folder).
   async readFile(
     source: IRunSource | null,
     file: string
   ): Promise<string | null> {
     return source === null || source.sha === null
       ? null
-      : this.repo.show(source.sha, file);
+      : this.repo.show(source.sha, inFolder(this.projectFolder, file));
   }
 
   async listFolder(
@@ -493,7 +533,7 @@ class GitSnapshots implements IWorkspace {
   ): Promise<string[]> {
     return source === null || source.sha === null
       ? []
-      : this.repo.list(source.sha, folder);
+      : this.repo.list(source.sha, inFolder(this.projectFolder, folder));
   }
 
   branches(): Promise<IBranch[]> {
@@ -545,26 +585,26 @@ class GitSnapshots implements IWorkspace {
     if (this.checked.has(key)) {
       return;
     }
-    const commit = `${branch} (${sha.slice(0, 7)})`;
-    const marker = await this.repo.show(sha, "engine/console-protocol.json");
-    if (marker === null) {
+    const commit = describeCommit({ ref: branch, sha });
+    const configText = await this.projectConfig(sha);
+    if (configText === null) {
       throw new HttpError(
         409,
-        `${commit} is older than the console (no engine/console-protocol.json): merge develop into it`
+        `${commit} has no ${inFolder(
+          this.projectFolder,
+          CONFIG_FILES[0]
+        )} (QA_CONSOLE_GIT_PATH names the project's folder)`
       );
     }
-    const protocol = protocolSchema.safeParse(JSON.parse(marker));
-    if (!protocol.success || protocol.data.version !== OWN_PROTOCOL) {
+    // The protocol of the nemo-qa the commit installs (its packages are installed once per lockfile).
+    const protocol = await this.protocolAt(sha, commit);
+    if (protocol.version !== OWN_PROTOCOL) {
       throw new HttpError(
         409,
-        `${commit} writes console protocol ${
-          protocol.success ? protocol.data.version : "?"
-        }; this console reads ${OWN_PROTOCOL}`
+        `${commit} writes console protocol ${protocol.version}; this console reads ${OWN_PROTOCOL}: use nemo-qa of the console's version`
       );
     }
-    const config = branchConfigSchema.safeParse(
-      parse((await this.repo.show(sha, "e2e.config.yaml")) ?? "")
-    );
+    const config = branchConfigSchema.safeParse(parse(configText));
     if (!config.success || config.data.environments[env] === undefined) {
       throw new HttpError(409, `${commit} has no environment ${env}`);
     }
@@ -585,7 +625,7 @@ class GitSnapshots implements IWorkspace {
       this.workDir,
       `list-${crypto.randomBytes(4).toString("hex")}`
     );
-    const depsKey = await this.snapshot(
+    const snapshot = await this.snapshot(
       sha,
       folder,
       env,
@@ -595,18 +635,20 @@ class GitSnapshots implements IWorkspace {
       // The store's tests and skills go inside the snapshot, removed with it.
       const placed = placeForListing(folder, stored, skills);
       return await listTests({
-        cwd: folder,
+        cwd: snapshot.project,
         env: runnerEnvironment(env, {
           ...this.runners.variables(env),
+          NEMO_ROOT: snapshot.project,
           E2E_ENV: env,
           E2E_PROFILE: profile,
           ...placed,
         }),
-        playwright: (args) => this.runners.node(env, [cliIn(folder), ...args]),
+        playwright: (args) =>
+          this.runners.node(env, playwrightArgsOf(snapshot.nemoRoot, args)),
       });
     } finally {
       removeSnapshot(folder);
-      this.deps.release(depsKey);
+      this.deps.release(snapshot.depsKey);
     }
   }
 
@@ -615,42 +657,104 @@ class GitSnapshots implements IWorkspace {
     return this.runners.authDir(env) ?? this.authDir;
   }
 
-  // The commit's files with its packages, in a folder the runner of `env` may write in; returns
-  // the package set it uses.
+  // The commit's project config: nemo.config.yaml, else the older e2e.config.yaml.
+  private async projectConfig(sha: string): Promise<string | null> {
+    for (const name of CONFIG_FILES) {
+      const text = await this.repo.show(
+        sha,
+        inFolder(this.projectFolder, name)
+      );
+      if (text !== null) {
+        return text;
+      }
+    }
+    return null;
+  }
+
+  // The commit's lockfile and the package set it installs (acquired: release its key).
+  private async packagesOf(
+    sha: string,
+    commit: string,
+    signal: AbortSignal
+  ): Promise<{ depsKey: string; modules: string; modulesFolder: string }> {
+    const lockfile = await lockfileOf(
+      (file) => this.repo.show(sha, file),
+      this.projectFolder,
+      commit
+    );
+    const manifestFile = inFolder(lockfile.folder, "package.json");
+    const manifest = await this.repo.show(sha, manifestFile);
+    if (manifest === null) {
+      throw new HttpError(409, `${commit} has no ${manifestFile}`);
+    }
+    const depsKey = this.deps.keyOf(lockfile);
+    const modules = await this.deps.acquire(
+      depsKey,
+      manifest,
+      lockfile,
+      signal
+    );
+    return { depsKey, modules, modulesFolder: lockfile.folder };
+  }
+
+  // The protocol of the nemo-qa a commit installs: read once per package set.
+  private async protocolAt(
+    sha: string,
+    commit: string
+  ): Promise<IEngineProtocol> {
+    const packages = await this.packagesOf(
+      sha,
+      commit,
+      new AbortController().signal
+    );
+    try {
+      const known = this.protocols.get(packages.depsKey);
+      if (known !== undefined) {
+        return known;
+      }
+      const protocol = protocolOf(packages.modules, commit);
+      this.protocols.set(packages.depsKey, protocol);
+      return protocol;
+    } finally {
+      this.deps.release(packages.depsKey);
+    }
+  }
+
+  // The commit's files with its packages, in a folder the runner of `env` may write in: the
+  // package set it uses, its project's folder and the nemo-qa that project installs.
   private async snapshot(
     sha: string,
     folder: string,
     env: string,
     signal: AbortSignal
-  ): Promise<string> {
+  ): Promise<{ depsKey: string; project: string; nemoRoot: string }> {
     const commit = sha.slice(0, 7);
-    const manifest = await this.repo.show(sha, "package.json");
-    if (manifest === null) {
-      throw new Error(`${commit} has no package.json`);
-    }
-    const lock = await this.repo.show(sha, "pnpm-lock.yaml");
-    if (lock === null) {
-      throw new Error(
-        `${commit} is from before nemo moved to pnpm (no pnpm-lock.yaml): rebase its branch on develop`
-      );
-    }
-    const depsKey = this.deps.keyOf(lock);
-    const modules = await this.deps.acquire(depsKey, manifest, lock, signal);
+    const packages = await this.packagesOf(sha, commit, signal);
     try {
       await makeSnapshot(
         this.repo,
         sha,
         folder,
-        { modules, auth: this.authDirOf(env) },
+        {
+          modules: packages.modules,
+          modulesFolder: packages.modulesFolder,
+          auth: this.authDirOf(env),
+          projectFolder: this.projectFolder,
+        },
         signal
       );
       this.runners.share(env, folder);
+      const project = path.join(folder, this.projectFolder);
+      const nemoRoot = nemoRootOf(project);
+      if (nemoRoot === null) {
+        throw new HttpError(409, `${commit} does not depend on nemo-qa`);
+      }
+      return { depsKey: packages.depsKey, project, nemoRoot };
     } catch (error) {
       removeSnapshot(folder);
-      this.deps.release(depsKey);
+      this.deps.release(packages.depsKey);
       throw error;
     }
-    return depsKey;
   }
 }
 
