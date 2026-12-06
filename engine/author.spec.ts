@@ -22,7 +22,7 @@ import { ErrorMonitor } from "./error-monitor";
 import { test } from "./fixtures";
 import { parseTestSuite } from "./loader";
 import { notifier } from "./notices";
-import { E2E_ROOT } from "./paths";
+import { projectPath } from "./paths";
 import { runPaths } from "./run-dir";
 import { runId, runVariables, testVariables } from "./run-info";
 import { runSteps, runTestCase, TEST_FRAME } from "./runner";
@@ -62,7 +62,7 @@ function firstLine(error: unknown): string {
 function authorFolder(): string {
   const runDir = runPaths().runDir;
   return runDir === null
-    ? path.join(E2E_ROOT, "reports", "author", runId())
+    ? projectPath("reports", "author", runId())
     : path.join(runDir, "author");
 }
 

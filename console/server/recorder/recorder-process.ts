@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { z } from "zod";
-import { E2E_ROOT } from "../../../engine/paths";
+import { packagePath, projectRoot } from "../../../engine/paths";
 import { recorderMessageSchema } from "../../../engine/recorder/protocol";
 import type { IRecorderCommand, IRecorderMessage } from "../../../engine/types";
 import { killTree } from "../process-control";
@@ -40,14 +40,14 @@ export function spawnRecorder(
     [
       "--import",
       "tsx",
-      "engine/scripts/record.ts",
+      packagePath("engine", "scripts", "record.ts"),
       "--env",
       env,
       "--path",
       path,
     ],
     {
-      cwd: E2E_ROOT,
+      cwd: projectRoot(),
       env: cleanEnvironment(env, variables),
       stdio: ["pipe", "pipe", "pipe"],
     }

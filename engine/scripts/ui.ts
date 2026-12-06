@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { selectedEnvironmentName } from "../environment";
-import { E2E_ROOT } from "../paths";
+import { PACKAGE_ROOT, projectRoot } from "../paths";
 import { resolveRun, selectedProfileName } from "../run-selection";
 import { optionValue } from "./cli-options";
 
@@ -11,7 +11,7 @@ import { optionValue } from "./cli-options";
 // It logs in first: UI mode runs the login setup project only when it is ticked in its filter.
 
 const PLAYWRIGHT_CLI = path.join(
-  E2E_ROOT,
+  PACKAGE_ROOT,
   "node_modules",
   "@playwright",
   "test",
@@ -22,7 +22,7 @@ function runPlaywright(args: string[], env: NodeJS.ProcessEnv): number {
   const result = spawnSync(
     process.execPath,
     [PLAYWRIGHT_CLI, "test", ...args],
-    { cwd: E2E_ROOT, env, stdio: "inherit" }
+    { cwd: projectRoot(), env, stdio: "inherit" }
   );
   return result.status ?? 1;
 }

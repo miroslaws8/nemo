@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { E2E_ROOT } from "../../../engine/paths.ts";
+import { projectPath } from "../../../engine/paths.ts";
 import { hasRole, TEST_EDITOR, TEST_PROMOTER } from "../../shared/access.ts";
 import { ConsoleSkills, WorkingTreeSkills } from "../skills/skill-stores.ts";
 import { checkTest } from "./test-check.ts";
@@ -95,13 +95,7 @@ describe("checking a test", () => {
     await skills.add(
       "qa-store-only",
       fs.readFileSync(
-        path.join(
-          E2E_ROOT,
-          "hermes",
-          "skills",
-          "qa-landing-mobile",
-          "skill.yaml"
-        ),
+        projectPath("hermes", "skills", "qa-landing-mobile", "skill.yaml"),
         "utf8"
       ),
       "",

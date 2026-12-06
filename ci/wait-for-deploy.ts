@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getEnvironment } from "../engine/environment";
-import { E2E_ROOT } from "../engine/paths";
+import { projectPath } from "../engine/paths";
 import { durationSchema, parseDuration } from "../engine/schema";
 import type {
   IBuildProbe,
@@ -21,7 +21,6 @@ const POLL_INTERVAL_MS = 10_000;
 // Pods are replaced one by one: three matching polls in a row mean every pod serves the build.
 const REQUIRED_MATCHES = 3;
 const DEFAULT_TIMEOUT = "15m";
-const REPORT_PATH = path.join(E2E_ROOT, "reports", "ready.json");
 const EXPECTED_BUILD_VARIABLES: Record<IDeployTargetName, string> = {
   frontend: "E2E_EXPECT_FRONTEND_BUILD",
   api: "E2E_EXPECT_API_BUILD",
@@ -132,8 +131,9 @@ function writeReport(
     served: Object.fromEntries(served),
     waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
   };
-  fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-  fs.writeFileSync(REPORT_PATH, `${JSON.stringify(report, null, 2)}\n`);
+  const reportPath = projectPath("reports", "ready.json");
+  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+  fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
   console.log(`ready.json: ${outcome} after ${report.waitedSeconds}s`);
 }
 

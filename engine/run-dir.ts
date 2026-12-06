@@ -1,5 +1,5 @@
 import path from "node:path";
-import { E2E_ROOT } from "./paths";
+import { projectPath, projectRoot } from "./paths";
 import type { IRunPaths } from "./types";
 
 // Where a run writes its files. The console gives every run a folder of its own (E2E_RUN_DIR), so
@@ -7,25 +7,24 @@ import type { IRunPaths } from "./types";
 // is what CI, its artifacts and ci/notify-slack.mts read; E2E_LIVE=1 (CI followed by the server
 // console, ci/ingest.mts) adds the live events and screenshots to them, laid out like a run folder.
 
-const REPORTS = path.join(E2E_ROOT, "reports");
-
 export function runPaths(): IRunPaths {
   const runDir = process.env.E2E_RUN_DIR?.trim() ?? "";
   if (runDir === "") {
+    const reports = projectPath("reports");
     const live = process.env.E2E_LIVE === "1";
     return {
-      runDir: live ? REPORTS : null,
-      htmlReport: path.join(REPORTS, "html"),
-      jsonReport: path.join(REPORTS, "results.json"),
-      junitReport: path.join(E2E_ROOT, "test-results", "junit.xml"),
-      artifacts: path.join(REPORTS, "artifacts"),
-      events: live ? path.join(REPORTS, "events.ndjson") : null,
-      shots: live ? path.join(REPORTS, "shots") : null,
-      agentSteps: path.join(REPORTS, "agent-steps"),
+      runDir: live ? reports : null,
+      htmlReport: path.join(reports, "html"),
+      jsonReport: path.join(reports, "results.json"),
+      junitReport: projectPath("test-results", "junit.xml"),
+      artifacts: path.join(reports, "artifacts"),
+      events: live ? path.join(reports, "events.ndjson") : null,
+      shots: live ? path.join(reports, "shots") : null,
+      agentSteps: path.join(reports, "agent-steps"),
     };
   }
 
-  const root = path.resolve(E2E_ROOT, runDir);
+  const root = path.resolve(projectRoot(), runDir);
   return {
     runDir: root,
     htmlReport: path.join(root, "html"),

@@ -2,16 +2,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadE2eConfig } from "./config";
-import { E2E_ROOT } from "./paths";
+import { projectPath, projectRootOrNull } from "./paths";
 import type { ICredentials, IEnvironment, IVariables } from "./types";
 
 // A bare run targets staging, so prod is only ever reached with an explicit E2E_ENV=prod.
 export const DEFAULT_ENVIRONMENT = "staging";
 
-const ENV_FILES = [
-  path.join(E2E_ROOT, ".env"),
-  path.join(os.homedir(), ".hermes", ".env"),
-];
+// The project's .env (none outside a project), then Hermes's.
+function envFiles(): string[] {
+  const root = projectRootOrNull();
+  return [
+    ...(root === null ? [] : [path.join(root, ".env")]),
+    path.join(os.homedir(), ".hermes", ".env"),
+  ];
+}
 
 // The QA console's own settings share the QA_ prefix with the tests' variables.
 export const CONSOLE_SETTING_PREFIX = "QA_CONSOLE_";
@@ -39,7 +43,7 @@ function isTestVariable(key: string): boolean {
 }
 
 function loadEnvFiles(): void {
-  for (const file of ENV_FILES) {
+  for (const file of envFiles()) {
     for (const [key, value] of readEnvFile(file)) {
       if (isTestVariable(key) && process.env[key] === undefined) {
         process.env[key] = value;
@@ -59,7 +63,7 @@ export function envSetting(key: string): string | null {
   if (fromEnvironment !== undefined && fromEnvironment !== "") {
     return fromEnvironment;
   }
-  for (const file of ENV_FILES) {
+  for (const file of envFiles()) {
     const value = readEnvFile(file).get(key);
     if (value !== undefined && value !== "") {
       return value;
@@ -96,7 +100,7 @@ export function buildEnvironment(name: string): IEnvironment {
   const apiUrl = process.env[`QA_${prefix}_API`] ?? settings.api_url;
   // E2E_AUTH_DIR: a folder the sessions are kept in elsewhere (the server console shares one).
   const authDirectory =
-    process.env.E2E_AUTH_DIR?.trim() || path.join(E2E_ROOT, ".auth");
+    process.env.E2E_AUTH_DIR?.trim() || projectPath(".auth");
 
   return {
     name,

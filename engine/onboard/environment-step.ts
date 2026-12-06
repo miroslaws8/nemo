@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { log, note, text } from "@clack/prompts";
 import { z } from "zod";
 import { nameSchema } from "../config";
-import { CONFIG_PATH } from "../paths";
+import { configPath } from "../paths";
 import type { INewEnvironment } from "../types";
 import { planEnvironmentSave } from "./save-plan";
 import { envValue } from "./env-file";
@@ -141,7 +141,7 @@ async function askEnvironment(taken: string[]): Promise<IEnvironmentAnswers> {
 // Plans both files first; writes .env, then the config, only when every text was computed.
 function save(answers: IEnvironmentAnswers): void {
   const plan = planEnvironmentSave(
-    fs.readFileSync(CONFIG_PATH, "utf8"),
+    fs.readFileSync(configPath(), "utf8"),
     readEnvText(),
     answers.name,
     answers.settings,
@@ -150,7 +150,7 @@ function save(answers: IEnvironmentAnswers): void {
   if (answers.secrets.size > 0) {
     writeEnvText(plan.envText);
   }
-  fs.writeFileSync(CONFIG_PATH, plan.configText);
+  fs.writeFileSync(configPath(), plan.configText);
 }
 
 /** Section 4: lists the environments and adds the ones the person describes. */

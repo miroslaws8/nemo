@@ -10,7 +10,7 @@ import {
 import { loadE2eConfig } from "./config";
 import { environmentVariables } from "./environment";
 import { containsPlaceholder, normalizeSteps } from "./normalize";
-import { E2E_ROOT, STORED_TESTS_MANIFEST, TESTS_DIRECTORY } from "./paths";
+import { projectRoot, STORED_TESTS_MANIFEST, testsDirectory } from "./paths";
 import { selectedProfileName } from "./run-selection";
 import {
   eachSchema,
@@ -58,7 +58,7 @@ const storedManifestSchema = z.array(
 /** The folder of the console's stored tests for this run (E2E_STORED_TESTS), or null. */
 export function storedTestsFolder(): string | null {
   const folder = process.env.E2E_STORED_TESTS?.trim() ?? "";
-  return folder === "" ? null : path.resolve(E2E_ROOT, folder);
+  return folder === "" ? null : path.resolve(projectRoot(), folder);
 }
 
 /** What a stored-tests folder holds: its stored-tests.json; [] when it has none. */
@@ -97,9 +97,9 @@ function findTestFiles(environment: IEnvironment): ITestFileRef[] {
   // One file, wherever it is: a draft to verify (pnpm author), not the suite.
   const single = process.env.E2E_TEST_FILE?.trim() ?? "";
   if (single !== "") {
-    const filePath = path.resolve(E2E_ROOT, single);
+    const filePath = path.resolve(projectRoot(), single);
     return [
-      { filePath, label: path.relative(E2E_ROOT, filePath), stored: null },
+      { filePath, label: path.relative(projectRoot(), filePath), stored: null },
     ];
   }
   const ownFolder = environment.testsFolder;
@@ -121,17 +121,21 @@ function findTestFiles(environment: IEnvironment): ITestFileRef[] {
     }));
   const storedPaths = new Set(stored.map((ref) => ref.stored.path));
 
-  const repository = fs
-    .readdirSync(TESTS_DIRECTORY, { recursive: true, encoding: "utf8" })
+  const testsFolder = testsDirectory();
+  const repository = (
+    fs.existsSync(testsFolder)
+      ? fs.readdirSync(testsFolder, { recursive: true, encoding: "utf8" })
+      : []
+  )
     .filter((entry) => TEST_FILE_PATTERN.test(entry))
     .filter(runsHere)
     .filter((entry) => !storedPaths.has(entry.split(path.sep).join("/")))
     .sort()
     .map((entry) => {
-      const filePath = path.join(TESTS_DIRECTORY, entry);
+      const filePath = path.join(testsFolder, entry);
       return {
         filePath,
-        label: path.relative(E2E_ROOT, filePath),
+        label: path.relative(projectRoot(), filePath),
         stored: null,
       };
     });
@@ -182,9 +186,9 @@ function readRows(
   relativePath: string,
   file: string
 ): Record<string, unknown>[] {
-  const rowsPath = path.join(E2E_ROOT, relativePath);
-  // Rows come from the repository only: never a file elsewhere (the console checks tests too).
-  const root = fs.realpathSync(E2E_ROOT);
+  const rowsPath = path.join(projectRoot(), relativePath);
+  // Rows come from the project only: never a file elsewhere (the console checks tests too).
+  const root = fs.realpathSync(projectRoot());
   const real = fs.existsSync(rowsPath)
     ? fs.realpathSync(rowsPath)
     : path.resolve(rowsPath);

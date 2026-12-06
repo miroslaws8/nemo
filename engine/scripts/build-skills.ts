@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { E2E_ROOT } from "../paths";
+import { projectRoot } from "../paths";
 import { buildSkillFiles } from "../skills";
 
 // Writes each Hermes skill's SKILL.md from its skill.yaml and hermes/skill-template.md. Run it
@@ -15,7 +15,7 @@ for (const file of files) {
   if (current !== file.content) {
     fs.writeFileSync(file.path, file.content);
     written += 1;
-    console.log(`Wrote ${path.relative(E2E_ROOT, file.path)}`);
+    console.log(`Wrote ${path.relative(projectRoot(), file.path)}`);
   }
 }
 for (const problem of problems) {

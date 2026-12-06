@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser } from "@playwright/test";
 import { DEFAULT_AUTHOR_IGNORE_WRITES } from "../ai/settings-schema";
-import { E2E_ROOT } from "../paths";
+import { PACKAGE_ROOT } from "../paths";
 import type {
   IEnvironment,
   IRecorderCommand,
@@ -481,7 +481,7 @@ function runScript(
         "/",
       ],
       {
-        cwd: E2E_ROOT,
+        cwd: PACKAGE_ROOT,
         env: { ...process.env, QA_DEMO_URL: origin },
         stdio: ["pipe", "pipe", "pipe"],
       }

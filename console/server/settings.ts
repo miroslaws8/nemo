@@ -1,5 +1,5 @@
 import path from "node:path";
-import { E2E_ROOT } from "../../engine/paths";
+import { packagePath } from "../../engine/paths";
 
 // Fixed values of the console. What differs between a developer's machine and the team's server
 // (port, data folder, limits) comes from QA_CONSOLE_* settings: console/server/config.ts.
@@ -7,9 +7,8 @@ import { E2E_ROOT } from "../../engine/paths";
 // The web app's Vite dev server (pnpm console:dev) proxies the API from this port.
 export const DEV_PORT = 7358;
 
-export const WEB_DIST_DIR = path.join(E2E_ROOT, "console", "web", "dist");
-export const PLAYWRIGHT_CLI = path.join(
-  E2E_ROOT,
+export const WEB_DIST_DIR = packagePath("console", "web", "dist");
+export const PLAYWRIGHT_CLI = packagePath(
   "node_modules",
   "@playwright",
   "test",

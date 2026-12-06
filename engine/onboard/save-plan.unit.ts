@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { CONFIG_PATH } from "../paths";
+import { configPath } from "../paths";
 import { planEnvironmentSave } from "./save-plan";
 
-const CONFIG_TEXT = fs.readFileSync(CONFIG_PATH, "utf8");
+const CONFIG_TEXT = fs.readFileSync(configPath(), "utf8");
 const BASE = { base_url: "https://app.example.com" };
 
 test("planEnvironmentSave returns both new texts", () => {

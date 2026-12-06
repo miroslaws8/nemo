@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { E2E_ROOT } from "../../../engine/paths";
+import { packagePath } from "../../../engine/paths";
 import { BROWSER_INSTALL_TIMEOUT_MS, BROWSERS_KEPT } from "../settings";
 import { runProgram, tailOf } from "./commands";
 import { InstallCache } from "./install-cache";
@@ -35,7 +35,7 @@ export interface IBrowsers {
 }
 
 export class BrowserCache {
-  private readonly own = versionIn(path.join(E2E_ROOT, "node_modules"));
+  private readonly own = versionIn(packagePath("node_modules"));
   private readonly installs: InstallCache;
 
   constructor(directory: string) {

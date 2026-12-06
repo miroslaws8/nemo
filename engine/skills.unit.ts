@@ -7,7 +7,7 @@ import {
   renderSkill,
   parseSkillSource,
   SKILL_TEMPLATE_PATH,
-  SKILLS_DIRECTORY,
+  skillsDirectory,
 } from "./skills";
 
 const template = fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
@@ -112,11 +112,11 @@ test("creates_data without side_effects keeps its own message on the safety line
 
 test("check rendering of every repo skill equals its committed SKILL.md", () => {
   const folders = fs
-    .readdirSync(SKILLS_DIRECTORY, { withFileTypes: true })
+    .readdirSync(skillsDirectory(), { withFileTypes: true })
     .filter((entry) => entry.isDirectory());
   assert.ok(folders.length > 0);
   for (const folder of folders) {
-    const base = path.join(SKILLS_DIRECTORY, folder.name);
+    const base = path.join(skillsDirectory(), folder.name);
     const read = parseSkillSource(
       folder.name,
       fs.readFileSync(path.join(base, "skill.yaml"), "utf8"),

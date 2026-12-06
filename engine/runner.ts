@@ -2,7 +2,7 @@ import path from "node:path";
 import { test, type Locator, type Location } from "@playwright/test";
 import { describeTarget, locate } from "./locate";
 import { notifier } from "./notices";
-import { E2E_ROOT } from "./paths";
+import { projectPath } from "./paths";
 import { describeRateLimitHits, pauseForHits, sleep } from "./rate-limit";
 import { PARAMS_VARIABLE, targetSchema } from "./schema";
 import { SETUPS_BY_NAME } from "./setups";
@@ -79,7 +79,7 @@ function stepOptions(step: IStepNode): { location?: Location } {
   }
   return {
     location: {
-      file: path.join(E2E_ROOT, step.location.file),
+      file: projectPath(step.location.file),
       line: step.location.line,
       column: 1,
     },

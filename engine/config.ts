@@ -8,7 +8,7 @@ import {
   aiSwitchSchema,
   checkAiReferences,
 } from "./ai/settings-schema";
-import { CONFIG_PATH, TESTS_DIRECTORY } from "./paths";
+import { configPath, testsDirectory } from "./paths";
 import { durationSchema } from "./schema";
 import type { IE2eConfig } from "./types";
 
@@ -241,7 +241,7 @@ function checkReferences(config: IConfigShape, context: z.RefinementCtx): void {
     );
     if (
       environment.tests !== undefined &&
-      !fs.existsSync(path.join(TESTS_DIRECTORY, environment.tests))
+      !fs.existsSync(path.join(testsDirectory(), environment.tests))
     ) {
       report(
         ["environments", environmentName, "tests"],
@@ -260,15 +260,16 @@ export function loadE2eConfig(): IE2eConfig {
   if (cachedConfig !== null) {
     return cachedConfig;
   }
-  if (!fs.existsSync(CONFIG_PATH)) {
-    throw new Error(`${CONFIG_PATH} is missing`);
+  const file = configPath();
+  if (!fs.existsSync(file)) {
+    throw new Error(`${file} is missing`);
   }
 
   const parsed = e2eConfigSchema.safeParse(
-    parse(fs.readFileSync(CONFIG_PATH, "utf8"))
+    parse(fs.readFileSync(file, "utf8"))
   );
   if (!parsed.success) {
-    throw new Error(`e2e.config.yaml: ${z.prettifyError(parsed.error)}`);
+    throw new Error(`${path.basename(file)}: ${z.prettifyError(parsed.error)}`);
   }
 
   cachedConfig = parsed.data;

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { stringify } from "yaml";
 import { z } from "zod";
-import { E2E_ROOT } from "./paths";
+import { PACKAGE_ROOT, packagePath, projectPath, projectRoot } from "./paths";
 import type {
   IGeneratedFile,
   ISkillFile,
@@ -27,17 +27,16 @@ import { readYamlSource } from "./yaml-document";
 // skill shares, hermes/skill-template.md: `pnpm skills` writes each SKILL.md and
 // `pnpm validate` checks they are up to date.
 
-export const SKILLS_DIRECTORY = path.join(E2E_ROOT, "hermes", "skills");
+/** The project's skills: hermes/skills/<name>/skill.yaml. */
+export function skillsDirectory(): string {
+  return projectPath("hermes", "skills");
+}
 // Skill templates: what the QA console offers to start a skill from (docs/guide.md → Agent tests).
 export const SKILL_TEMPLATES_FOLDER = "hermes/skill-templates";
 const SKILL_TEMPLATE_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 // The name a template's skill is filled in under, to check that it makes a SKILL.md.
 const TEMPLATE_CHECK_NAME = "qa-template-check";
-export const SKILL_TEMPLATE_PATH = path.join(
-  E2E_ROOT,
-  "hermes",
-  "skill-template.md"
-);
+export const SKILL_TEMPLATE_PATH = packagePath("hermes", "skill-template.md");
 export const SKILL_SOURCE = "skill.yaml";
 export const SKILL_FILE = "SKILL.md";
 // The first line of a skill.yaml: the editor completes and checks it against the schema.
@@ -122,7 +121,7 @@ function valueOf(
   const value = values[key];
   if (value === undefined) {
     throw new Error(
-      `${path.relative(E2E_ROOT, SKILL_TEMPLATE_PATH)}: no value {{${key}}}`
+      `${path.relative(PACKAGE_ROOT, SKILL_TEMPLATE_PATH)}: no value {{${key}}}`
     );
   }
   return value;
@@ -154,7 +153,7 @@ function fillTemplate(
     if (typeof value !== "string") {
       throw new Error(
         `${path.relative(
-          E2E_ROOT,
+          PACKAGE_ROOT,
           SKILL_TEMPLATE_PATH
         )}: {{${key}}} is a yes or no: use it as {{#${key}}} … {{/${key}}}`
       );
@@ -562,16 +561,20 @@ export function buildSkillFiles(): {
   problems: string[];
 } {
   const template = fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
-  const folders = fs
-    .readdirSync(SKILLS_DIRECTORY, { withFileTypes: true })
+  const skillsFolder = skillsDirectory();
+  const folders = (
+    fs.existsSync(skillsFolder)
+      ? fs.readdirSync(skillsFolder, { withFileTypes: true })
+      : []
+  )
     .filter((entry) => entry.isDirectory())
-    .map((entry) => path.join(SKILLS_DIRECTORY, entry.name))
+    .map((entry) => path.join(skillsFolder, entry.name))
     .sort();
   const files: IGeneratedFile[] = [];
   const problems: string[] = [];
   for (const folder of folders) {
     const source = path.join(folder, SKILL_SOURCE);
-    const label = path.relative(E2E_ROOT, source);
+    const label = path.relative(projectRoot(), source);
     if (!fs.existsSync(source)) {
       problems.push(`${label} is missing: every skill is written as one`);
       continue;
@@ -643,7 +646,7 @@ export function parseSkillTemplate(
 
 /** What is wrong with the repo's skill templates (none: every one reads and makes a SKILL.md). */
 export function findBrokenSkillTemplates(): string[] {
-  const folder = path.join(E2E_ROOT, SKILL_TEMPLATES_FOLDER);
+  const folder = packagePath(SKILL_TEMPLATES_FOLDER);
   if (!fs.existsSync(folder)) {
     return [];
   }

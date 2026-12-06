@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { callArguments, normalizeSteps } from "./normalize";
-import { E2E_ROOT } from "./paths";
+import { projectPath, projectRoot } from "./paths";
 import { REPEAT_KEYWORD, templateFileSchema } from "./schema";
 import { STEPS_BY_KEYWORD } from "./steps";
 import { paramValueSchema } from "./template-params";
@@ -16,19 +16,19 @@ import type {
 } from "./types";
 import { readYamlDocument } from "./yaml-document";
 
-const TEMPLATES_DIRECTORY = path.join(E2E_ROOT, "templates");
 const TEMPLATE_FILE_PATTERN = /\.template\.ya?ml$/;
 const MAX_CALL_DEPTH = 8;
 
 function findTemplateFiles(): string[] {
-  if (!fs.existsSync(TEMPLATES_DIRECTORY)) {
+  const folder = projectPath("templates");
+  if (!fs.existsSync(folder)) {
     return [];
   }
   return fs
-    .readdirSync(TEMPLATES_DIRECTORY, { recursive: true, encoding: "utf8" })
+    .readdirSync(folder, { recursive: true, encoding: "utf8" })
     .filter((entry) => TEMPLATE_FILE_PATTERN.test(entry))
     .sort()
-    .map((entry) => path.join(TEMPLATES_DIRECTORY, entry));
+    .map((entry) => path.join(folder, entry));
 }
 
 function buildParams(
@@ -57,7 +57,7 @@ function buildParams(
 }
 
 function parseTemplateFile(filePath: string): IParsedTemplateFile {
-  const file = path.relative(E2E_ROOT, filePath);
+  const file = path.relative(projectRoot(), filePath);
   const document = readYamlDocument(filePath, file);
   const parsed = templateFileSchema.safeParse(document.data);
   if (!parsed.success) {

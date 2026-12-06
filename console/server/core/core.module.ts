@@ -11,7 +11,7 @@ import { CiSource } from "../sources/bitbucket";
 import { createTestStore } from "../tests/create-test-store";
 import { loadE2eConfig } from "../../../engine/config";
 import { buildEnvironment } from "../../../engine/environment";
-import { E2E_ROOT } from "../../../engine/paths";
+import { projectPath } from "../../../engine/paths";
 import { spawnRecorder } from "../recorder/recorder-process";
 import { Recordings } from "../recorder/recordings";
 import { logInFor } from "../sweep-runner";
@@ -174,7 +174,7 @@ export class CoreModule {
                 !fs.existsSync(
                   path.join(
                     workspace.toolVariables().E2E_AUTH_DIR ??
-                      path.join(E2E_ROOT, ".auth"),
+                      projectPath(".auth"),
                     `${env}.json`
                   )
                 ),

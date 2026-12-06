@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { E2E_ROOT } from "../../engine/paths.ts";
+import { projectPath } from "../../engine/paths.ts";
 import { runRecordSchema } from "../shared/api.ts";
 import type { IRunRecord } from "../shared/types.ts";
 import { skillsOnChannel } from "./agents/agent-runs.ts";
@@ -20,7 +20,7 @@ import { WorkingTree } from "./workspaces/strategies.ts";
 // its folder (stored-skills/, E2E_STORED_SKILLS) and the Hermes command (QA_HERMES).
 
 const V1 = fs.readFileSync(
-  path.join(E2E_ROOT, "hermes", "skills", "qa-landing-mobile", "skill.yaml"),
+  projectPath("hermes", "skills", "qa-landing-mobile", "skill.yaml"),
   "utf8"
 );
 const V2 = V1.replace(

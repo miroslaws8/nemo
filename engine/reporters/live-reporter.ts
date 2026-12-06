@@ -12,7 +12,7 @@ import type {
 } from "@playwright/test/reporter";
 import { selectedEnvironmentName } from "../environment";
 import { NOTICE_ATTACHMENT_PREFIX } from "../notices";
-import { E2E_ROOT } from "../paths";
+import { projectRoot } from "../paths";
 import { runPaths } from "../run-dir";
 import { runId } from "../run-info";
 import { selectedProfileName } from "../run-selection";
@@ -68,7 +68,7 @@ function yamlLocation(step: TestStep): IYamlLocation | null {
     return null;
   }
   return {
-    file: path.relative(E2E_ROOT, location.file),
+    file: path.relative(projectRoot(), location.file),
     line: location.line,
   };
 }

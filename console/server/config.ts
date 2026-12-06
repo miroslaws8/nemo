@@ -3,7 +3,7 @@ import net from "node:net";
 import path from "node:path";
 import { z } from "zod";
 import { envSetting } from "../../engine/environment";
-import { E2E_ROOT } from "../../engine/paths";
+import { projectPath } from "../../engine/paths";
 import { CONSOLE_MODES } from "../shared/api";
 import { readUsersFile } from "./auth/users";
 import { DEV_PORT, RUNNER_KINDS } from "./settings";
@@ -180,7 +180,7 @@ interface IModeSetup {
 
 interface IModeRules {
   host: string;
-  dataDir: string;
+  dataDir: () => string;
   // Whether it offers environments only a developer's machine reaches (local_only).
   localOnlyEnvironments: boolean;
   // The address a link to the console can carry out of it (an issue's text); none: nobody else
@@ -318,7 +318,7 @@ function serverSetup(values: ISettingValues): IModeSetup {
 const MODES: Record<IConsoleMode, IModeRules> = {
   local: {
     host: "127.0.0.1",
-    dataDir: path.join(E2E_ROOT, "reports"),
+    dataDir: () => projectPath("reports"),
     localOnlyEnvironments: true,
     shareableUrl: () => null,
     // Nobody signs in, so nothing but this machine may reach it; its tests are its own code.
@@ -342,7 +342,7 @@ const MODES: Record<IConsoleMode, IModeRules> = {
   },
   server: {
     host: "0.0.0.0",
-    dataDir: "/data",
+    dataDir: () => "/data",
     localOnlyEnvironments: false,
     shareableUrl: (publicUrl) => publicUrl,
     setup: (values) => serverSetup(values),
@@ -536,7 +536,7 @@ function readSettings(): IConsoleSettings {
   const rules = MODES[mode];
   const host = values.QA_CONSOLE_HOST ?? rules.host;
   const port = values.QA_CONSOLE_PORT;
-  const dataDir = path.resolve(values.QA_CONSOLE_DATA_DIR ?? rules.dataDir);
+  const dataDir = path.resolve(values.QA_CONSOLE_DATA_DIR ?? rules.dataDir());
   const runsDir = path.join(dataDir, "runs");
   const setup = rules.setup(values, host, port);
   const { problems: filesProblems, files } = filesSetup(

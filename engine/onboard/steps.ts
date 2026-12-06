@@ -13,8 +13,8 @@ import {
   answer,
   ask,
   askSecret,
-  ENV_EXAMPLE_PATH,
-  ENV_PATH,
+  envExamplePath,
+  envPath,
   readConfig,
   readEnvText,
   storeSecret,
@@ -75,11 +75,11 @@ async function browserSection(): Promise<"continue"> {
 }
 
 async function envFileSection(): Promise<"continue"> {
-  if (fs.existsSync(ENV_PATH)) {
+  if (fs.existsSync(envPath())) {
     log.success(".env exists (kept as it is).");
-  } else if (fs.existsSync(ENV_EXAMPLE_PATH)) {
-    fs.copyFileSync(ENV_EXAMPLE_PATH, ENV_PATH, fs.constants.COPYFILE_EXCL);
-    fs.chmodSync(ENV_PATH, 0o600);
+  } else if (fs.existsSync(envExamplePath())) {
+    fs.copyFileSync(envExamplePath(), envPath(), fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(envPath(), 0o600);
     log.success(
       "Created .env from .env.example (git-ignored: credentials go here)."
     );

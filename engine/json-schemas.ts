@@ -1,7 +1,7 @@
 import path from "node:path";
 import { z } from "zod";
 import { e2eConfigSchema, loadE2eConfig } from "./config";
-import { E2E_ROOT } from "./paths";
+import { projectPath } from "./paths";
 import {
   durationSchema,
   REPEAT_KEYWORD,
@@ -21,8 +21,6 @@ import type {
   ITemplateParamType,
   ITemplateSignature,
 } from "./types";
-
-const SCHEMA_DIRECTORY = path.join(E2E_ROOT, "schema");
 
 const PLACEHOLDER_ONLY = z.string().regex(/^\$\{[^}]+\}$/, "a ${variable}");
 
@@ -134,26 +132,27 @@ function buildEditorTemplateFileSchema(stepSchema: z.ZodType): z.ZodType {
 
 /** The JSON Schemas behind YAML autocompletion; `pnpm schema` writes them, validate compares. */
 export function buildJsonSchemaFiles(): IJsonSchemaFile[] {
+  const schemaFolder = projectPath("schema");
   const stepSchema = buildEditorStepSchema();
   return [
     {
-      path: path.join(SCHEMA_DIRECTORY, "test-file.schema.json"),
+      path: path.join(schemaFolder, "test-file.schema.json"),
       content: toJsonText(buildEditorTestFileSchema(stepSchema)),
     },
     {
-      path: path.join(SCHEMA_DIRECTORY, "template-file.schema.json"),
+      path: path.join(schemaFolder, "template-file.schema.json"),
       content: toJsonText(buildEditorTemplateFileSchema(stepSchema)),
     },
     {
-      path: path.join(SCHEMA_DIRECTORY, "config.schema.json"),
+      path: path.join(schemaFolder, "config.schema.json"),
       content: toJsonText(e2eConfigSchema),
     },
     {
-      path: path.join(SCHEMA_DIRECTORY, "skill-file.schema.json"),
+      path: path.join(schemaFolder, "skill-file.schema.json"),
       content: toJsonText(skillFileSchema),
     },
     {
-      path: path.join(SCHEMA_DIRECTORY, "skill-template.schema.json"),
+      path: path.join(schemaFolder, "skill-template.schema.json"),
       content: toJsonText(skillTemplateFileSchema),
     },
   ];

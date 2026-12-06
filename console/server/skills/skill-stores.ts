@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   SKILL_FILE,
   SKILL_SOURCE,
-  SKILLS_DIRECTORY,
+  skillsDirectory,
   withSchemaHeader,
 } from "../../../engine/skills";
 import type { ISkillChannel } from "../../../engine/types";
@@ -131,7 +131,7 @@ export class WorkingTreeSkills implements ISkillStore {
   }
 
   current(name: string): IStoredSkill | null {
-    const yaml = readText(path.join(SKILLS_DIRECTORY, name, SKILL_SOURCE));
+    const yaml = readText(path.join(skillsDirectory(), name, SKILL_SOURCE));
     return yaml === null
       ? null
       : {
@@ -149,7 +149,7 @@ export class WorkingTreeSkills implements ISkillStore {
   }
 
   async add(name: string, yaml: string, skillMd: string): Promise<void> {
-    const folder = path.join(SKILLS_DIRECTORY, name);
+    const folder = path.join(skillsDirectory(), name);
     if (fs.existsSync(folder)) {
       throw new HttpError(
         409,
@@ -173,7 +173,7 @@ export class WorkingTreeSkills implements ISkillStore {
     if (now.hash !== basedOn) {
       throw changedSince(name);
     }
-    this.write(path.join(SKILLS_DIRECTORY, name), yaml, skillMd);
+    this.write(path.join(skillsDirectory(), name), yaml, skillMd);
   }
 
   async promote(name: string): Promise<void> {
@@ -187,8 +187,8 @@ export class WorkingTreeSkills implements ISkillStore {
   // takes them out with a commit.
   removable(name: string): boolean {
     return (
-      fs.existsSync(path.join(SKILLS_DIRECTORY, name, SKILL_SOURCE)) &&
-      !isInGit(path.join(SKILLS_DIRECTORY, name))
+      fs.existsSync(path.join(skillsDirectory(), name, SKILL_SOURCE)) &&
+      !isInGit(path.join(skillsDirectory(), name))
     );
   }
 
@@ -199,7 +199,7 @@ export class WorkingTreeSkills implements ISkillStore {
         `hermes/skills/${name} is in git (or not here): delete it with a commit`
       );
     }
-    fs.rmSync(path.join(SKILLS_DIRECTORY, name), { recursive: true });
+    fs.rmSync(path.join(skillsDirectory(), name), { recursive: true });
   }
 
   private write(folder: string, yaml: string, skillMd: string): void {

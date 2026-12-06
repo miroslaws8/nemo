@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildEnvironment } from "./environment";
 import { loadTestSuites, parseTestSuite } from "./loader";
-import { E2E_ROOT } from "./paths";
+import { projectPath } from "./paths";
 import { caseTags } from "./step-tree";
 import { loadTemplates } from "./templates";
 import type { IAgentSkillLookup } from "./types";
@@ -243,7 +243,7 @@ const AGENT_SUITE = (tier: string, skill = "qa-landing-mobile"): string =>
   ].join("\n");
 
 const REPO_SKILL = fs.readFileSync(
-  path.join(E2E_ROOT, "hermes", "skills", "qa-landing-mobile", "skill.yaml"),
+  projectPath("hermes", "skills", "qa-landing-mobile", "skill.yaml"),
   "utf8"
 );
 

@@ -5,9 +5,9 @@ import {
   parseSkillSource,
   SKILL_FILE,
   SKILL_SOURCE,
-  SKILLS_DIRECTORY,
+  skillsDirectory,
 } from "../../../engine/skills";
-import { E2E_ROOT } from "../../../engine/paths";
+import { projectRoot } from "../../../engine/paths";
 import { consoleSettings } from "../config";
 import { CONSOLE_SKILLS_DIR } from "../settings";
 import { runsScripts, skillTemplate } from "../skills/skill-reader";
@@ -55,7 +55,7 @@ function readText(file: string): string | null {
 function checkoutName(build: string): string {
   try {
     const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-      cwd: E2E_ROOT,
+      cwd: projectRoot(),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
@@ -76,8 +76,8 @@ function repoCandidates(
   const moving: ICandidate[] = [];
   const staying: IOutcome[] = [];
   const from = `hermes/skills (${checkout})`;
-  for (const name of fs.readdirSync(SKILLS_DIRECTORY).sort()) {
-    const folder = path.join(SKILLS_DIRECTORY, name);
+  for (const name of fs.readdirSync(skillsDirectory()).sort()) {
+    const folder = path.join(skillsDirectory(), name);
     if (!fs.statSync(folder).isDirectory()) {
       continue;
     }

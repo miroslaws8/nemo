@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { E2E_ROOT } from "../paths";
+import { projectPath } from "../paths";
 import { runPaths } from "../run-dir";
 import { runId } from "../run-info";
 import type { IRunSpend } from "../types";
@@ -14,7 +14,7 @@ const lineSchema = z.object({ usd: z.number().min(0), model: z.string() });
 
 /** The run's spend file: in the run's folder, else reports/ai-spend/<run id>.ndjson. */
 export function runSpendFile(): string {
-  const folder = runPaths().runDir ?? path.join(E2E_ROOT, "reports");
+  const folder = runPaths().runDir ?? projectPath("reports");
   return path.join(folder, "ai-spend", `${runId()}.ndjson`);
 }
 

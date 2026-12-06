@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { CONFIG_PATH } from "../paths";
+import { configPath } from "../paths";
 import { addEnvironment } from "./config-environment";
 
-const CONFIG_TEXT = fs.readFileSync(CONFIG_PATH, "utf8");
+const CONFIG_TEXT = fs.readFileSync(configPath(), "utf8");
 const BASE = { base_url: "https://app.example.com" };
 
 function environmentsOf(text: string): Record<string, Record<string, unknown>> {

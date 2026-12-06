@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { E2E_ROOT } from "./paths";
+import { projectRoot } from "./paths";
 import {
   parseSkillSource,
   SKILL_SOURCE,
   SKILL_TEMPLATE_PATH,
-  SKILLS_DIRECTORY,
+  skillsDirectory,
 } from "./skills";
 import type { IAgentSkillLookup, IFoundSkill } from "./types";
 
@@ -31,7 +31,7 @@ type IManifestEntry = z.infer<typeof storedSkillsManifestSchema>[number];
 /** The folder of the console's stored skills for this run (E2E_STORED_SKILLS), or null. */
 export function storedSkillsFolder(): string | null {
   const folder = process.env.E2E_STORED_SKILLS?.trim() ?? "";
-  return folder === "" ? null : path.resolve(E2E_ROOT, folder);
+  return folder === "" ? null : path.resolve(projectRoot(), folder);
 }
 
 // The manifest's entry for a skill, or null.
@@ -98,7 +98,7 @@ export const findAgentSkill: IAgentSkillLookup = (name) => {
       };
     }
   }
-  const folder = path.join(SKILLS_DIRECTORY, name);
+  const folder = path.join(skillsDirectory(), name);
   const source = path.join(folder, SKILL_SOURCE);
   if (!fs.existsSync(source)) {
     return null;

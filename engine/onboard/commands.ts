@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
-import { E2E_ROOT } from "../paths";
+import { projectRootOrNull } from "../paths";
 import type { ICommandResult } from "../types";
 
 const TAIL_LINES = 12;
 
-/** Runs a command in the repo root, capturing its output; never throws. */
+/** Runs a command in the project (else the current folder), capturing its output; never throws. */
 export function runCaptured(
   command: string,
   args: string[],
@@ -12,7 +12,7 @@ export function runCaptured(
 ): Promise<ICommandResult> {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
-      cwd: E2E_ROOT,
+      cwd: projectRootOrNull() ?? process.cwd(),
       env: environment,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -37,7 +37,10 @@ export function runInherited(
   args: string[]
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd: E2E_ROOT, stdio: "inherit" });
+    const child = spawn(command, args, {
+      cwd: projectRootOrNull() ?? process.cwd(),
+      stdio: "inherit",
+    });
     child.on("error", () => resolve(false));
     child.on("close", (code) => resolve(code === 0));
   });

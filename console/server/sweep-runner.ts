@@ -1,4 +1,4 @@
-import { E2E_ROOT } from "../../engine/paths";
+import { packagePath, projectRoot } from "../../engine/paths";
 import { sweepErrorSchema, sweepReportSchema } from "../shared/api";
 import type { ISweepResult } from "../shared/types";
 import { HttpError } from "./http-error";
@@ -40,7 +40,7 @@ async function sweepOnce(
     ownNode([
       "--import",
       "tsx",
-      "engine/scripts/sweep.ts",
+      packagePath("engine", "scripts", "sweep.ts"),
       "--env",
       env,
       "--run",
@@ -48,7 +48,7 @@ async function sweepOnce(
       "--json",
       ...(apply ? ["--apply"] : []),
     ]),
-    E2E_ROOT,
+    projectRoot(),
     cleanEnvironment(env, variables)
   );
   const lastLine = result.stdout.trim().split("\n").at(-1) ?? "";
@@ -85,7 +85,7 @@ export async function logInFor(
       `--project=${env}:login`,
       "--reporter=line",
     ]),
-    E2E_ROOT,
+    projectRoot(),
     cleanEnvironment(env, variables)
   );
   if (result.code !== 0) {

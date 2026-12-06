@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { E2E_ROOT } from "../paths";
+import { projectPath } from "../paths";
 import type {
   IAgentStepPlan,
   IAgentStepResult,
@@ -181,7 +181,7 @@ export function agentStepDir(
   count: number
 ): string {
   return path.join(
-    runDir ?? path.join(E2E_ROOT, "reports"),
+    runDir ?? projectPath("reports"),
     "agent-steps",
     `${testId}-r${retry}-${count}`
   );

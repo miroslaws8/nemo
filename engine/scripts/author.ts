@@ -4,7 +4,12 @@ import path from "node:path";
 import { z } from "zod";
 import { parseAuthorArgs } from "../ai/author/verify";
 import { buildEnvironment, selectedEnvironmentName } from "../environment";
-import { E2E_ROOT, TESTS_DIRECTORY } from "../paths";
+import {
+  PACKAGE_ROOT,
+  projectPath,
+  projectRoot,
+  testsDirectory,
+} from "../paths";
 import { newRunId } from "../run-info";
 
 // Writes a test from a description:
@@ -14,7 +19,7 @@ import { newRunId } from "../run-info";
 // ai_check judged "pass", every agent step passed). --save copies a verified draft into the environment's tests folder.
 
 const PLAYWRIGHT_CLI = path.join(
-  E2E_ROOT,
+  PACKAGE_ROOT,
   "node_modules",
   "@playwright",
   "test",
@@ -51,28 +56,28 @@ function runPlaywright(args: string[], env: NodeJS.ProcessEnv): number {
   const result = spawnSync(
     process.execPath,
     [PLAYWRIGHT_CLI, "test", ...args],
-    { cwd: E2E_ROOT, env, stdio: "inherit" }
+    { cwd: projectRoot(), env, stdio: "inherit" }
   );
   return result.status ?? 1;
 }
 
 function save(environmentName: string, draftFile: string): string {
   const folder = buildEnvironment(environmentName).testsFolder ?? "authored";
-  const target = path.join(TESTS_DIRECTORY, folder, path.basename(draftFile));
+  const target = path.join(testsDirectory(), folder, path.basename(draftFile));
   if (fs.existsSync(target)) {
     throw new Error(
       `${path.relative(
-        E2E_ROOT,
+        projectRoot(),
         target
       )} exists: not overwritten (the draft stays in ${path.relative(
-        E2E_ROOT,
+        projectRoot(),
         draftFile
       )})`
     );
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(draftFile, target);
-  return path.relative(E2E_ROOT, target);
+  return path.relative(projectRoot(), target);
 }
 
 function main(): number {
@@ -98,7 +103,7 @@ function main(): number {
   }
 
   const id = newRunId();
-  const folder = path.join(E2E_ROOT, "reports", "author", id);
+  const folder = projectPath("reports", "author", id);
   const status = runPlaywright(
     [],
     childEnvironment({
@@ -117,14 +122,14 @@ function main(): number {
     JSON.parse(fs.readFileSync(resultFile, "utf8"))
   );
   console.log(`\nAuthor: ${result.outcome} — ${result.summary}`);
-  console.log(`Transcript: ${path.relative(E2E_ROOT, resultFile)}`);
+  console.log(`Transcript: ${path.relative(projectRoot(), resultFile)}`);
   if (result.draft === null) {
     return 1;
   }
 
   const draftFile = path.join(folder, result.draft.file);
   console.log(
-    `Draft: ${path.relative(E2E_ROOT, draftFile)} (${result.draft.tier})`
+    `Draft: ${path.relative(projectRoot(), draftFile)} (${result.draft.tier})`
   );
   const verification = result.verification ?? {
     verified: false,

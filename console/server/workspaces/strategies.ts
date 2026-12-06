@@ -5,7 +5,7 @@ import path from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { buildEnvironment } from "../../../engine/environment";
-import { E2E_ROOT } from "../../../engine/paths";
+import { packagePath, projectPath, projectRoot } from "../../../engine/paths";
 import { resolveRun } from "../../../engine/run-selection";
 import type {
   IBranch,
@@ -77,7 +77,7 @@ function readJson<TSchema extends z.ZodType>(
 // What this console reads: a commit must speak the same protocol (its Playwright may differ:
 // browsers.ts installs the Chromium it takes).
 const OWN_PROTOCOL = readJson(
-  path.join(E2E_ROOT, "engine", "console-protocol.json"),
+  packagePath("engine", "console-protocol.json"),
   protocolSchema
 ).version;
 
@@ -194,7 +194,7 @@ export class WorkingTree implements IWorkspace {
     try {
       const placed = placeForListing(listing, stored, skills);
       const tests = await listTests({
-        cwd: E2E_ROOT,
+        cwd: projectRoot(),
         env: {
           ...this.ownEnvironment(),
           E2E_ENV: env,
@@ -224,7 +224,7 @@ export class WorkingTree implements IWorkspace {
     variables: Record<string, string>
   ): Promise<IPreparedRun> {
     return {
-      cwd: E2E_ROOT,
+      cwd: projectRoot(),
       env: { ...this.ownEnvironment(), ...variables },
       playwright: ownPlaywright,
     };
@@ -239,7 +239,7 @@ export class WorkingTree implements IWorkspace {
     file: string
   ): Promise<string | null> {
     try {
-      return fs.readFileSync(path.join(E2E_ROOT, file), "utf8");
+      return fs.readFileSync(projectPath(file), "utf8");
     } catch {
       return null;
     }
@@ -250,7 +250,7 @@ export class WorkingTree implements IWorkspace {
     folder: string
   ): Promise<string[]> {
     try {
-      return fs.readdirSync(path.join(E2E_ROOT, folder));
+      return fs.readdirSync(projectPath(folder));
     } catch {
       return [];
     }

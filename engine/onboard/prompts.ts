@@ -12,12 +12,19 @@ import {
 import { parse } from "yaml";
 import { z } from "zod";
 import { e2eConfigSchema } from "../config";
-import { CONFIG_PATH, E2E_ROOT } from "../paths";
+import { configPath, projectPath } from "../paths";
 import type { ICommandResult, IE2eConfig } from "../types";
 import { envValue, setEnvValue } from "./env-file";
 
-export const ENV_PATH = path.join(E2E_ROOT, ".env");
-export const ENV_EXAMPLE_PATH = path.join(E2E_ROOT, ".env.example");
+/** The project's .env. */
+export function envPath(): string {
+  return projectPath(".env");
+}
+
+/** The project's .env.example. */
+export function envExamplePath(): string {
+  return projectPath(".env.example");
+}
 
 type Cancelled = typeof CANCEL_SYMBOL;
 
@@ -52,21 +59,22 @@ export async function ask(
 
 /** The .env text: the file, else .env.example's text (the file is created on the first write). */
 export function readEnvText(): string {
-  const source = fs.existsSync(ENV_PATH) ? ENV_PATH : ENV_EXAMPLE_PATH;
+  const source = fs.existsSync(envPath()) ? envPath() : envExamplePath();
   return fs.existsSync(source) ? fs.readFileSync(source, "utf8") : "";
 }
 
 export function writeEnvText(text: string): void {
-  fs.writeFileSync(ENV_PATH, text, { mode: 0o600 });
+  fs.writeFileSync(envPath(), text, { mode: 0o600 });
 }
 
 /** e2e.config.yaml, read fresh and checked by the engine's schema. */
 export function readConfig(): IE2eConfig {
+  const file = configPath();
   const parsed = e2eConfigSchema.safeParse(
-    parse(fs.readFileSync(CONFIG_PATH, "utf8"))
+    parse(fs.readFileSync(file, "utf8"))
   );
   if (!parsed.success) {
-    throw new Error(`e2e.config.yaml: ${z.prettifyError(parsed.error)}`);
+    throw new Error(`${path.basename(file)}: ${z.prettifyError(parsed.error)}`);
   }
   return parsed.data;
 }

@@ -6,7 +6,7 @@ import { loadE2eConfig } from "../config";
 import { buildEnvironment } from "../environment";
 import { buildJsonSchemaFiles } from "../json-schemas";
 import { loadTestSuites, parseTestSuite } from "../loader";
-import { E2E_ROOT } from "../paths";
+import { PACKAGE_ROOT, packagePath, projectPath, projectRoot } from "../paths";
 import { resolveRun } from "../run-selection";
 import { renderScaffold, scaffoldPath } from "../scaffolds";
 import { buildSkillFiles, findBrokenSkillTemplates } from "../skills";
@@ -15,8 +15,8 @@ import { parseYamlText } from "../yaml-document";
 
 // Offline checks for a pull request: no browser, no network, no credentials.
 
-const PACKAGE_PATH = path.join(E2E_ROOT, "package.json");
-// What runs on a Playwright image: CI, and the server QA console.
+// What runs on a Playwright image: CI, and the server QA console. These are nemo's own repository
+// files: an installed package has none of them, and its checks are skipped.
 const IMAGE_FILES = ["bitbucket-pipelines.yml", "Dockerfile"];
 const WORKFLOWS_DIR = path.join(".github", "workflows");
 const PLAYWRIGHT_IMAGE_PATTERN =
@@ -25,7 +25,8 @@ const HERMES_COMMIT_PATTERN = /^ARG HERMES_COMMIT=[0-9a-f]{40}$/m;
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
 const packageSchema = z.object({
-  devDependencies: z.record(z.string(), z.string()),
+  dependencies: z.record(z.string(), z.string()).optional(),
+  devDependencies: z.record(z.string(), z.string()).optional(),
 });
 
 function describeError(error: unknown): string {
@@ -70,8 +71,8 @@ function findBrokenScaffolds(): string[] {
     if (!fs.existsSync(source)) {
       continue;
     }
-    const label = path.relative(E2E_ROOT, source);
-    const target = path.join(E2E_ROOT, "tests", tierName, "example.test.yaml");
+    const label = path.relative(PACKAGE_ROOT, source);
+    const target = projectPath("tests", tierName, "example.test.yaml");
     try {
       const suite = parseTestSuite(
         label,
@@ -97,7 +98,10 @@ function findStaleSchemas(): string[] {
     )
     .map(
       (file) =>
-        `${path.relative(E2E_ROOT, file.path)} is out of date — run pnpm schema`
+        `${path.relative(
+          projectRoot(),
+          file.path
+        )} is out of date — run pnpm schema`
     );
 }
 
@@ -115,7 +119,7 @@ function findStaleSkills(): string[] {
       .map(
         (file) =>
           `${path.relative(
-            E2E_ROOT,
+            projectRoot(),
             file.path
           )} is out of date — run pnpm skills`
       ),
@@ -124,7 +128,7 @@ function findStaleSkills(): string[] {
 
 // The helper skills load into the page to mark it for screenshots: it must at least parse.
 function findBrokenMarkHelper(): string[] {
-  const file = path.join(E2E_ROOT, "hermes", "qa-mark.js");
+  const file = packagePath("hermes", "qa-mark.js");
   try {
     new vm.Script(fs.readFileSync(file, "utf8"), { filename: file });
     return [];
@@ -135,7 +139,7 @@ function findBrokenMarkHelper(): string[] {
 
 /** The GitHub Actions workflows, relative to the repo root. */
 function workflowFiles(): string[] {
-  const folder = path.join(E2E_ROOT, WORKFLOWS_DIR);
+  const folder = packagePath(WORKFLOWS_DIR);
   if (!fs.existsSync(folder)) {
     return [];
   }
@@ -149,20 +153,23 @@ function workflowFiles(): string[] {
 // package.json.
 function findPlaywrightVersionProblems(): string[] {
   const packageJson = packageSchema.parse(
-    JSON.parse(fs.readFileSync(PACKAGE_PATH, "utf8"))
+    JSON.parse(fs.readFileSync(packagePath("package.json"), "utf8"))
   );
-  const pinned = packageJson.devDependencies["@playwright/test"] ?? "";
+  const pinned =
+    packageJson.dependencies?.["@playwright/test"] ??
+    packageJson.devDependencies?.["@playwright/test"] ??
+    "";
   if (!EXACT_VERSION_PATTERN.test(pinned)) {
     return [
       `package.json: pin @playwright/test to an exact version (found "${pinned}")`,
     ];
   }
   return [...IMAGE_FILES, ...workflowFiles()]
-    .filter((file) => fs.existsSync(path.join(E2E_ROOT, file)))
+    .filter((file) => fs.existsSync(packagePath(file)))
     .flatMap((file) =>
       [
         ...fs
-          .readFileSync(path.join(E2E_ROOT, file), "utf8")
+          .readFileSync(packagePath(file), "utf8")
           .matchAll(PLAYWRIGHT_IMAGE_PATTERN),
       ]
         .map((match) => match[1])
@@ -176,7 +183,11 @@ function findPlaywrightVersionProblems(): string[] {
 
 // CI installs Hermes from the commit the Dockerfile pins (ci/install-hermes.sh reads the line).
 function findHermesCommitProblems(): string[] {
-  const dockerfile = fs.readFileSync(path.join(E2E_ROOT, "Dockerfile"), "utf8");
+  const dockerfilePath = packagePath("Dockerfile");
+  if (!fs.existsSync(dockerfilePath)) {
+    return [];
+  }
+  const dockerfile = fs.readFileSync(dockerfilePath, "utf8");
   return HERMES_COMMIT_PATTERN.test(dockerfile)
     ? []
     : [

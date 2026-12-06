@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { TESTS_DIRECTORY } from "../../../engine/paths";
+import { testsDirectory } from "../../../engine/paths";
 import type { ISkillChannel } from "../../../engine/types";
 import { HttpError } from "../http-error";
 import { REGISTRY_SYNC_MS } from "../settings";
@@ -254,7 +254,7 @@ export class WorkingTreeTests implements ITestStore {
   readonly readOnly = null;
   readonly wins = false;
 
-  constructor(private readonly root: string = TESTS_DIRECTORY) {}
+  constructor(private readonly root: string = testsDirectory()) {}
 
   list(): IStoredEntry[] {
     if (!fs.existsSync(this.root)) {

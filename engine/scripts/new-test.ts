@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadE2eConfig } from "../config";
-import { E2E_ROOT } from "../paths";
+import { projectPath, projectRoot } from "../paths";
 import { renderScaffold } from "../scaffolds";
 
 // Creates a test file from the tier's scaffold:
@@ -45,14 +45,9 @@ function main(): void {
     return;
   }
 
-  const target = path.join(
-    E2E_ROOT,
-    "tests",
-    tierName,
-    `${relativeName}.test.yaml`
-  );
+  const target = projectPath("tests", tierName, `${relativeName}.test.yaml`);
   if (fs.existsSync(target)) {
-    fail(`${path.relative(E2E_ROOT, target)} already exists`);
+    fail(`${path.relative(projectRoot(), target)} already exists`);
     return;
   }
 
@@ -65,7 +60,7 @@ function main(): void {
   fs.writeFileSync(target, content);
   console.log(
     `Created ${path.relative(
-      E2E_ROOT,
+      projectRoot(),
       target
     )} — edit its steps, then run pnpm validate`
   );
