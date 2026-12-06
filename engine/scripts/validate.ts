@@ -12,6 +12,7 @@ import { renderScaffold, scaffoldPath } from "../scaffolds";
 import { buildSkillFiles, findBrokenSkillTemplates } from "../skills";
 import { loadTemplates } from "../templates";
 import { parseYamlText } from "../yaml-document";
+import { runWhenMain } from "./cli-options";
 
 // Offline checks for a pull request: no browser, no network, no credentials.
 
@@ -204,7 +205,7 @@ function runCheck(check: () => string[]): string[] {
   }
 }
 
-function main(): void {
+export async function main(): Promise<number> {
   const problems = runCheck(() => {
     for (const line of summarizeRuns()) {
       console.log(line);
@@ -226,10 +227,10 @@ function main(): void {
     for (const problem of new Set(problems)) {
       console.error(`✗ ${problem}`);
     }
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   console.log("✓ config, tests, schemas, skills and skill templates are valid");
+  return 0;
 }
 
-main();
+runWhenMain(__filename, main);

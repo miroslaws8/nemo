@@ -1,30 +1,19 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { parseAuthorArgs } from "../ai/author/verify";
 import { buildEnvironment, selectedEnvironmentName } from "../environment";
-import {
-  PACKAGE_ROOT,
-  projectPath,
-  projectRoot,
-  testsDirectory,
-} from "../paths";
+import { playwrightTest, runInherit } from "../cli/playwright";
+import { projectPath, projectRoot, testsDirectory } from "../paths";
 import { newRunId } from "../run-info";
+import { runWhenMain } from "./cli-options";
 
 // Writes a test from a description:
-//   pnpm author [--env demo] "on a phone, the menu leads to the pricing page" [--verify 2] [--save]
+//   nemo author [--env demo] "on a phone, the menu leads to the pricing page" [--verify 2] [--save]
 // The AI walks the case (engine/author.spec.ts), writes a draft in reports/author/<run id>/ and,
 // in the same run, runs it on its own --verify times in a row (default 1, no retries, every
 // ai_check judged "pass", every agent step passed). --save copies a verified draft into the environment's tests folder.
 
-const PLAYWRIGHT_CLI = path.join(
-  PACKAGE_ROOT,
-  "node_modules",
-  "@playwright",
-  "test",
-  "cli.js"
-);
 // Variables of the shell that would change what a child run does.
 const NOT_INHERITED = [
   "E2E_RUN_DIR",
@@ -53,12 +42,7 @@ function childEnvironment(
 }
 
 function runPlaywright(args: string[], env: NodeJS.ProcessEnv): number {
-  const result = spawnSync(
-    process.execPath,
-    [PLAYWRIGHT_CLI, "test", ...args],
-    { cwd: projectRoot(), env, stdio: "inherit" }
-  );
-  return result.status ?? 1;
+  return runInherit(playwrightTest(args, projectRoot(), env));
 }
 
 function save(environmentName: string, draftFile: string): string {
@@ -80,17 +64,17 @@ function save(environmentName: string, draftFile: string): string {
   return path.relative(projectRoot(), target);
 }
 
-function main(): number {
+export async function main(argv: string[]): Promise<number> {
   let args;
   try {
-    args = parseAuthorArgs(process.argv.slice(2));
+    args = parseAuthorArgs(argv);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 2;
   }
   if (args.goal === "") {
     console.error(
-      'Usage: pnpm author [--env demo] "what to check" [--verify 2] [--save]'
+      'Usage: nemo author [--env demo] "what to check" [--verify 2] [--save]'
     );
     return 2;
   }
@@ -154,4 +138,4 @@ function main(): number {
   return 0;
 }
 
-process.exitCode = main();
+runWhenMain(__filename, main);

@@ -11,7 +11,7 @@ import {
 import { RecorderSession } from "../recorder/session";
 import { addressRefusal } from "../recorder/site-guard";
 import type { IEnvironment, IRecorderMessage } from "../types";
-import { optionValue } from "./cli-options";
+import { optionValue, runWhenMain } from "./cli-options";
 
 // A recording session for the QA console (console/server/recorder/ starts it):
 //   node --import tsx engine/scripts/record.ts --env <name> [--path /start]
@@ -84,22 +84,29 @@ function ignoredWrites(environment: IEnvironment): RegExp[] {
   );
 }
 
-async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
+/** Records until stop, the end of stdin or a failure; resolves with the exit code. */
+export async function main(argv: string[]): Promise<number> {
   const environment = environmentOf(argv);
   const startPath = optionValue(argv, "--path") ?? "/";
   if (typeof environment === "string") {
     send({ type: "failed", message: environment });
-    process.exitCode = RECORDER_EXIT_CODES.badInput;
-    return;
+    return RECORDER_EXIT_CODES.badInput;
   }
   const refusal = addressRefusal(startPath, environment.baseUrl);
   if (refusal !== null) {
     send({ type: "failed", message: `--path: ${refusal}` });
-    process.exitCode = RECORDER_EXIT_CODES.badInput;
-    return;
+    return RECORDER_EXIT_CODES.badInput;
   }
+  return new Promise<number>((resolve) =>
+    record(environment, startPath, resolve)
+  );
+}
 
+function record(
+  environment: IEnvironment,
+  startPath: string,
+  ended: (code: number) => void
+): void {
   let browser: Browser | null = null;
   let finished = false;
   let needsLogin = false;
@@ -151,6 +158,7 @@ async function main(): Promise<void> {
     }
     finished = true;
     process.exitCode = code;
+    ended(code);
     lines.close();
     process.stdin.destroy();
     const session = await opened;
@@ -191,4 +199,4 @@ async function main(): Promise<void> {
   });
 }
 
-void main();
+runWhenMain(__filename, main);

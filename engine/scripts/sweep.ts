@@ -15,7 +15,7 @@ import type {
   ISweepReport,
   ISweepSelection,
 } from "../types";
-import { optionValue } from "./cli-options";
+import { optionValue, runWhenMain } from "./cli-options";
 
 // Deletes test data left behind by failed or interrupted runs:
 //   pnpm sweep [--env staging] [--older-than 1d | --run <run id>] [--apply] [--json]
@@ -213,8 +213,7 @@ async function sweep(options: ISweepOptions): Promise<ISweepReport> {
   }
 }
 
-async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
+export async function main(argv: string[]): Promise<number> {
   const json = argv.includes("--json");
   try {
     const report = await sweep(parseOptions(argv));
@@ -223,9 +222,7 @@ async function main(): Promise<void> {
     } else {
       printText(report);
     }
-    if (report.refusal !== null) {
-      process.exitCode = 1;
-    }
+    return report.refusal === null ? 0 : 1;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     const needsLogin =
@@ -236,12 +233,12 @@ async function main(): Promise<void> {
       console.error(`✗ ${message}`);
       if (needsLogin) {
         console.error(
-          "  Log in first: E2E_ENV=<env> pnpm exec playwright test --project=<env>:login"
+          "  Log in first: E2E_ENV=<env> npx nemo test --project=<env>:login"
         );
       }
     }
-    process.exitCode = 1;
+    return 1;
   }
 }
 
-void main();
+runWhenMain(__filename, main);

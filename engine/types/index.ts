@@ -1130,3 +1130,22 @@ export interface IRecorderOptions {
   // …or this long after it was taken, whichever comes first (default 3000 ms).
   settleCapMs?: number;
 }
+
+/** One command of the CLI `nemo` (engine/cli/commands.ts). */
+export interface ICliCommand {
+  summary: string;
+  // Whether it works in a project (nemo.config.yaml here or above): every command but init.
+  needsProject: boolean;
+  run: (argv: string[]) => Promise<number>;
+}
+
+/** A program the CLI starts with its output on the terminal: Playwright, a script. */
+export interface IProcessCommand {
+  program: string;
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+}
+
+/** Starts a command and resolves with its exit code; tests pass a fake one. */
+export type ISpawner = (command: IProcessCommand) => Promise<number>;

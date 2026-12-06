@@ -2,6 +2,7 @@ import { intro, log, outro } from "@clack/prompts";
 import { OnboardCancelled } from "../onboard/prompts";
 import { runSections } from "../onboard/steps";
 import type { IOnboardSectionId } from "../types";
+import { runWhenMain } from "./cli-options";
 
 // A setup wizard for a new developer (docs/getting-started.md, automated):
 //   pnpm onboard        every section: tools, browser, .env, environments, keys, console, Hermes
@@ -16,19 +17,17 @@ const MODES: Record<string, { intro: string; sections?: IOnboardSectionId[] }> =
 const CANCELLED_EXIT_CODE = 130;
 const USAGE = "Usage: pnpm onboard [env]";
 
-async function main(): Promise<void> {
-  const mode = MODES[process.argv[2] ?? ""];
+export async function main(argv: string[]): Promise<number> {
+  const mode = MODES[argv[0] ?? ""];
   if (mode === undefined) {
     console.error(USAGE);
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     console.error(
       "pnpm onboard asks questions, so it needs an interactive terminal (not a pipe or CI). See docs/getting-started.md for the manual steps."
     );
-    process.exitCode = 1;
-    return;
+    return 1;
   }
 
   intro(mode.intro);
@@ -36,18 +35,17 @@ async function main(): Promise<void> {
     const finished = await runSections(mode.sections);
     if (!finished) {
       outro("Stopped: fix the above and run pnpm onboard again.");
-      process.exitCode = 1;
-      return;
+      return 1;
     }
     outro("Done.");
+    return 0;
   } catch (error) {
     if (error instanceof OnboardCancelled) {
-      process.exitCode = CANCELLED_EXIT_CODE;
-      return;
+      return CANCELLED_EXIT_CODE;
     }
     log.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
+    return 1;
   }
 }
 
-void main();
+runWhenMain(__filename, main);

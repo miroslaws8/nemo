@@ -3,12 +3,13 @@ import path from "node:path";
 import { loadE2eConfig } from "../config";
 import { projectPath, projectRoot } from "../paths";
 import { renderScaffold } from "../scaffolds";
+import { runWhenMain } from "./cli-options";
 
 // Creates a test file from the tier's scaffold:
 //   pnpm new regression orders/checkout "Order — check out"
 //   → tests/regression/orders/checkout.test.yaml
 
-const USAGE = 'Usage: pnpm new <tier> <path> ["Suite name"]';
+const USAGE = 'Usage: nemo new <tier> <path> ["Suite name"]';
 const RELATIVE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)*$/;
 
 function suiteNameFrom(relativeName: string): string {
@@ -17,38 +18,34 @@ function suiteNameFrom(relativeName: string): string {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
-function fail(message: string): void {
+function fail(message: string): number {
   console.error(message);
-  process.exitCode = 1;
+  return 1;
 }
 
-function main(): void {
-  const [tierName, relativeName, suiteName] = process.argv.slice(2);
+export async function main(argv: string[]): Promise<number> {
+  const [tierName, relativeName, suiteName] = argv;
   if (tierName === undefined || relativeName === undefined) {
-    fail(USAGE);
-    return;
+    return fail(USAGE);
   }
 
   const tiers = Object.keys(loadE2eConfig().tiers);
   if (!tiers.includes(tierName)) {
-    fail(
+    return fail(
       `Unknown tier "${tierName}" — e2e.config.yaml defines: ${tiers.join(
         ", "
       )}`
     );
-    return;
   }
   if (!RELATIVE_NAME_PATTERN.test(relativeName)) {
-    fail(
+    return fail(
       `"${relativeName}": use lowercase words joined by dashes, folders separated by /`
     );
-    return;
   }
 
   const target = projectPath("tests", tierName, `${relativeName}.test.yaml`);
   if (fs.existsSync(target)) {
-    fail(`${path.relative(projectRoot(), target)} already exists`);
-    return;
+    return fail(`${path.relative(projectRoot(), target)} already exists`);
   }
 
   const content = renderScaffold(
@@ -62,8 +59,9 @@ function main(): void {
     `Created ${path.relative(
       projectRoot(),
       target
-    )} — edit its steps, then run pnpm validate`
+    )} — edit its steps, then run nemo validate`
   );
+  return 0;
 }
 
-main();
+runWhenMain(__filename, main);
