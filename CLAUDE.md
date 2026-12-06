@@ -51,8 +51,9 @@ a project's CI files from `scaffolds/ci/`. `nemo ci run` installs Hermes Agent (
 `HERMES_COMMIT` in `engine/hermes/version.ts`, cached, never `~/.hermes`; it exports `QA_HERMES`)
 only when `uses-agent` says the run's tests use `agent`. This repository's own CI
 (`.github/workflows/`, `bitbucket-pipelines.yml`, `ci/validate.sh`, `ci/pack-smoke.sh`) builds
-`nemo-qa` and runs the demo through `nemo ci`. The Playwright image tag (both CIs, the CI
-scaffolds and the console's `Dockerfile`) must equal `@playwright/test` in package.json, and the
+`nemo-qa` and runs the demo through `nemo ci`. The Playwright image tag (this repository's CIs and the console's
+`Dockerfile`; the CI scaffolds get it filled in by `nemo init --ci`) must equal `@playwright/test`
+in package.json, and the
 Dockerfile's `ARG HERMES_COMMIT` must equal `HERMES_COMMIT`: the validate checks them.
 
 `console/` is the QA Console (docs/guide.md → QA Console): a web app that starts runs, shows them live,

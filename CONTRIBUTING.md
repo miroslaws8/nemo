@@ -90,7 +90,7 @@ runners).
 | a step, setup, template or the tiers | `pnpm schema` (writes `schema/`, the copy the console's web app reads; validate fails while it is stale; a project's own `.nemo/schema/` is written for it) |
 | a skill's `skill.yaml` or `hermes/skill-template.md` | `NEMO_ROOT=examples/demo pnpm skills` for the demo's skill (never edit a `SKILL.md` by hand) |
 | a live event (`engine/reporters/live-events.ts`) | the reducer in `console/shared/reducer.ts`; bump `engine/console-protocol.json` if older consoles can't read it |
-| `@playwright/test` | the Playwright image tag in `Dockerfile`, `bitbucket-pipelines.yml`, `.github/workflows/` and `scaffolds/ci/` |
+| `@playwright/test` | the Playwright image tag in `Dockerfile`, `bitbucket-pipelines.yml`, `.github/workflows/` (the CI scaffolds get it filled in by `nemo init --ci`) |
 | the Hermes commit (`engine/hermes/version.ts`) | the Dockerfile's `ARG HERMES_COMMIT` (validate checks they are equal) |
 | what a package ships (`files`, a new asset the engine reads) | `bash ci/pack-smoke.sh` |
 | behaviour people use | the docs: `README.md`, `docs/guide.md` or `console/deploy/README.md` |

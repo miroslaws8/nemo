@@ -58,7 +58,7 @@ async function explainListenError(
     return 0;
   }
   console.error(
-    `✗ Port ${port} is taken by another program — start with: pnpm console --port <port>`
+    `✗ Port ${port} is taken by another program — start with: npx nemo console --port <port>`
   );
   return 1;
 }
