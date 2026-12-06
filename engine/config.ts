@@ -94,7 +94,7 @@ const environmentSettingsSchema = z.strictObject({
   // promoted to prod.
   test_channel: z.enum(SKILL_CHANNELS).default("latest"),
   // The Hermes skills (hermes/skills) CI has the QA console run here after a deploy and on its
-  // schedule (ci/ingest.mts agents).
+  // schedule (engine/ci/ingest.mts agents).
   agent_checks: z
     .array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a skill's folder name"))
     .default([]),

@@ -34,7 +34,7 @@ import { ZodBodyPipe } from "../common/zod-body.pipe";
 import { IngestTokenGuard } from "./ingest-token.guard";
 import { IngestService, streamIdFrom } from "./service";
 
-// CI runs live (ci/ingest.mts, service.ts): open to CI with its token, not to people.
+// CI runs live (engine/ci/ingest.mts, service.ts): open to CI with its token, not to people.
 
 @Controller("api/ingest")
 @UseGuards(IngestTokenGuard)

@@ -4,7 +4,9 @@ import { z } from "zod";
 import { addEnvironment } from "../onboard/config-environment";
 import { setEnvValue } from "../onboard/env-file";
 import { packagePath } from "../paths";
+import { playwrightVersion } from "../package-info";
 import { renderScaffold } from "../scaffolds";
+import { PACKAGE_MANAGER_COMMANDS } from "./package-manager";
 import type {
   IInitEnvironment,
   IInitOptions,
@@ -20,6 +22,36 @@ import type {
 export const DEFAULT_INIT_SOURCES: IInitSources = {
   starter: packagePath("scaffolds", "project"),
   example: packagePath("examples", "demo"),
+  ci: packagePath("scaffolds", "ci"),
+};
+
+/** What `--ci <kind>` writes: each scaffold of scaffolds/ci/<kind>, and where it goes. */
+export const CI_FILES: Record<
+  NonNullable<IInitOptions["ci"]>,
+  { scaffold: string; file: string }[]
+> = {
+  github: ["nemo.yml", "nemo-validate.yml", "nemo-sweep.yml"].map((name) => ({
+    scaffold: path.join("github", name),
+    file: path.join(".github", "workflows", name),
+  })),
+  bitbucket: [
+    {
+      scaffold: path.join("bitbucket", "pipelines.yml"),
+      file: "bitbucket-pipelines.yml",
+    },
+  ],
+};
+
+// The editor type-checks nemo.plugins.ts against nemo-qa's types (no @types/node needed).
+const PLUGIN_TSCONFIG = {
+  compilerOptions: {
+    strict: true,
+    module: "NodeNext",
+    moduleResolution: "NodeNext",
+    skipLibCheck: true,
+    noEmit: true,
+  },
+  include: ["nemo.plugins.ts"],
 };
 
 const ENVIRONMENTS_MARKER = "__ENVIRONMENTS__";
@@ -143,6 +175,26 @@ function writeExample(writer: ProjectWriter, folder: string): void {
   }
 }
 
+// The workflows of a CI: the project's install and `nemo` command, and nemo-qa's Playwright image.
+function writeCi(
+  writer: ProjectWriter,
+  folder: string,
+  options: IInitOptions
+): void {
+  if (options.ci === null) {
+    return;
+  }
+  const commands = PACKAGE_MANAGER_COMMANDS[options.packageManager];
+  for (const { scaffold, file } of CI_FILES[options.ci]) {
+    const text = fs
+      .readFileSync(path.join(folder, scaffold), "utf8")
+      .replaceAll("__INSTALL__", commands.ciInstall)
+      .replaceAll("__NEMO__", `${commands.exec} nemo`)
+      .replaceAll("__PLAYWRIGHT_VERSION__", playwrightVersion());
+    writer.create(file, text);
+  }
+}
+
 function writeGitignore(writer: ProjectWriter): void {
   const file = ".gitignore";
   const current = writer.exists(file) ? writer.read(file) : "";
@@ -230,6 +282,10 @@ export function writeProject(
     "utf8"
   );
   writer.create(".env.example", envExample);
+  writer.create(
+    "tsconfig.json",
+    `${JSON.stringify(PLUGIN_TSCONFIG, null, 2)}\n`
+  );
   const secrets = options.environment?.secrets ?? new Map<string, string>();
   if (secrets.size > 0) {
     let envText = envExample;
@@ -240,5 +296,6 @@ export function writeProject(
   }
   writeGitignore(writer);
   writeEditorSettings(writer);
+  writeCi(writer, sources.ci, options);
   return writer.result;
 }

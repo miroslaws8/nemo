@@ -11,9 +11,7 @@
   },
   "include": [
     "engine/**/*.ts",
-    "engine/**/*.mts",
-    "ci/**/*.ts",
-    "ci/**/*.mts"
+    "engine/**/*.mts"
   ],
   "exclude": ["node_modules", "**/*.unit.ts", "**/*.unit.mts"]
 }

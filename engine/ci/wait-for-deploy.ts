@@ -1,21 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
-import { getEnvironment } from "../engine/environment";
-import { projectPath } from "../engine/paths";
-import { durationSchema, parseDuration } from "../engine/schema";
+import { getEnvironment } from "../environment";
+import { projectPath } from "../paths";
+import { durationSchema, parseDuration } from "../schema";
+import { runWhenMain } from "../scripts/cli-options";
 import type {
   IBuildProbe,
   IDeployTarget,
   IDeployTargetName,
   IReadyOutcome,
   IReadyReport,
-} from "../engine/types";
+} from "../types";
 
 // Waits until the deploy that triggered this run is actually serving: a GitOps deploy
 // often only commits the new tag, and the pods roll out after it has finished.
 //   E2E_EXPECT_FRONTEND_BUILD / E2E_EXPECT_API_BUILD — the image tag to wait for (empty = just
 //   wait for HTTP 200); E2E_READY_TIMEOUT — default 15m.
-// Writes reports/ready.json; exits 0 when ready or superseded, 1 on timeout.
+// Writes reports/ready.json; exits 0 when ready or superseded, 1 on timeout. `nemo ci run` runs it
+// first; `nemo ci wait-for-deploy` alone.
 
 const POLL_INTERVAL_MS = 10_000;
 // Pods are replaced one by one: three matching polls in a row mean every pod serves the build.
@@ -59,7 +61,7 @@ function buildTargets(): IDeployTarget[] {
     });
   } else if (apiBuild !== null) {
     throw new Error(
-      `E2E_EXPECT_API_BUILD is set, but ${environment.name} has no api_url in e2e.config.yaml`
+      `E2E_EXPECT_API_BUILD is set, but ${environment.name} has no api_url in nemo.config.yaml`
     );
   }
   return targets;
@@ -141,7 +143,8 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function main(): Promise<void> {
+/** `nemo ci wait-for-deploy`: 0 when ready or superseded (reports/ready.json says which), 1 on timeout. */
+export async function main(): Promise<number> {
   const targets = buildTargets();
   const startedAt = Date.now();
   const deadline = startedAt + readTimeoutMs();
@@ -164,7 +167,7 @@ async function main(): Promise<void> {
           }`
         );
         writeReport("superseded", targets, served, startedAt);
-        return;
+        return 0;
       }
       const matched = result.build === target.expectedBuild;
       matches.set(
@@ -184,18 +187,14 @@ async function main(): Promise<void> {
       )
     ) {
       writeReport("ready", targets, served, startedAt);
-      return;
+      return 0;
     }
     if (Date.now() >= deadline) {
       writeReport("timeout", targets, served, startedAt);
-      process.exitCode = 1;
-      return;
+      return 1;
     }
     await sleep(POLL_INTERVAL_MS);
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+runWhenMain(__filename, main);

@@ -762,7 +762,7 @@ export interface IQaUser {
   id: number;
 }
 
-/** ci/wait-for-deploy.ts: the expected build serves, a newer one already serves, or neither in time. */
+/** engine/ci/wait-for-deploy.ts: the expected build serves, a newer one already serves, or neither in time. */
 export type IReadyOutcome = "ready" | "superseded" | "timeout";
 
 export type IDeployTargetName = "frontend" | "api";
@@ -786,7 +786,7 @@ export interface IReadyReport {
   waitedSeconds: number;
 }
 
-/** The part of Playwright's JSON report that ci/notify-slack.ts reads. */
+/** The part of Playwright's JSON report that engine/ci/notify-slack.mts reads. */
 export interface IReportAnnotation {
   type: string;
   description?: string;
@@ -1194,4 +1194,6 @@ export interface IInitSources {
   starter: string;
   // The demo project --example copies.
   example: string;
+  // The CI workflows --ci writes (github/, bitbucket/).
+  ci: string;
 }

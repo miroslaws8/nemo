@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { z } from "zod";
 import { loadE2eConfig } from "../config";
 import { buildEnvironment } from "../environment";
+import { HERMES_COMMIT } from "../hermes/version";
 import {
   buildJsonSchemaFiles,
   ensureSchemas,
@@ -28,7 +29,7 @@ const IMAGE_FILES = ["bitbucket-pipelines.yml", "Dockerfile"];
 const WORKFLOWS_DIR = path.join(".github", "workflows");
 const PLAYWRIGHT_IMAGE_PATTERN =
   /mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)/g;
-const HERMES_COMMIT_PATTERN = /^ARG HERMES_COMMIT=[0-9a-f]{40}$/m;
+const HERMES_COMMIT_PATTERN = /^ARG HERMES_COMMIT=([0-9a-f]{40})$/m;
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
 const packageSchema = z.object({
@@ -199,17 +200,25 @@ function findPlaywrightVersionProblems(): string[] {
     );
 }
 
-// CI installs Hermes from the commit the Dockerfile pins (ci/install-hermes.sh reads the line).
+// The console's image installs the Hermes commit nemo-qa pins (HERMES_COMMIT, which
+// `nemo ci install-hermes` installs too): the Dockerfile's ARG must be the same commit.
 function findHermesCommitProblems(): string[] {
   const dockerfilePath = packagePath("Dockerfile");
   if (!fs.existsSync(dockerfilePath)) {
     return [];
   }
-  const dockerfile = fs.readFileSync(dockerfilePath, "utf8");
-  return HERMES_COMMIT_PATTERN.test(dockerfile)
+  const pinned = fs
+    .readFileSync(dockerfilePath, "utf8")
+    .match(HERMES_COMMIT_PATTERN)?.[1];
+  if (pinned === undefined) {
+    return [
+      "Dockerfile: no `ARG HERMES_COMMIT=<40 hex characters>` line (the image installs Hermes from it)",
+    ];
+  }
+  return pinned === HERMES_COMMIT
     ? []
     : [
-        "Dockerfile: no `ARG HERMES_COMMIT=<40 hex characters>` line (ci/install-hermes.sh installs Hermes from it)",
+        `Dockerfile pins Hermes ${pinned}, engine/hermes/version.ts ${HERMES_COMMIT}: make them equal`,
       ];
 }
 

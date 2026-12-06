@@ -150,7 +150,7 @@ export const settingsSchema = z.object({
   QA_CONSOLE_TESTS_STORE: z.enum(["folder", "s3"]).default("folder"),
   // How many recordings (a live Chromium each, console/server/recorder) may go at once; 0: none.
   QA_CONSOLE_RECORDINGS_MAX: z.coerce.number().int().min(0).max(10).default(2),
-  // Tokens CI sends its runs with (ci/ingest.mts), comma-separated: two while one is replaced.
+  // Tokens CI sends its runs with (engine/ci/ingest.mts), comma-separated: two while one is replaced.
   QA_CONSOLE_INGEST_TOKENS: z
     .string()
     .transform((value) =>

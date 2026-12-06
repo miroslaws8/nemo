@@ -1,0 +1,105 @@
+# nemo's tests against a deployed environment (`nemo init --ci github` wrote this). Started by
+#   - the app's deploy pipeline, through the API:
+#       gh workflow run nemo.yml -R <owner>/<repo> -f environment=staging -f expect_frontend_build=<tag>
+#   - by hand: Actions → nemo → Run workflow
+#   - the schedule below: the smoke tier on prod (a monitor), once the repository variable
+#     NEMO_SCHEDULES is true (Settings → Secrets and variables → Actions → Variables)
+# Secrets: the QA accounts the environments name (QA_STAGE_EMAIL, QA_STAGE_PASSWORD, …), the AI
+# models' keys once a test uses AI (QA_AI_OPENAI_KEY, QA_AI_ANTHROPIC_KEY), SLACK_WEBHOOK_URL
+# (optional), and QA_CONSOLE_INGEST_URL / QA_CONSOLE_INGEST_TOKEN to follow the run live in a
+# server QA console (optional). The job runs in the GitHub environment of the same name: give
+# `prod` required reviewers there to guard it.
+name: nemo
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment (nemo.config.yaml)
+        type: choice
+        options: [staging, prod]
+        default: staging
+      profile:
+        description: Run profile
+        type: choice
+        options: [post-deploy, smoke]
+        default: post-deploy
+      expect_frontend_build:
+        description: Image tag of the frontend deploy to wait for (empty = don't wait)
+        required: false
+        default: ""
+      expect_api_build:
+        description: Image tag of the API deploy to wait for (empty = don't wait)
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per environment at a time: they share its QA account and its API limit.
+  group: nemo-${{ inputs.environment || 'prod' }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: nemo ${{ inputs.environment || 'prod' }} · ${{ inputs.profile || 'smoke' }}
+    if: github.event_name != 'schedule' || vars.NEMO_SCHEDULES == 'true'
+    runs-on: ubuntu-latest
+    # Above the 15m deploy wait + the post-deploy profile's 60m global_timeout.
+    timeout-minutes: 90
+    environment: ${{ inputs.environment || 'prod' }}
+    # The browsers come from this image: its version is nemo-qa's @playwright/test.
+    container:
+      image: mcr.microsoft.com/playwright:v__PLAYWRIGHT_VERSION__-noble
+      options: --ipc=host
+    env:
+      E2E_ENV: ${{ inputs.environment || 'prod' }}
+      E2E_PROFILE: ${{ inputs.profile || 'smoke' }}
+      E2E_EXPECT_FRONTEND_BUILD: ${{ inputs.expect_frontend_build }}
+      E2E_EXPECT_API_BUILD: ${{ inputs.expect_api_build }}
+      E2E_RUN_ID: ${{ github.run_number }}
+      # A green run after a prod deploy is worth a Slack message too (not the monitor's).
+      E2E_NOTIFY_SUCCESS: ${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'prod' }}
+      QA_STAGE_EMAIL: ${{ secrets.QA_STAGE_EMAIL }}
+      QA_STAGE_PASSWORD: ${{ secrets.QA_STAGE_PASSWORD }}
+      QA_PROD_EMAIL: ${{ secrets.QA_PROD_EMAIL }}
+      QA_PROD_PASSWORD: ${{ secrets.QA_PROD_PASSWORD }}
+      QA_AI_OPENAI_KEY: ${{ secrets.QA_AI_OPENAI_KEY }}
+      QA_AI_ANTHROPIC_KEY: ${{ secrets.QA_AI_ANTHROPIC_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: __INSTALL__
+      # Hermes Agent at the commit nemo-qa pins, installed only when the run's tests use `agent`
+      # steps; otherwise the cache stays empty.
+      - name: Cache Hermes
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/nemo-hermes
+          key: hermes-${{ runner.os }}-${{ hashFiles('package.json') }}
+          restore-keys: hermes-${{ runner.os }}-
+      - name: Tests
+        id: tests
+        env:
+          QA_CONSOLE_INGEST_URL: ${{ secrets.QA_CONSOLE_INGEST_URL }}
+          QA_CONSOLE_INGEST_TOKEN: ${{ secrets.QA_CONSOLE_INGEST_TOKEN }}
+        run: __NEMO__ ci run
+      - name: Slack
+        if: always()
+        env:
+          E2E_STEP_OUTCOME: ${{ steps.tests.outcome }}
+        run: __NEMO__ ci notify-slack || true
+      - name: Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nemo-${{ env.E2E_ENV }}-${{ github.run_number }}
+          path: |
+            reports/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -117,7 +117,7 @@ export const runSelectionSchema = z.object({
   grep: z.string().nullable(),
 });
 
-/** A CI run that the console follows (ci/ingest.mts sends it): its pipeline in Bitbucket. */
+/** A CI run that the console follows (engine/ci/ingest.mts sends it): its pipeline in Bitbucket. */
 export const ciRunSchema = z.object({
   number: z.number().int(),
   // One per try of the step: a rerun of the step is another run (b<number>-2).
@@ -839,7 +839,7 @@ export const cleanupRequestSchema = z.strictObject({
   confirm: confirmSchema,
 });
 
-// CI runs live (ci/ingest.mts → /api/ingest, with a token): a step opens a stream for its
+// CI runs live (engine/ci/ingest.mts → /api/ingest, with a token): a step opens a stream for its
 // pipeline, then sends its events in order; the console says where to go on from.
 
 /** POST /api/ingest/streams */
@@ -848,7 +848,7 @@ export const ingestStreamRequestSchema = z.strictObject({
   attempt: z.string().min(8).max(100),
   env: z.string().min(1),
   profile: z.string().min(1),
-  // The console's stored tests the run took (ci/ingest.mts stored-tests); null: none fetched.
+  // The console's stored tests the run took (engine/ci/ingest.mts stored-tests); null: none fetched.
   storedTests: z
     .array(
       z.object({

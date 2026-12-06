@@ -43,6 +43,7 @@ test("writes the starter files into an empty folder", () => {
       "nemo.config.yaml",
       "nemo.plugins.ts",
       path.join("tests", "smoke", "example.test.yaml"),
+      "tsconfig.json",
     ].sort()
   );
   const config = e2eConfigSchema.safeParse(
@@ -51,6 +52,16 @@ test("writes the starter files into an empty folder", () => {
   assert.ok(config.success, config.error?.message);
   assert.deepEqual(Object.keys(config.data.environments), ["staging"]);
   assert.match(read(root, "nemo.plugins.ts"), /definePlugins\(\{\}\)/);
+  assert.deepEqual(JSON.parse(read(root, "tsconfig.json")), {
+    compilerOptions: {
+      strict: true,
+      module: "NodeNext",
+      moduleResolution: "NodeNext",
+      skipLibCheck: true,
+      noEmit: true,
+    },
+    include: ["nemo.plugins.ts"],
+  });
   assert.match(
     read(root, path.join("tests", "smoke", "example.test.yaml")),
     /^suite: "Example"$/m
@@ -77,10 +88,13 @@ test("the wizard's environment goes into the config, its secrets into .env", () 
 test("keeps existing files", () => {
   const root = emptyFolder();
   fs.writeFileSync(path.join(root, "nemo.config.yaml"), "# mine\n");
+  fs.writeFileSync(path.join(root, "tsconfig.json"), "{}\n");
   const result = writeProject(root, OPTIONS);
   assert.ok(result.skipped.includes("nemo.config.yaml"));
   assert.ok(!result.written.includes("nemo.config.yaml"));
   assert.equal(read(root, "nemo.config.yaml"), "# mine\n");
+  assert.ok(result.skipped.includes("tsconfig.json"));
+  assert.equal(read(root, "tsconfig.json"), "{}\n");
 });
 
 test("--example copies the demo", () => {

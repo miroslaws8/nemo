@@ -144,7 +144,7 @@ export const BITBUCKET_REPOSITORY_KEY = "QA_CONSOLE_BITBUCKET_REPOSITORY";
 export const BITBUCKET_TOKEN_KEY = "QA_CONSOLE_BITBUCKET_TOKEN";
 // The custom pipelines the console shows, newest first.
 // `agentChecks`: its steps may queue the agent checks of its environment (after a deploy, or on
-// a schedule: ci/ingest.mts agents).
+// a schedule: engine/ci/ingest.mts agents).
 export const CI_PIPELINES = new Map<
   string,
   { label: string; env: string | null; agentChecks: boolean }
@@ -172,7 +172,7 @@ export const CI_ACTIVE_POLL_MS = 20_000;
 export const CI_IDLE_POLL_MS = 300_000;
 export const CI_LOG_POLL_MS = 8_000;
 export const CI_HOURLY_BUDGET = 900;
-// A CI step waits while a run of the console's own uses its environment (ci/ingest.mts wait): it
+// A CI step waits while a run of the console's own uses its environment (engine/ci/ingest.mts wait): it
 // asks every 15 s. A waiting claim lasts a minute unless asked again; a granted one 2 minutes,
 // until the step's stream opens.
 export const CI_CLAIM_POLL_MS = 15_000;

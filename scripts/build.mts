@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-// pnpm build: the engine (and the CI scripts) compiled to CommonJS in dist/, as nemo-qa ships it.
+// pnpm build: the engine (its CI scripts included) compiled to CommonJS in dist/, as nemo-qa ships it.
 // The engine's .mts files stay ES modules (.mjs). Files the package reads from its root (scaffolds,
 // Hermes's shared files, examples) are not copied: see `files` in package.json.
 

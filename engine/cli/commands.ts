@@ -1,5 +1,5 @@
 import path from "node:path";
-import { projectRoot } from "../paths";
+import { findProjectRoot, projectRoot } from "../paths";
 import type { ICliCommand, ISpawner } from "../types";
 import { playwrightCommand, playwrightTest, spawnInherit } from "./playwright";
 
@@ -101,6 +101,21 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
       summary: "a recording session for the QA console (NDJSON on stdin)",
       needsProject: true,
       run: async (argv) => (await import("../scripts/record.ts")).main(argv),
+    },
+    ci: {
+      summary:
+        "ci <run|validate|sweep|ingest|stored-tests|wait-for-deploy|notify-slack|uses-agent|install-hermes>: what CI runs",
+      // Some of its commands run outside a project too: `nemo ci` decides per command.
+      needsProject: false,
+      run: async (argv) => {
+        const { createCiCommands, runCi } = await import("./ci.ts");
+        return runCi(argv, {
+          commands: createCiCommands(spawner),
+          findProject: () => findProjectRoot(process.cwd(), process.env),
+          print: (text) => console.log(text),
+          printError: (text) => console.error(text),
+        });
+      },
     },
   };
 }

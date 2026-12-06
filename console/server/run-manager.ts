@@ -347,7 +347,7 @@ export class RunManager implements ISweeper {
   private readonly queue: string[] = [];
   // Environments a cleanup (a sweep) is working on.
   private readonly cleaning = new Set<string>();
-  // Environments CI steps asked for: queued runs wait there (ci/ingest.mts wait).
+  // Environments CI steps asked for: queued runs wait there (engine/ci/ingest.mts wait).
   private readonly claims = new CiClaims(() => this.pump());
   private draining = false;
   private readonly kinds: Record<"tests" | "agent" | "author", IRunKind>;

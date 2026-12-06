@@ -1,0 +1,138 @@
+# nemo in Bitbucket Pipelines (`nemo init --ci bitbucket` wrote this as bitbucket-pipelines.yml).
+#
+#   custom: nemo-staging / nemo-prod   started by the app's deploy pipelines (atlassian/trigger-pipeline)
+#                                      or by hand (Run pipeline)
+#   custom: nemo-prod-monitor          for a Schedule: the smoke tier on prod
+#   custom: nemo-sweep                 for a Schedule: deletes leftover test data on staging and prod
+#   custom: agent-checks-staging /     for a Schedule: a server QA console runs the environment's agent
+#           agent-checks-prod          checks (agent_checks in nemo.config.yaml)
+#   pushes and pull requests           nemo ci validate (no browser run)
+#
+# Secured repository variables: the QA accounts the environments name (QA_STAGE_EMAIL,
+# QA_STAGE_PASSWORD, …), the AI models' keys once a test uses AI (QA_AI_OPENAI_KEY,
+# QA_AI_ANTHROPIC_KEY), SLACK_WEBHOOK_URL (optional), and QA_CONSOLE_INGEST_URL /
+# QA_CONSOLE_INGEST_TOKEN for a server QA console to follow the runs live (optional).
+
+# The browsers come from this image: its version is nemo-qa's @playwright/test.
+image: mcr.microsoft.com/playwright:v__PLAYWRIGHT_VERSION__-noble
+
+definitions:
+  caches:
+    # Hermes Agent at the commit nemo-qa pins, installed only by a run whose tests use `agent`
+    # steps; the cache is empty for the others.
+    hermes:
+      key:
+        files:
+          - package.json
+      path: ~/.cache/nemo-hermes
+
+  steps:
+    - step: &validate
+        name: Validate
+        script:
+          - __INSTALL__
+          - __NEMO__ ci validate
+
+    - step: &nemo-staging
+        name: nemo staging
+        size: 2x
+        # Above the 15m deploy wait + the post-deploy profile's 60m global_timeout: a step killed
+        # by max-time skips its after-script, and with it the Slack message.
+        max-time: 90
+        concurrency-group: nemo-staging
+        caches:
+          - hermes
+        script:
+          - __INSTALL__
+          - export E2E_ENV=staging E2E_PROFILE="${E2E_PROFILE:-post-deploy}"
+          - __NEMO__ ci run
+        after-script:
+          - __NEMO__ ci notify-slack || true
+          - __NEMO__ ci ingest report || true
+          # The console's agent checks of this environment, once the deploy was tested.
+          - __NEMO__ ci ingest agents --after-deploy || true
+        artifacts:
+          - reports/**
+          - test-results/**
+
+    - step: &nemo-prod
+        <<: *nemo-staging
+        name: nemo prod
+        concurrency-group: nemo-prod
+        script:
+          - __INSTALL__
+          - export E2E_ENV=prod E2E_PROFILE="${E2E_PROFILE:-post-deploy}" E2E_NOTIFY_SUCCESS=true
+          - __NEMO__ ci run
+
+pipelines:
+  branches:
+    main:
+      - step: *validate
+    develop:
+      - step: *validate
+
+  pull-requests:
+    '**':
+      - step: *validate
+
+  custom:
+    nemo-staging:
+      - variables:
+          - name: E2E_PROFILE
+            default: post-deploy
+            allowed-values:
+              - post-deploy
+              - smoke
+          - name: E2E_EXPECT_FRONTEND_BUILD
+            description: Image tag of the frontend deploy to wait for (empty = don't wait)
+          - name: E2E_EXPECT_API_BUILD
+            description: Image tag of the API deploy to wait for (empty = don't wait)
+      - step: *nemo-staging
+
+    nemo-prod:
+      - variables:
+          - name: E2E_PROFILE
+            default: post-deploy
+            allowed-values:
+              - post-deploy
+              - smoke
+          - name: E2E_EXPECT_FRONTEND_BUILD
+            description: Image tag of the frontend deploy to wait for (empty = don't wait)
+          - name: E2E_EXPECT_API_BUILD
+            description: Image tag of the API deploy to wait for (empty = don't wait)
+      - step: *nemo-prod
+
+    nemo-prod-monitor:
+      - step:
+          <<: *nemo-prod
+          name: nemo prod monitor
+          size: 1x
+          script:
+            - __INSTALL__
+            - export E2E_ENV=prod E2E_PROFILE=smoke
+            - __NEMO__ ci run
+
+    nemo-sweep:
+      - step:
+          name: Sweep test data
+          script:
+            - __INSTALL__
+            - __NEMO__ ci sweep
+
+    # A Schedule's agent checks: the console queues and runs them; this step only asks.
+    agent-checks-staging:
+      - step: &agent-checks
+          name: Agent checks staging
+          max-time: 5
+          script:
+            - __INSTALL__
+            - export E2E_ENV=staging
+            - __NEMO__ ci ingest agents
+    agent-checks-prod:
+      - step:
+          <<: *agent-checks
+          name: Agent checks prod
+          script:
+            - __INSTALL__
+            - export E2E_ENV=prod
+            - __NEMO__ ci ingest agents

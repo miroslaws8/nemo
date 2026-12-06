@@ -164,7 +164,7 @@ const waitingWords = computed(() => {
 const blocker = computed(() =>
   run.value === undefined ? undefined : activeRunOn(run.value.env)
 );
-// A CI step about to test the environment goes first (it asked for it: ci/ingest.mts wait).
+// A CI step about to test the environment goes first (it asked for it: engine/ci/ingest.mts wait).
 const ciBlocker = computed(() =>
   run.value === undefined ? undefined : activeCiOn(run.value.env)
 );

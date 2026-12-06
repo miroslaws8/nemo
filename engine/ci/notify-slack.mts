@@ -5,14 +5,15 @@ import type {
   IJsonReport,
   IReadyReport,
   IReportSuite,
-} from "../engine/types/index.ts";
+} from "../types/index.ts";
 
-// Posts the run's outcome to Slack from the step's after-script. Node runs this file directly
-// (no npm packages), so it still reports when `pnpm install` or the login failed.
+// Posts the run's outcome to Slack from the step's after-script (`nemo ci notify-slack`). Node runs
+// this file directly (no npm packages), so it still reports when the login or the run failed.
 //   Failures always; a success only when E2E_NOTIFY_SUCCESS=true (prod after a deploy).
 //   Without SLACK_WEBHOOK_URL it prints the message instead (local runs).
 
-const ROOT = path.resolve(import.meta.dirname, "..");
+// The project (`nemo ci` sets NEMO_ROOT and runs this in it).
+const ROOT = path.resolve(process.env.NEMO_ROOT?.trim() || process.cwd());
 const RESULTS_PATH = path.join(ROOT, "reports", "results.json");
 const READY_PATH = path.join(ROOT, "reports", "ready.json");
 const MAX_LISTED = 5;
@@ -208,10 +209,10 @@ function buildMessage(): string | null {
     .join("\n");
 }
 
-// ci/ingest.mts stored-tests left this when the console did not answer: the run had the
+// `nemo ci stored-tests` left this when the console did not answer: the run had the
 // repository's tests only.
 function storedTestsLine(): string | null {
-  const failed = path.join(process.cwd(), "reports", "stored-tests.failed");
+  const failed = path.join(ROOT, "reports", "stored-tests.failed");
   return fs.existsSync(failed)
     ? `⚠️ Stored tests not fetched (${firstLine(
         fs.readFileSync(failed, "utf8")

@@ -1,4 +1,4 @@
-// Environments CI steps asked for before their tests (ci/ingest.mts wait), by pipeline. While a
+// Environments CI steps asked for before their tests (engine/ci/ingest.mts wait), by pipeline. While a
 // claim lasts, the console starts no queued run there: a step that waits for a console run gets
 // its turn next, and a step let through holds the environment until its stream opens.
 

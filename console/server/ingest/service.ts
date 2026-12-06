@@ -27,7 +27,7 @@ import type { IConsoleSettings } from "../types";
 import { runProgram, tailOf } from "../workspaces/commands";
 import { toolEnvironment } from "../workspaces/runner-env";
 
-// CI runs live: a step of an e2e pipeline sends its run here (ci/ingest.mts) with one of the
+// CI runs live: a step of an e2e pipeline sends its run here (engine/ci/ingest.mts) with one of the
 // QA_CONSOLE_INGEST_TOKENS. Before its tests it asks for its environment and waits while a run of
 // the console's own uses it. It opens a stream for a pipeline that Bitbucket says is running and
 // tests that environment, then sends its events in order (the console keeps the cursor: after a

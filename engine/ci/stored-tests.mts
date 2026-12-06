@@ -3,7 +3,7 @@ import path from "node:path";
 
 // The tests written in the QA console's store, fetched before a CI run (docs/guide.md → Test store
 // → CI): GET /api/ingest/stored-tests with the ingest token, written into reports/stored-tests/
-// with stored-tests.json, which the engine reads (E2E_STORED_TESTS, ci/run.sh). The console keeps
+// with stored-tests.json, which the engine reads (E2E_STORED_TESTS, `nemo ci run`). The console keeps
 // its first answer per CI run (the run key), so a re-run step gets the same versions. Node runs
 // this file directly: no npm packages. It never fails the step: a console that is down or refuses
 // means the run goes on with the repository's tests only, and a "<folder>.failed" file tells the

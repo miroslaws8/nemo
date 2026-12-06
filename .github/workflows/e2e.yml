@@ -1,114 +1,72 @@
-# The YAML e2e tests against a deployed environment (Bitbucket: custom e2e-staging / e2e-prod,
-# e2e-prod-monitor). Started by
-#   - the app's deploy pipeline, through the API (docs/guide.md → CI):
-#       gh workflow run e2e.yml -R <owner>/<repo> -f environment=staging -f expect_frontend_build=<tag>
-#   - by hand: Actions → E2E → Run workflow (a pull request's branch: set `ref`)
-#   - the schedule below: smoke tests on prod (the prod monitor), once the repository variable
-#     E2E_SCHEDULES is true (Settings → Secrets and variables → Actions → Variables)
-# Secrets: QA_STAGE_EMAIL, QA_STAGE_PASSWORD, QA_PROD_EMAIL, QA_PROD_PASSWORD (the QA accounts),
-# QA_AI_OPENAI_KEY, QA_AI_ANTHROPIC_KEY (the AI judge's models; needed once a test uses ai_check),
-# SLACK_WEBHOOK_URL (optional). The job runs in the GitHub environment of the same name: give
-# `prod` required reviewers there to guard it as the QA console does.
+# The demo project (examples/demo) run as a team's project runs in CI: nemo-qa built from this
+# commit, then `nemo ci run` in the demo (the public landing of edplay.ai on a phone; no account,
+# no secrets). By hand: Actions → E2E → Run workflow. A team's own workflows come from
+# `nemo init --ci github` (scaffolds/ci/github).
 name: E2E
 
 on:
   workflow_dispatch:
     inputs:
-      environment:
-        description: Environment (e2e.config.yaml)
-        type: choice
-        options: [staging, prod]
-        default: staging
       profile:
-        description: Run profile
+        description: Run profile (post-deploy adds the ai tier, which needs QA_AI_OPENAI_KEY)
         type: choice
-        options: [post-deploy, smoke]
-        default: post-deploy
-      expect_frontend_build:
-        description: Image tag of the frontend deploy to wait for (empty = don't wait)
-        required: false
-        default: ""
-      expect_api_build:
-        description: Image tag of the API deploy to wait for (empty = don't wait)
-        required: false
-        default: ""
-      ref:
-        description: Branch to take the tests from (empty = develop for staging, main for prod)
-        required: false
-        default: ""
-  schedule:
-    # The prod monitor: smoke on prod, from main (schedules run on the default branch).
-    - cron: "17 * * * *"
+        options: [smoke, post-deploy]
+        default: smoke
 
 permissions:
   contents: read
 
 concurrency:
-  # One run per environment at a time: they share its QA account and its API limit.
-  group: e2e-${{ inputs.environment || 'prod' }}
+  group: e2e-demo
   cancel-in-progress: false
 
 jobs:
   e2e:
-    name: E2E ${{ inputs.environment || 'prod' }} · ${{ inputs.profile || 'smoke' }}
-    if: github.event_name != 'schedule' || vars.E2E_SCHEDULES == 'true'
+    name: E2E demo · ${{ inputs.profile || 'smoke' }}
     runs-on: ubuntu-latest
-    # Above the 15m deploy wait + the post-deploy profile's 60m global_timeout.
-    timeout-minutes: 90
-    environment: ${{ inputs.environment || 'prod' }}
+    timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright:v1.65.0-noble
       options: --ipc=host
     env:
-      E2E_ENV: ${{ inputs.environment || 'prod' }}
+      E2E_ENV: demo
       E2E_PROFILE: ${{ inputs.profile || 'smoke' }}
-      E2E_EXPECT_FRONTEND_BUILD: ${{ inputs.expect_frontend_build }}
-      E2E_EXPECT_API_BUILD: ${{ inputs.expect_api_build }}
       E2E_RUN_ID: ${{ github.run_number }}
-      # A green run after a prod deploy is worth a Slack message too (not the monitor's).
-      E2E_NOTIFY_SUCCESS: ${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'prod' }}
-      QA_STAGE_EMAIL: ${{ secrets.QA_STAGE_EMAIL }}
-      QA_STAGE_PASSWORD: ${{ secrets.QA_STAGE_PASSWORD }}
-      QA_PROD_EMAIL: ${{ secrets.QA_PROD_EMAIL }}
-      QA_PROD_PASSWORD: ${{ secrets.QA_PROD_PASSWORD }}
-      # The AI judge's model keys (ai in e2e.config.yaml): a run whose tests use ai_check stops
-      # without them.
       QA_AI_OPENAI_KEY: ${{ secrets.QA_AI_OPENAI_KEY }}
-      QA_AI_ANTHROPIC_KEY: ${{ secrets.QA_AI_ANTHROPIC_KEY }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The tests of what runs there: develop for staging, main for prod (as `branch` in
-          # e2e.config.yaml).
-          ref: ${{ inputs.ref || (inputs.environment == 'staging' && 'develop' || 'main') }}
       - uses: ./.github/actions/setup-pnpm
-      # Hermes Agent at the Dockerfile's pinned commit (ci/install-hermes.sh), installed only when
-      # the run's tests use `agent` steps; otherwise the cache stays empty.
+      - name: Build nemo-qa
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Install the demo
+        working-directory: examples/demo
+        run: pnpm install --frozen-lockfile
+      # Hermes Agent at the commit nemo-qa pins, installed only when the run's tests use `agent`
+      # steps (the post-deploy profile); otherwise the cache stays empty.
       - name: Cache Hermes
         uses: actions/cache@v4
         with:
           path: ~/.cache/nemo-hermes
-          key: hermes-${{ runner.os }}-${{ hashFiles('Dockerfile') }}
+          key: hermes-${{ runner.os }}-${{ hashFiles('engine/hermes/version.ts') }}
       - name: Tests
         id: tests
-        # With these two secrets, the run takes the QA console's stored tests too (pinned to this run).
-        env:
-          QA_CONSOLE_INGEST_URL: ${{ secrets.QA_CONSOLE_INGEST_URL }}
-          QA_CONSOLE_INGEST_TOKEN: ${{ secrets.QA_CONSOLE_INGEST_TOKEN }}
-        run: bash ci/run.sh
+        working-directory: examples/demo
+        # The demo site serves no /version.json: no deploy to wait for.
+        run: pnpm exec nemo ci run --no-wait
       - name: Slack
         if: always()
+        working-directory: examples/demo
         env:
           E2E_STEP_OUTCOME: ${{ steps.tests.outcome }}
-        run: node ci/notify-slack.mts || true
+        run: pnpm exec nemo ci notify-slack || true
       - name: Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-${{ env.E2E_ENV }}-${{ github.run_number }}
+          name: e2e-demo-${{ github.run_number }}
           path: |
-            reports/
-            test-results/
+            examples/demo/reports/
+            examples/demo/test-results/
           if-no-files-found: ignore
           retention-days: 14

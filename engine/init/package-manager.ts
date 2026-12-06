@@ -14,17 +14,37 @@ const LOCKFILES: readonly [string, IPackageManager][] = [
 
 const MANAGERS: readonly IPackageManager[] = ["pnpm", "yarn", "npm"];
 
-/** How each manager adds a dev dependency and installs a package.json's packages. */
+/**
+ * How each manager adds a dev dependency and installs a package.json's packages; in CI (the
+ * workflows `nemo init --ci` writes), how it installs from the lockfile and runs a package's bin.
+ */
 export const PACKAGE_MANAGER_COMMANDS: Record<
   IPackageManager,
-  { addDev: (spec: string) => string[]; install: string[] }
+  {
+    addDev: (spec: string) => string[];
+    install: string[];
+    ciInstall: string;
+    exec: string;
+  }
 > = {
   npm: {
     addDev: (spec) => ["install", "--save-dev", spec],
     install: ["install"],
+    ciInstall: "npm ci",
+    exec: "npx",
   },
-  pnpm: { addDev: (spec) => ["add", "--save-dev", spec], install: ["install"] },
-  yarn: { addDev: (spec) => ["add", "--dev", spec], install: ["install"] },
+  pnpm: {
+    addDev: (spec) => ["add", "--save-dev", spec],
+    install: ["install"],
+    ciInstall: "npm install -g pnpm@10 && pnpm install --frozen-lockfile",
+    exec: "pnpm exec",
+  },
+  yarn: {
+    addDev: (spec) => ["add", "--dev", spec],
+    install: ["install"],
+    ciInstall: "corepack enable && yarn install --frozen-lockfile",
+    exec: "yarn",
+  },
 };
 
 function lockfileManager(root: string): IPackageManager | null {

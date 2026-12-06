@@ -7,38 +7,39 @@ import type {
   IIngestAgentChecks,
   IIngestClaim,
   IIngestCursor,
-} from "../console/shared/types.ts";
+} from "../../console/shared/types.ts";
 
 // Sends a CI run to the server QA console as it goes, so people watch it there as they watch the
 // console's own runs (docs/guide.md → QA Console → CI runs live). Node runs this file directly (no npm
-// packages).
-//   node ci/ingest.mts wait     before the run: waits while a run of the console's own uses the
+// packages): `nemo ci ingest <command>` starts it.
+//   nemo ci ingest wait         before the run: waits while a run of the console's own uses the
 //                               environment (it then holds it for this step); at most 20 minutes,
 //                               and not at all once the console does not answer for 30 s
-//   node ci/ingest.mts follow   during the run (ci/run.sh starts it and stops it with SIGTERM):
+//   nemo ci ingest follow       during the run (`nemo ci run` starts it and stops it with SIGTERM):
 //                               opens a stream for this pipeline, sends reports/events.ndjson in
 //                               batches and, while someone watches, the step screenshots; once
 //                               stopped it sends what is left for up to a minute (a console
 //                               it never reached gets one last try)
-//   node ci/ingest.mts report   in the after-script: the HTML report, attachments and screenshots
-//   node ci/ingest.mts stored-tests  before the run: the console's stored tests for the
-//                               environment, pinned to this CI run (ci/stored-tests.mts; GitHub too)
-//   node ci/ingest.mts agents   has the console queue the agent checks its environment lists
-//                               (agent_checks in e2e.config.yaml): in an e2e step's after-script
+//   nemo ci ingest report       in the after-script: the HTML report, attachments and screenshots
+//   nemo ci stored-tests        before the run: the console's stored tests for the
+//                               environment, pinned to this CI run (stored-tests.mts; GitHub too)
+//   nemo ci ingest agents       has the console queue the agent checks its environment lists
+//                               (agent_checks in nemo.config.yaml): in an e2e step's after-script
 //                               with --after-deploy (only when the step tested a deploy:
 //                               reports/ready.json), or in a scheduled agent-checks-* pipeline
 // Without QA_CONSOLE_INGEST_URL and QA_CONSOLE_INGEST_TOKEN it does nothing. It never fails the
 // step: a console that is down or refuses only means the run is not seen there.
 
-const ROOT = path.resolve(import.meta.dirname, "..");
+// The project (`nemo ci` sets NEMO_ROOT and runs this in it).
+const ROOT = path.resolve(process.env.NEMO_ROOT?.trim() || process.cwd());
 const REPORTS = path.join(ROOT, "reports");
-// What ci/wait-for-deploy.ts found: "ready" when the step tested the deploy that started it.
+// What `nemo ci wait-for-deploy` found: "ready" when the step tested the deploy that started it.
 const READY_FILE = path.join(REPORTS, "ready.json");
 const EVENTS = path.join(REPORTS, "events.ndjson");
 // The stream follow opened, for report (another process, after the run).
 const STREAM_FILE = path.join(REPORTS, "console-stream.json");
 const REPORT_ARCHIVE = path.join(REPORTS, "console-report.tgz");
-// The console's stored tests this run takes (node ci/ingest.mts stored-tests, before the run).
+// The console's stored tests this run takes (`nemo ci stored-tests`, before the run).
 const STORED_TESTS = path.join(REPORTS, "stored-tests");
 const REPORT_PARTS = ["html", "artifacts", "shots"];
 const MAX_BATCH_EVENTS = 1000;
@@ -584,7 +585,7 @@ async function main(): Promise<void> {
   const command = COMMANDS[process.argv[2] ?? ""];
   if (command === undefined) {
     log(
-      "usage: node ci/ingest.mts wait | follow | report | agents [--after-deploy] | stored-tests"
+      "usage: nemo ci ingest wait | follow | report | agents [--after-deploy] | stored-tests"
     );
     return;
   }

@@ -10,7 +10,7 @@ export { stepsUse } from "../step-tree";
 // The same for a run whose tests use `agent`: without Hermes, or without the model's key (a run
 // through the console's proxy has none of its own), each agent step would fail or not run.
 // It runs as Playwright's global setup (engine/ai/global-setup.ts), so listing tests (`--list`,
-// ci/validate.sh) and runs without an ai_check or agent step never trip it.
+// nemo ci validate) and runs without an ai_check or agent step never trip it.
 
 /** Why the run must not start, or null; `usedRoles`: the models the run's AI steps call. */
 export function aiStartProblem(
