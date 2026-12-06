@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { loadE2eConfig } from "../../../engine/config";
 import { defaultEnvironmentName } from "../../../engine/environment";
+import { packagePath } from "../../../engine/paths";
 import {
   parseSkillSource,
   parseSkillTemplate,
@@ -150,13 +153,10 @@ export class SkillCatalog {
     return { name: EXAMPLE_SKILL, yaml, fields: skillFields() };
   }
 
-  /** The skill templates of the default environment's branch (or the working tree); a broken one is left out. */
+  /** The skill templates nemo-qa ships (the console's own); a broken one is left out. */
   async templates(): Promise<ISkillTemplateList> {
-    const source = await this.sourceOf(null);
-    const files = await this.workspace.listFolder(
-      source,
-      SKILL_TEMPLATES_FOLDER
-    );
+    const folder = packagePath(SKILL_TEMPLATES_FOLDER);
+    const files = fs.existsSync(folder) ? fs.readdirSync(folder) : [];
     const template = skillTemplate();
     const templates: ISkillTemplateList["templates"] = [];
     for (const fileName of [...files].sort()) {
@@ -164,10 +164,7 @@ export class SkillCatalog {
       const text =
         id === null
           ? null
-          : await this.workspace.readFile(
-              source,
-              `${SKILL_TEMPLATES_FOLDER}/${fileName}`
-            );
+          : fs.readFileSync(path.join(folder, fileName), "utf8");
       if (id === null || text === null) {
         continue;
       }
@@ -194,8 +191,7 @@ export class SkillCatalog {
       } catch {
         continue;
       }
-      for (const skill of (await readRepoSkills(this.workspace, source)) ??
-        []) {
+      for (const skill of await readRepoSkills(this.workspace, source)) {
         if (!names.has(skill.name)) {
           names.set(skill.name, source.ref ?? "the working tree");
         }
@@ -230,7 +226,7 @@ export class SkillCatalog {
 
   private async entries(source: IRunSource): Promise<ISkillEntry[]> {
     const template = skillTemplate();
-    const repo = (await readRepoSkills(this.workspace, source)) ?? [];
+    const repo = await readRepoSkills(this.workspace, source);
     const stored = this.store.list();
     const repoNames = new Set(repo.map((skill) => skill.name));
     const storedNames = new Set(stored.map((skill) => skill.name));

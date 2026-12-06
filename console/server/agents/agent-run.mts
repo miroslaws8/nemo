@@ -777,11 +777,13 @@ function readMarker(file: string): Record<string, IVaultEntry> {
 }
 
 // The Chromium of the run's Playwright (its browsers, PLAYWRIGHT_BROWSERS_PATH): Hermes drives it.
-// playwright-core is found the way the run's @playwright/test finds it (through playwright): pnpm
-// keeps it out of the top node_modules.
+// The run's project depends on nemo-qa, which depends on @playwright/test; playwright-core is found
+// the way that @playwright/test finds it (through playwright): pnpm keeps both out of the top
+// node_modules.
 function chromiumPath(): string {
   const fromRun = createRequire(path.join(process.cwd(), "package.json"));
-  const fromTest = createRequire(fromRun.resolve("@playwright/test"));
+  const fromNemo = createRequire(fromRun.resolve("nemo-qa/package.json"));
+  const fromTest = createRequire(fromNemo.resolve("@playwright/test"));
   const fromPlaywright = createRequire(fromTest.resolve("playwright"));
   const playwright: unknown = fromPlaywright("playwright-core");
   if (

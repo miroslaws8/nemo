@@ -97,6 +97,21 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
           )
         ),
     },
+    console: {
+      summary:
+        "console [--port p] [--check]: the QA console for this project (nemo-qa-console)",
+      needsProject: true,
+      run: async (argv) => {
+        const root = projectRoot();
+        const { consoleCommand, installedConsole } = await import(
+          "./console.ts"
+        );
+        const { packageVersion } = await import("../package-info.ts");
+        return spawner(
+          consoleCommand(argv, root, installedConsole(root), packageVersion())
+        );
+      },
+    },
     record: {
       summary: "a recording session for the QA console (NDJSON on stdin)",
       needsProject: true,

@@ -1152,6 +1152,12 @@ export interface IProcessCommand {
 /** Starts a command and resolves with its exit code; tests pass a fake one. */
 export type ISpawner = (command: IProcessCommand) => Promise<number>;
 
+/** A nemo-qa-console a project installed (`nemo console` runs it when its version is nemo-qa's). */
+export interface IInstalledConsole {
+  root: string;
+  version: string;
+}
+
 /** The package manager a project uses (nemo init adds nemo-qa with it). */
 export type IPackageManager = "npm" | "pnpm" | "yarn";
 

@@ -1,4 +1,6 @@
 import "reflect-metadata";
+import http from "node:http";
+import net from "node:net";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { optionValue } from "../../engine/scripts/cli-options";
@@ -13,10 +15,13 @@ import { CiSource } from "./sources/bitbucket";
 import { SseHub } from "./sse-hub";
 import type { IAccessControl, IConsoleMode, IConsoleSettings } from "./types";
 
-// The QA console: pnpm console [--port 7357] → http://127.0.0.1:7357, set up by QA_CONSOLE_*
-// settings (config.ts); a NestJS application (app.module.ts). On a developer's machine runs are
-// separate processes: they keep going when the console stops, and it follows them again when it
-// starts. A server stops them first: its container stops with every process in it.
+// The QA console: nemo-qa-console [--port 7357] → http://127.0.0.1:7357 (npx nemo console starts
+// it in a project; pnpm console in this repository), set up by QA_CONSOLE_* settings (config.ts); a
+// NestJS application (app.module.ts). On a developer's machine runs are separate processes: they
+// keep going when the console stops, and it follows them again when it starts. A server stops
+// them first: its container stops with every process in it.
+//   --check               starts, asks its own /api/health once, and exits (0: it answered)
+//   skills migrate|pull   the skill store's scripts (console/server/scripts)
 
 async function isConsoleAt(port: number): Promise<boolean> {
   try {
@@ -88,6 +93,43 @@ function printProblems(problems: string[]): void {
   }
 }
 
+// A port nothing listens on, for a check that must not meet a console already running.
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === "object" && address !== null
+          ? resolve(address.port)
+          : reject(new Error("no free port"))
+      );
+    });
+  });
+}
+
+// The console's own /api/health, asked as people reach it (its public Host): its status code.
+function askHealth(settings: IConsoleSettings): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const request = http.get(
+      {
+        host: "127.0.0.1",
+        port: settings.port,
+        path: "/api/health",
+        headers: { host: new URL(settings.publicUrl).host },
+        timeout: 10_000,
+      },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      }
+    );
+    request.on("timeout", () => request.destroy(new Error("no answer")));
+    request.on("error", reject);
+  });
+}
+
 // --port wins over QA_CONSOLE_PORT; a console set up wrong says what to fix and does not start.
 function loadSettings(): IConsoleSettings | null {
   const port = optionValue(process.argv.slice(2), "--port");
@@ -105,7 +147,30 @@ function loadSettings(): IConsoleSettings | null {
   }
 }
 
+// The skill store's scripts, as `nemo-qa-console skills <name> [options]`: each runs when loaded.
+const SKILL_SCRIPTS: Record<string, () => unknown> = {
+  migrate: () => require("./scripts/skills-migrate"),
+  pull: () => require("./scripts/skills-pull"),
+};
+
 async function main(): Promise<void> {
+  const [command, name] = process.argv.slice(2);
+  if (command === "skills") {
+    const script = name === undefined ? undefined : SKILL_SCRIPTS[name];
+    if (script === undefined) {
+      console.error(
+        `Usage: nemo-qa-console skills ${Object.keys(SKILL_SCRIPTS).join("|")}`
+      );
+      process.exitCode = 2;
+      return;
+    }
+    script();
+    return;
+  }
+  const check = process.argv.includes("--check");
+  if (check && optionValue(process.argv.slice(2), "--port") === null) {
+    process.env.QA_CONSOLE_PORT = String(await freePort());
+  }
   const settings = loadSettings();
   if (settings === null) {
     process.exitCode = 1;
@@ -128,7 +193,24 @@ async function main(): Promise<void> {
   try {
     await app.listen(settings.port, settings.host);
   } catch (error) {
-    process.exit(await explainListenError(error, settings.port));
+    process.exit(check ? 1 : await explainListenError(error, settings.port));
+  }
+  if (check) {
+    const status = await askHealth(settings).catch((error: unknown) => {
+      console.error(
+        `✗ /api/health: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return 0;
+    });
+    await app.close();
+    if (status === 200) {
+      console.log(`Nemo (${settings.mode}) answers /api/health: ready`);
+    } else if (status !== 0) {
+      console.error(`✗ /api/health answered ${status}`);
+    }
+    process.exit(status === 200 ? 0 : 1);
   }
 
   const manager = app.get(RunManager);

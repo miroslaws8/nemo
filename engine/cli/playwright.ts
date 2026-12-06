@@ -23,10 +23,13 @@ export function playwrightConfig(): string {
  * A Playwright command line (its arguments after the CLI) with the engine's config: `test …`
  * gets `--config <engine config>` after the subcommand; any other command is left as it is.
  */
-export function withEngineConfig(args: readonly string[]): string[] {
+export function withEngineConfig(
+  args: readonly string[],
+  config: string = playwrightConfig()
+): string[] {
   const [command, ...rest] = args;
   return command === "test"
-    ? [command, "--config", playwrightConfig(), ...rest]
+    ? [command, "--config", config, ...rest]
     : [...args];
 }
 

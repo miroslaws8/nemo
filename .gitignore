@@ -37,3 +37,6 @@ docs/superpowers/
 
 # The editor schemas nemo writes into a project (nemo schema)
 .nemo/
+
+# The web app the console package ships (console/server/scripts/build.mts copies console/web/dist)
+console/server/public/

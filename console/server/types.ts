@@ -297,8 +297,11 @@ export interface ICommandLine {
 }
 
 export interface IPreparedRun {
+  // The run's project folder (its nemo.config.yaml): the working tree's, or a snapshot's.
   cwd: string;
   env: NodeJS.ProcessEnv;
+  // The nemo-qa the run's tests use (its Hermes contract and marking helper go to agent checks).
+  nemoRoot: string;
   // The command line of `playwright <args>` for this run (as its runner user).
   playwright: (args: string[]) => ICommandLine;
 }
@@ -397,6 +400,8 @@ export interface ILoginSettings {
 /** How this console runs (console/server/config.ts), fixed at start. */
 export interface IConsoleSettings {
   mode: IConsoleMode;
+  // The console's own project (QA_CONSOLE_PROJECT): its config, .env and plugins.
+  project: string;
   host: string;
   port: number;
   // Where people open it; also the only Host and Origin a server accepts.

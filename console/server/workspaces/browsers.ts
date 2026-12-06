@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { packagePath } from "../../../engine/paths";
+import { playwrightCliOf } from "../../../engine/installs";
+import { PACKAGE_ROOT } from "../../../engine/paths";
 import { BROWSER_INSTALL_TIMEOUT_MS, BROWSERS_KEPT } from "../settings";
 import { runProgram, tailOf } from "./commands";
 import { InstallCache } from "./install-cache";
@@ -16,9 +17,9 @@ import { toolEnvironment } from "./runner-env";
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 const packageSchema = z.object({ version: z.string() });
 
-/** The version of the Playwright (@playwright/test) in a node_modules folder. */
-function versionIn(modules: string): string {
-  const file = path.join(modules, "@playwright", "test", "package.json");
+/** The version of a Playwright (@playwright/test), by its CLI. */
+function versionOf(cli: string): string {
+  const file = path.join(path.dirname(cli), "package.json");
   const { version } = packageSchema.parse(
     JSON.parse(fs.readFileSync(file, "utf8"))
   );
@@ -35,7 +36,7 @@ export interface IBrowsers {
 }
 
 export class BrowserCache {
-  private readonly own = versionIn(packagePath("node_modules"));
+  private readonly own = versionOf(playwrightCliOf(PACKAGE_ROOT));
   private readonly installs: InstallCache;
 
   constructor(directory: string) {
@@ -46,14 +47,14 @@ export class BrowserCache {
     );
   }
 
-  /** The browsers of the Playwright in `modules`, installed if missing; used until release. */
-  async acquire(modules: string, signal: AbortSignal): Promise<IBrowsers> {
-    const version = versionIn(modules);
+  /** The browsers of the Playwright whose CLI is `cli`, installed if missing; used until release. */
+  async acquire(cli: string, signal: AbortSignal): Promise<IBrowsers> {
+    const version = versionOf(cli);
     if (version === this.own) {
       return { version, path: null };
     }
     const folder = await this.installs.acquire(version, (temporary) =>
-      install(temporary, modules, version, signal)
+      install(temporary, cli, version, signal)
     );
     return { version, path: folder };
   }
@@ -71,17 +72,13 @@ export class BrowserCache {
 
 async function install(
   folder: string,
-  modules: string,
+  cli: string,
   version: string,
   signal: AbortSignal
 ): Promise<void> {
   const result = await runProgram(
     process.execPath,
-    [
-      path.join(modules, "@playwright", "test", "cli.js"),
-      "install",
-      "chromium",
-    ],
+    [cli, "install", "chromium"],
     {
       cwd: folder,
       env: { ...toolEnvironment(), PLAYWRIGHT_BROWSERS_PATH: folder },

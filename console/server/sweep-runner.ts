@@ -1,10 +1,9 @@
-import { packagePath, projectRoot } from "../../engine/paths";
+import { engineScript, playwrightArgsOf } from "../../engine/installs";
+import { PACKAGE_ROOT, projectRoot } from "../../engine/paths";
 import { sweepErrorSchema, sweepReportSchema } from "../shared/api";
 import type { ISweepResult } from "../shared/types";
 import { HttpError } from "./http-error";
 import { runCommand } from "./process-control";
-import { withEngineConfig } from "../../engine/cli/playwright";
-import { PLAYWRIGHT_CLI } from "./settings";
 import type { ICommandLine } from "./types";
 
 // Cleans up one run's data through `pnpm sweep --run <id> --json` (the same guard as the
@@ -26,7 +25,7 @@ export function cleanEnvironment(
   return environment;
 }
 
-// The console's own code (not a branch's): it runs as the console.
+// The console's own code (not a branch's), with its own nemo-qa: it runs as the console.
 function ownNode(args: string[]): ICommandLine {
   return { program: process.execPath, args };
 }
@@ -39,9 +38,7 @@ async function sweepOnce(
 ): Promise<ISweepResult | { error: string; needsLogin: boolean }> {
   const result = await runCommand(
     ownNode([
-      "--import",
-      "tsx",
-      packagePath("engine", "scripts", "sweep.ts"),
+      ...engineScript("sweep"),
       "--env",
       env,
       "--run",
@@ -80,12 +77,13 @@ export async function logInFor(
   what: string
 ): Promise<void> {
   const result = await runCommand(
-    ownNode([
-      PLAYWRIGHT_CLI,
-      ...withEngineConfig(["test"]),
-      `--project=${env}:login`,
-      "--reporter=line",
-    ]),
+    ownNode(
+      playwrightArgsOf(PACKAGE_ROOT, [
+        "test",
+        `--project=${env}:login`,
+        "--reporter=line",
+      ])
+    ),
     projectRoot(),
     cleanEnvironment(env, variables)
   );

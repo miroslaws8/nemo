@@ -5,7 +5,17 @@ import path from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { buildEnvironment } from "../../../engine/environment";
-import { packagePath, projectPath, projectRoot } from "../../../engine/paths";
+import {
+  nemoRootOf,
+  playwrightArgsOf,
+  playwrightCliOf,
+} from "../../../engine/installs";
+import {
+  PACKAGE_ROOT,
+  packagePath,
+  projectPath,
+  projectRoot,
+} from "../../../engine/paths";
 import { resolveRun } from "../../../engine/run-selection";
 import type {
   IBranch,
@@ -15,8 +25,6 @@ import type {
 } from "../../shared/types";
 import { listTests } from "../catalog";
 import { HttpError } from "../http-error";
-import { withEngineConfig } from "../../../engine/cli/playwright";
-import { PLAYWRIGHT_CLI } from "../settings";
 import type {
   ICommandLine,
   IConsoleMode,
@@ -103,13 +111,17 @@ function cliIn(folder: string): string {
   return path.join(folder, "node_modules", "@playwright", "test", "cli.js");
 }
 
-// The working tree's Playwright, run by the console's own user in the project, with the engine's
-// config (the project has none of its own: `nemo test` passes it the same way).
-function ownPlaywright(args: string[]): ICommandLine {
-  return {
+// The working tree's project runs with the nemo-qa it installed (else the console's own), as
+// `nemo test` runs it: that install's Playwright and engine config, as the console's own user.
+function projectNemo(): string {
+  return nemoRootOf(projectRoot()) ?? PACKAGE_ROOT;
+}
+
+function playwrightOf(nemoRoot: string): (args: string[]) => ICommandLine {
+  return (args) => ({
     program: process.execPath,
-    args: [PLAYWRIGHT_CLI, ...withEngineConfig(args)],
-  };
+    args: playwrightArgsOf(nemoRoot, args),
+  });
 }
 
 // A commit's page on the hosts nemo may live on; null for any other.
@@ -206,7 +218,7 @@ export class WorkingTree implements IWorkspace {
           E2E_PROFILE: profile,
           ...placed,
         },
-        playwright: ownPlaywright,
+        playwright: playwrightOf(projectNemo()),
       });
       this.listings.set(key, { at: Date.now(), tests });
       return tests;
@@ -228,10 +240,12 @@ export class WorkingTree implements IWorkspace {
     _record: IRunRecord,
     variables: Record<string, string>
   ): Promise<IPreparedRun> {
+    const nemoRoot = projectNemo();
     return {
       cwd: projectRoot(),
       env: { ...this.ownEnvironment(), ...variables },
-      playwright: ownPlaywright,
+      playwright: playwrightOf(nemoRoot),
+      nemoRoot,
     };
   }
 
@@ -281,9 +295,13 @@ export class WorkingTree implements IWorkspace {
     return null;
   }
 
-  // The tests are this machine's own code: they get the console's environment, less a run's.
+  // The tests are this machine's own code: they get the console's environment, less a run's, in
+  // the console's project.
   private ownEnvironment(): NodeJS.ProcessEnv {
-    const environment: NodeJS.ProcessEnv = { ...process.env };
+    const environment: NodeJS.ProcessEnv = {
+      ...process.env,
+      NEMO_ROOT: projectRoot(),
+    };
     for (const key of RUN_VARIABLES) {
       delete environment[key];
     }
@@ -424,8 +442,9 @@ class GitSnapshots implements IWorkspace {
       signal
     );
     this.runDeps.set(record.id, depsKey);
+    const nemoRoot = nemoRootOf(folder) ?? PACKAGE_ROOT;
     const browsers = await this.browsers.acquire(
-      path.join(folder, "node_modules"),
+      playwrightCliOf(nemoRoot),
       signal
     );
     this.runBrowsers.set(record.id, browsers);
@@ -441,6 +460,7 @@ class GitSnapshots implements IWorkspace {
       }),
       playwright: (args) =>
         this.runners.node(record.env, [cliIn(folder), ...args]),
+      nemoRoot,
     };
   }
 

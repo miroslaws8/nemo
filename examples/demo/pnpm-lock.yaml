@@ -11,3 +11,6 @@ importers:
       nemo-qa:
         specifier: link:../..
         version: link:../..
+      nemo-qa-console:
+        specifier: link:../../console/server
+        version: link:../../console/server

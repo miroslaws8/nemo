@@ -1,5 +1,5 @@
+import fs from "node:fs";
 import path from "node:path";
-import { packagePath } from "../../engine/paths";
 
 // Fixed values of the console. What differs between a developer's machine and the team's server
 // (port, data folder, limits) comes from QA_CONSOLE_* settings: console/server/config.ts.
@@ -7,13 +7,27 @@ import { packagePath } from "../../engine/paths";
 // The web app's Vite dev server (pnpm console:dev) proxies the API from this port.
 export const DEV_PORT = 7358;
 
-export const WEB_DIST_DIR = packagePath("console", "web", "dist");
-export const PLAYWRIGHT_CLI = packagePath(
-  "node_modules",
-  "@playwright",
-  "test",
-  "cli.js"
-);
+// The console's package (console/server, or an installed nemo-qa-console): the folder holding its
+// package.json, upward from this file (the source or dist/).
+function consolePackageRoot(start: string): string {
+  let folder = start;
+  while (!fs.existsSync(path.join(folder, "package.json"))) {
+    const parent = path.dirname(folder);
+    if (parent === folder) {
+      return start;
+    }
+    folder = parent;
+  }
+  return folder;
+}
+
+const CONSOLE_PACKAGE_ROOT = consolePackageRoot(__dirname);
+// The web app: console/web's own build from the source, public/ in the package (its build copies
+// the web app there: scripts/build.mts).
+export const WEB_DIST_DIR =
+  path.extname(__filename) === ".ts"
+    ? path.join(CONSOLE_PACKAGE_ROOT, "..", "web", "dist")
+    : path.join(CONSOLE_PACKAGE_ROOT, "public");
 
 // A stop first lets the tests clean up (SIGINT); a run still going after this is killed.
 export const STOP_GRACE_MS = 180_000;
@@ -102,7 +116,6 @@ export const AGENT_MAX_TURNS = 60;
 export const AGENT_RUN_BUDGET_SECONDS = 900;
 export const AGENT_WINDOW_SIZE = "1440,900";
 export const AGENT_SKILLS_DIR = "hermes/skills";
-export const AGENT_SHARED_CONTRACT = "hermes/qa-shared.md";
 // What a commit's engine may say it does (engine/console-protocol.json features): run the store's
 // tests (E2E_STORED_TESTS), run `agent` steps (the store's skills: E2E_STORED_SKILLS; QA_HERMES),
 // load an `agent` step written in the test (agent: { do: … }; a stored test with one goes to no

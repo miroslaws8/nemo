@@ -4,9 +4,11 @@
   "description": "The nemo demo: YAML tests of a public landing on a phone, run by nemo-qa from this repository.",
   "scripts": {
     "test": "nemo test",
-    "validate": "nemo validate"
+    "validate": "nemo validate",
+    "console": "nemo console"
   },
   "devDependencies": {
-    "nemo-qa": "link:../.."
+    "nemo-qa": "link:../..",
+    "nemo-qa-console": "link:../../console/server"
   }
 }

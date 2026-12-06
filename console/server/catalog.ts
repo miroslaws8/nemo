@@ -88,7 +88,9 @@ export function jsonOfListing(stdout: string): unknown {
 }
 
 /** Lists the tests where `place` says (its env has E2E_ENV and E2E_PROFILE, no run folder). */
-export async function listTests(place: IPreparedRun): Promise<ICatalogTest[]> {
+export async function listTests(
+  place: Omit<IPreparedRun, "nemoRoot">
+): Promise<ICatalogTest[]> {
   const result = await runCommand(
     place.playwright(["test", "--list", "--reporter=json"]),
     place.cwd,

@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { loadE2eConfig } from "../../../engine/config";
 import { buildEnvironment } from "../../../engine/environment";
-import { packagePath } from "../../../engine/paths";
+import { CONFIG_FILES } from "../../../engine/paths";
 import type { ISkillChannel } from "../../../engine/types";
 import {
   parseSkillSource,
@@ -73,7 +73,11 @@ import type {
 // provider's key (AGENT_PROVIDERS); the key reaches the check through its environment, in the
 // variable Hermes reads, and agent-run.mts keeps it in .hermes/.env only while the check runs.
 
-const AGENT_RUN_SCRIPT = path.join(__dirname, "agent-run.mts");
+// Beside this file: agent-run.mts from the source, agent-run.mjs in the package.
+const AGENT_RUN_SCRIPT = path.join(
+  __dirname,
+  path.extname(__filename) === ".ts" ? "agent-run.mts" : "agent-run.mjs"
+);
 // Where a check's stored skill goes, in its run folder.
 const STORED_SKILL_DIR = "stored-skill";
 // How long the console waits for a command it runs as the runner after a check.
@@ -265,15 +269,17 @@ export class AgentRuns implements IRunKind {
     this.ledger.add(id, usd);
   }
 
-  /** The skills CI has the console run on `env` (agent_checks in the commit's e2e.config.yaml). */
+  /** The skills CI has the console run on `env` (agent_checks in the commit's nemo.config.yaml). */
   async listedChecks(env: string, source: IRunSource): Promise<string[]> {
     const parsed = listedChecksSchema.safeParse(
-      parse((await this.workspace.readFile(source, "e2e.config.yaml")) ?? "")
+      parse((await this.projectConfig(source)) ?? "")
     );
     if (!parsed.success) {
       throw new HttpError(
         409,
-        `${describeSource(source)} has no e2e.config.yaml the console can read`
+        `${describeSource(source)} has no ${
+          CONFIG_FILES[0]
+        } the console can read`
       );
     }
     return parsed.data.environments[env]?.agent_checks ?? [];
@@ -342,9 +348,8 @@ export class AgentRuns implements IRunKind {
       home,
       hermesHome: path.join(home, ".hermes"),
       skillsFolder: path.join(prepared.cwd, AGENT_SKILLS_DIR),
-      // The contract and the marking helper ship in nemo-qa: the console's own (a snapshot's
-      // installed nemo-qa once the server mode installs it, Task 9).
-      sharedFolder: packagePath("hermes"),
+      // The contract and the marking helper ship in nemo-qa: the one the run's project uses.
+      sharedFolder: path.join(prepared.nemoRoot, "hermes"),
       storedSkill,
       maxTurns: AGENT_MAX_TURNS,
       runBudgetSeconds: AGENT_RUN_BUDGET_SECONDS,
@@ -466,6 +471,17 @@ export class AgentRuns implements IRunKind {
     }
   }
 
+  // The commit's project config: nemo.config.yaml, else the older e2e.config.yaml.
+  private async projectConfig(source: IRunSource): Promise<string | null> {
+    for (const name of CONFIG_FILES) {
+      const text = await this.workspace.readFile(source, name);
+      if (text !== null) {
+        return text;
+      }
+    }
+    return null;
+  }
+
   private agentOf(record: IRunRecord): IAgentRun {
     if (record.agent === null) {
       throw new HttpError(409, `run ${record.id} is not an agent check`);
@@ -475,12 +491,9 @@ export class AgentRuns implements IRunKind {
 
   // The commit's skills and the store's; of two with one name the store's runs when it wins (the
   // skill store), else the repo's. A stored skill runs the version of the environment's
-  // skill_channel. None when the commit has no shared contract to run them by.
+  // skill_channel.
   private async skillsOf(source: IRunSource, env: string): Promise<ISkill[]> {
     const repo = await readRepoSkills(this.workspace, source);
-    if (repo === null) {
-      return [];
-    }
     const stored = this.store.list();
     const repoNames = new Set(repo.map((skill) => skill.name));
     const storedNames = new Set(stored.map((skill) => skill.name));

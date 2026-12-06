@@ -3,9 +3,10 @@ import net from "node:net";
 import path from "node:path";
 import { z } from "zod";
 import { envSetting } from "../../engine/environment";
-import { projectPath } from "../../engine/paths";
+import { CONFIG_FILES, projectPath } from "../../engine/paths";
 import { CONSOLE_MODES } from "../shared/api";
 import { readUsersFile } from "./auth/users";
+import { shareOwnNemo } from "./own-nemo";
 import { DEV_PORT, RUNNER_KINDS } from "./settings";
 import type {
   IConsoleMode,
@@ -27,6 +28,9 @@ import type {
 // A server image runs branch code as users of its own (QA_CONSOLE_RUNNERS=sudo, runners.ts).
 // Either mode may serve run files (reports, traces, screenshots: written by branch code) from
 // another origin, QA_CONSOLE_FILES_URL, so their scripts never run on the console's own.
+// Its own project (QA_CONSOLE_PROJECT, default the folder it starts in) gives the environments,
+// the .env these settings may come from and the plugins its own code (cleanups, recordings) runs
+// with; a server's runs test commits of QA_CONSOLE_GIT_URL.
 // A console that is set up wrong does not start: it lists what to fix.
 
 const KEYS = [
@@ -520,7 +524,46 @@ export function testStoreSetup(
     : { problems: [] };
 }
 
+// The console's own project: a folder with nemo.config.yaml (or e2e.config.yaml).
+const projectSchema = z
+  .string()
+  .transform((folder) => path.resolve(folder))
+  .refine(
+    (folder) =>
+      CONFIG_FILES.some((name) => fs.existsSync(path.join(folder, name))),
+    "no nemo.config.yaml there: start the console in a nemo project (npx nemo console), or set QA_CONSOLE_PROJECT"
+  );
+
+function firstSet(...values: (string | undefined)[]): string | null {
+  return (
+    values.find((value) => value !== undefined && value.trim() !== "") ?? null
+  );
+}
+
+/**
+ * Makes QA_CONSOLE_PROJECT (else NEMO_ROOT, as `nemo` and the unit tests set it, else the
+ * current folder) the project of this process and its own children, before anything reads it:
+ * read from the environment only, since its .env is in it.
+ */
+function useProject(): string {
+  const named =
+    firstSet(process.env.QA_CONSOLE_PROJECT, process.env.NEMO_ROOT) ??
+    process.cwd();
+  const parsed = projectSchema.safeParse(named);
+  if (!parsed.success) {
+    throw new ConsoleSetupError(
+      parsed.error.issues.map(
+        (issue) => `QA_CONSOLE_PROJECT=${path.resolve(named)}: ${issue.message}`
+      )
+    );
+  }
+  process.env.NEMO_ROOT = parsed.data;
+  shareOwnNemo();
+  return parsed.data;
+}
+
 function readSettings(): IConsoleSettings {
+  const project = useProject();
   const parsed = settingsSchema.safeParse(
     Object.fromEntries(KEYS.map((key) => [key, envSetting(key) ?? undefined]))
   );
@@ -577,6 +620,7 @@ function readSettings(): IConsoleSettings {
   );
   return {
     mode,
+    project,
     host,
     port,
     publicUrl: setup.publicUrl,

@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { z } from "zod";
-import { packagePath, projectRoot } from "../../../engine/paths";
+import { engineScript } from "../../../engine/installs";
+import { projectRoot } from "../../../engine/paths";
 import { recorderMessageSchema } from "../../../engine/recorder/protocol";
 import type { IRecorderCommand, IRecorderMessage } from "../../../engine/types";
 import { killTree } from "../process-control";
@@ -37,15 +38,7 @@ export function spawnRecorder(
 ): IRecorderProcess {
   const child = spawn(
     process.execPath,
-    [
-      "--import",
-      "tsx",
-      packagePath("engine", "scripts", "record.ts"),
-      "--env",
-      env,
-      "--path",
-      path,
-    ],
+    [...engineScript("record"), "--env", env, "--path", path],
     {
       cwd: projectRoot(),
       env: cleanEnvironment(env, variables),

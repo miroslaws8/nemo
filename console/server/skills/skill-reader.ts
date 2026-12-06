@@ -3,11 +3,12 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { SKILL_TEMPLATE_PATH } from "../../../engine/skills";
 import type { IRunSource } from "../../shared/types";
-import { AGENT_SHARED_CONTRACT, AGENT_SKILLS_DIR } from "../settings";
+import { AGENT_SKILLS_DIR } from "../settings";
 import type { IWorkspace } from "../types";
 
-// Reading skills: the repo's (hermes/skills of a commit, through the workspace) and what the
-// console can tell of any skill (why it cannot run one; its description from SKILL.md).
+// Reading skills: the repo's (hermes/skills of a commit's project, through the workspace) and what
+// the console can tell of any skill (why it cannot run one; its description from SKILL.md). The
+// contract they run by and the template they are filled into ship in nemo-qa.
 
 /** A skill of a commit: its SKILL.md, the names in its folder and its skill.yaml (null: none). */
 export interface IRepoSkill {
@@ -63,14 +64,11 @@ export function skillTemplate(): string {
   return fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
 }
 
-/** The skills of a commit; null when it has no shared contract (hermes/qa-shared.md) to run them by. */
+/** The skills of a commit's project (its hermes/skills). */
 export async function readRepoSkills(
   workspace: IWorkspace,
   source: IRunSource
-): Promise<IRepoSkill[] | null> {
-  if ((await workspace.readFile(source, AGENT_SHARED_CONTRACT)) === null) {
-    return null;
-  }
+): Promise<IRepoSkill[]> {
   const names = await workspace.listFolder(source, AGENT_SKILLS_DIR);
   const skills = await Promise.all(
     names.map(async (name): Promise<IRepoSkill[]> => {
