@@ -14,5 +14,5 @@ runs:
       uses: actions/cache@v4
       with:
         path: .pnpm-store
-        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'console/server/pnpm-lock.yaml') }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'console/server/pnpm-lock.yaml', 'console/web/pnpm-lock.yaml') }}
         restore-keys: pnpm-${{ runner.os }}-
