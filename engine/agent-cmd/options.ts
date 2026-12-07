@@ -9,7 +9,7 @@ import type { IAgentCmdOptions } from "../types";
 export const AGENT_USAGE = [
   'Usage: nemo agent <url> "<what to check>" [--path /pricing] [--device "Pixel 7" | --desktop]',
   '                  [--fail-if "…" ...] [--check "a yes/no question" ...] [--model <id>] [--budget 0.50]',
-  "                  [--report <file.html>] [--save <dir>] [--keep]",
+  "                  [--report <file.html>] [--save <dir>] [--keep] [--crystallize [file.test.yaml]]",
 ].join("\n");
 
 /** What one run may spend on the model unless --budget says otherwise, and the most. */
@@ -27,6 +27,9 @@ const VALUE_OPTIONS = [
 // Options that may be given more than once, each adding an item.
 const LIST_OPTIONS = ["--fail-if", "--check"] as const;
 const FLAG_OPTIONS = ["--desktop", "--keep"] as const;
+// Takes the next argument as its file only when it names a YAML file.
+const CRYSTALLIZE_OPTION = "--crystallize";
+const YAML_FILE = /\.ya?ml$/i;
 
 type IValueOption = (typeof VALUE_OPTIONS)[number];
 type IListOption = (typeof LIST_OPTIONS)[number];
@@ -65,6 +68,13 @@ const agentOptionsSchema = z.strictObject({
   report: z.string().trim().min(1, "--report takes a file").nullable(),
   save: z.string().trim().min(1, "--save takes a folder").nullable(),
   keep: z.boolean(),
+  crystallize: z.boolean().default(false),
+  crystallizeFile: z
+    .string()
+    .trim()
+    .regex(YAML_FILE, "--crystallize takes a .test.yaml file")
+    .nullable()
+    .default(null),
 });
 
 /** The arguments read, or why they cannot be. */
@@ -100,8 +110,19 @@ export function parseAgentOptions(
   };
   const flags = new Set<IFlagOption>();
   const positional: string[] = [];
+  let crystallize = false;
+  let crystallizeFile: string | null = null;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
+    if (arg === CRYSTALLIZE_OPTION) {
+      crystallize = true;
+      const next = argv[index + 1];
+      if (next !== undefined && YAML_FILE.test(next)) {
+        crystallizeFile = next;
+        index += 1;
+      }
+      continue;
+    }
     const takesValue =
       isOneOf(VALUE_OPTIONS, arg) || isOneOf(LIST_OPTIONS, arg);
     if (takesValue) {
@@ -160,6 +181,8 @@ export function parseAgentOptions(
     report: values.get("--report") ?? null,
     save: values.get("--save") ?? null,
     keep: flags.has("--keep"),
+    crystallize,
+    crystallizeFile,
   });
 }
 

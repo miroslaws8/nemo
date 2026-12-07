@@ -32,14 +32,19 @@ import { addressRefusal, guardOrigins, guardPages } from "./site-guard";
 // A field's value is read only when its fill is recorded, and never when it is a password: the
 // session logs nothing, and a password's value never leaves the page.
 
-const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
+/** The screen of a recording (and of a crystallized test's verification) without a device. */
+export const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
 const SETTLE_MS = 500;
 const SETTLE_CAP_MS = 3_000;
 const SETTLE_POLL_MS = 50;
 const SCREENCAST_QUALITY = 60;
 const HIGHLIGHT_ATTRIBUTE = "data-nemo-highlight";
-// Keys recorded as `press`; the others (arrows, Backspace…) only act on the page.
-const RECORDED_KEYS: ReadonlySet<string> = new Set(["Enter", "Tab", "Escape"]);
+/** Keys recorded as `press`; the others (arrows, Backspace…) only act on the page. */
+export const RECORDED_KEYS: ReadonlySet<string> = new Set([
+  "Enter",
+  "Tab",
+  "Escape",
+]);
 
 const PASSWORD_COMMENT = "a password: not recorded";
 const FRAME_NOTICE =

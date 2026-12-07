@@ -33,6 +33,8 @@ test("the defaults: the URL's own path, a Pixel 7, the engine's fail_if, $0.50, 
     report: null,
     save: null,
     keep: false,
+    crystallize: false,
+    crystallizeFile: null,
   });
 });
 

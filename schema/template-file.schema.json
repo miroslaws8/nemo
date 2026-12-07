@@ -1374,6 +1374,10 @@
                       "description": "What the agent is handed after the environment.",
                       "type": "string"
                     },
+                    "crystallize": {
+                      "description": "Once the agent passes, turn what it did and verified into a plain YAML test, kept only if a run of its own passes: a proposal next to this test (<test>.crystallized.yaml), never over it.",
+                      "type": "boolean"
+                    },
                     "do": {
                       "anyOf": [
                         {

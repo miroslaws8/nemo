@@ -9,6 +9,10 @@ import {
 } from "../agent-cmd/hermes";
 import { shortPaths } from "../agent-cmd/display";
 import { chooseAgentModel } from "../agent-cmd/models";
+import {
+  crystallizedNoteOf,
+  placeCrystallized,
+} from "../agent-cmd/crystallize";
 import { AGENT_USAGE, parseAgentOptions } from "../agent-cmd/options";
 import {
   AGENT_EXIT_CODES,
@@ -243,6 +247,7 @@ function notStarted(error: string): IAgentRun {
     hermes: null,
     choice: null,
     keptProject: null,
+    crystallized: null,
   };
 }
 
@@ -303,18 +308,23 @@ export async function runAgent(
     }
     io.signal?.throwIfAborted();
 
+    const test = readAgentTest(
+      readJson(path.join(root, "reports", "results.json"))
+    );
+    const crystallizedNote = options.crystallize
+      ? crystallizedNoteOf(test?.annotations ?? [])
+      : null;
     const outcome = mapOutcomeText(
-      blankOutcome(
-        agentOutcome(
-          readAgentTest(readJson(path.join(root, "reports", "results.json"))),
-          options.budgetUsd
-        ),
-        [choice.key]
-      ),
+      blankOutcome(agentOutcome(test, options.budgetUsd), [choice.key]),
       display
     );
     const kept = {
       ...outcome,
+      // What crystallizing spent (its verification's ai_check steps) is the run's spend too.
+      spendUsd:
+        outcome.spendUsd === null || crystallizedNote === null
+          ? outcome.spendUsd
+          : outcome.spendUsd + crystallizedNote.spendUsd,
       screenshots: keepScreenshots(outcome.screenshots, io),
     };
     const reportFile =
@@ -330,6 +340,14 @@ export async function runAgent(
         report: reportFile === null ? null : relative(reportFile, io.cwd),
       }).join("\n")
     );
+    const crystallized = options.crystallize
+      ? placeCrystallized(crystallizedNote, options, io.cwd, env, (file) =>
+          relative(file, io.cwd)
+        )
+      : null;
+    if (crystallized !== null) {
+      io.log(crystallized.summary);
+    }
     return {
       exitCode: AGENT_EXIT_CODES[kept.verdict],
       outcome: kept,
@@ -339,6 +357,7 @@ export async function runAgent(
       hermes: hermes.binary,
       choice,
       keptProject: options.keep ? root : null,
+      crystallized,
     };
   } finally {
     if (!options.keep) {

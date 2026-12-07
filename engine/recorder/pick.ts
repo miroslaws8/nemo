@@ -3,7 +3,14 @@ import type { CDPSession, Page } from "@playwright/test";
 import { locate } from "../locate";
 import { ARIA_ROLES } from "../schema";
 import { targetWords } from "../target-words";
-import type { IElementFacts, IPicked, IPointCss, ITarget } from "../types";
+import type {
+  IElementFacts,
+  IPageFacts,
+  IPageFactsSettings,
+  IPicked,
+  IPointCss,
+  ITarget,
+} from "../types";
 
 // The recorder's element picker: mark the element at a point (or the focused one), learn what it
 // is, and choose the most robust locator that matches exactly that element and no other.
@@ -43,8 +50,6 @@ interface IMarkRequest {
   attribute: string;
   marker: string;
 }
-
-type IPageFacts = Omit<IElementFacts, "role" | "name">;
 
 interface IAccessibleFacts {
   role: string | null;
@@ -179,110 +184,118 @@ export async function markFocused(page: Page): Promise<string | null> {
   return marked ? marker : null;
 }
 
-async function pageFactsOf(page: Page, marker: string): Promise<IPageFacts> {
-  return page.locator(markerSelector(marker)).evaluate(
-    (element, settings) => {
-      const tag = element.localName;
-      const placeholderValue = (
-        element.getAttribute("placeholder") ?? ""
-      ).trim();
-      const testidValue = element.getAttribute("data-testid") ?? "";
+/** The settings the recorder reads an element's page-side facts with. */
+export const PAGE_FACTS_SETTINGS: IPageFactsSettings = {
+  textMaxLength: TEXT_MAX_LENGTH,
+  nonTextInputTypes: NON_TEXT_INPUT_TYPES,
+};
 
-      let label: string | null = null;
-      if (
-        element instanceof HTMLInputElement ||
-        element instanceof HTMLTextAreaElement ||
-        element instanceof HTMLSelectElement
-      ) {
-        const labelElement =
-          element.labels === null ? undefined : element.labels[0];
-        const labelText =
-          labelElement === undefined ? "" : labelElement.innerText.trim();
-        const ariaLabel = (element.getAttribute("aria-label") ?? "").trim();
-        if (labelText !== "") {
-          label = labelText;
-        } else if (ariaLabel !== "") {
-          label = ariaLabel;
-        }
-      }
+/**
+ * An element's facts as the page knows them (all but role and name, which CDP computes). It runs
+ * in the page: flat, no named inner functions; the agent step's capture (engine/crystallize/)
+ * inlines its source.
+ */
+export const readElementFacts = (
+  element: Element,
+  settings: IPageFactsSettings
+): IPageFacts => {
+  const tag = element.localName;
+  const placeholderValue = (element.getAttribute("placeholder") ?? "").trim();
+  const testidValue = element.getAttribute("data-testid") ?? "";
 
-      const ownText =
-        element instanceof HTMLElement
-          ? element.innerText.trim()
-          : (element.textContent ?? "").trim();
-      const text =
-        ownText !== "" &&
-        !ownText.includes("\n") &&
-        ownText.length <= settings.textMaxLength
-          ? ownText
-          : null;
-
-      // `#id` when it is unique, else a tag:nth-of-type path up to the nearest unique id.
-      const root = element.getRootNode();
-      const scope =
-        root instanceof Document || root instanceof ShadowRoot
-          ? root
-          : document;
-      const steps: string[] = [];
-      let current: Element | null = element;
-      while (current !== null) {
-        if (
-          current.id !== "" &&
-          scope.querySelectorAll(`#${CSS.escape(current.id)}`).length === 1
-        ) {
-          steps.unshift(`#${CSS.escape(current.id)}`);
-          break;
-        }
-        if (current === document.body) {
-          steps.unshift("body");
-          break;
-        }
-        const parent: Element | null = current.parentElement;
-        if (parent === null) {
-          steps.unshift(current.localName);
-          break;
-        }
-        let position = 1;
-        for (
-          let sibling = current.previousElementSibling;
-          sibling !== null;
-          sibling = sibling.previousElementSibling
-        ) {
-          if (sibling.localName === current.localName) {
-            position += 1;
-          }
-        }
-        steps.unshift(`${current.localName}:nth-of-type(${position})`);
-        current = parent;
-      }
-
-      const inputType =
-        element instanceof HTMLInputElement ? element.type.toLowerCase() : "";
-      const autocomplete = (
-        element.getAttribute("autocomplete") ?? ""
-      ).toLowerCase();
-      const textField =
-        (element instanceof HTMLInputElement &&
-          !settings.nonTextInputTypes.includes(inputType)) ||
-        element instanceof HTMLTextAreaElement ||
-        (element instanceof HTMLElement && element.isContentEditable);
-
-      return {
-        testid: testidValue === "" ? null : testidValue,
-        label,
-        placeholder: placeholderValue === "" ? null : placeholderValue,
-        text,
-        css: steps.join(" > "),
-        tag,
-        secret: inputType === "password" || autocomplete.endsWith("-password"),
-        textField,
-      };
-    },
-    {
-      textMaxLength: TEXT_MAX_LENGTH,
-      nonTextInputTypes: NON_TEXT_INPUT_TYPES,
+  let label: string | null = null;
+  if (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement
+  ) {
+    const labelElement =
+      element.labels === null ? undefined : element.labels[0];
+    const labelText =
+      labelElement === undefined ? "" : labelElement.innerText.trim();
+    const ariaLabel = (element.getAttribute("aria-label") ?? "").trim();
+    if (labelText !== "") {
+      label = labelText;
+    } else if (ariaLabel !== "") {
+      label = ariaLabel;
     }
-  );
+  }
+
+  const ownText =
+    element instanceof HTMLElement
+      ? element.innerText.trim()
+      : (element.textContent ?? "").trim();
+  const text =
+    ownText !== "" &&
+    !ownText.includes("\n") &&
+    ownText.length <= settings.textMaxLength
+      ? ownText
+      : null;
+
+  // `#id` when it is unique, else a tag:nth-of-type path up to the nearest unique id.
+  const root = element.getRootNode();
+  const scope =
+    root instanceof Document || root instanceof ShadowRoot ? root : document;
+  const steps: string[] = [];
+  let current: Element | null = element;
+  while (current !== null) {
+    if (
+      current.id !== "" &&
+      scope.querySelectorAll(`#${CSS.escape(current.id)}`).length === 1
+    ) {
+      steps.unshift(`#${CSS.escape(current.id)}`);
+      break;
+    }
+    if (current === document.body) {
+      steps.unshift("body");
+      break;
+    }
+    const parent: Element | null = current.parentElement;
+    if (parent === null) {
+      steps.unshift(current.localName);
+      break;
+    }
+    let position = 1;
+    for (
+      let sibling = current.previousElementSibling;
+      sibling !== null;
+      sibling = sibling.previousElementSibling
+    ) {
+      if (sibling.localName === current.localName) {
+        position += 1;
+      }
+    }
+    steps.unshift(`${current.localName}:nth-of-type(${position})`);
+    current = parent;
+  }
+
+  const inputType =
+    element instanceof HTMLInputElement ? element.type.toLowerCase() : "";
+  const autocomplete = (
+    element.getAttribute("autocomplete") ?? ""
+  ).toLowerCase();
+  const textField =
+    (element instanceof HTMLInputElement &&
+      !settings.nonTextInputTypes.includes(inputType)) ||
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable);
+
+  return {
+    testid: testidValue === "" ? null : testidValue,
+    label,
+    placeholder: placeholderValue === "" ? null : placeholderValue,
+    text,
+    css: steps.join(" > "),
+    tag,
+    secret: inputType === "password" || autocomplete.endsWith("-password"),
+    textField,
+  };
+};
+
+async function pageFactsOf(page: Page, marker: string): Promise<IPageFacts> {
+  return page
+    .locator(markerSelector(marker))
+    .evaluate(readElementFacts, PAGE_FACTS_SETTINGS);
 }
 
 function axString(value: unknown): string | null {
@@ -332,7 +345,8 @@ export async function factsOf(
   return { ...pageFacts, ...accessibleFacts };
 }
 
-async function findsOnlyMarked(
+/** Whether the candidate finds exactly one element, the one marked `marker`. */
+export async function findsOnlyMarked(
   page: Page,
   marker: string,
   candidate: ITarget

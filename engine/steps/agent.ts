@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { TestInfo } from "@playwright/test";
+import type { BrowserContext, TestInfo } from "@playwright/test";
 import { z } from "zod";
 import { withWritesBlocked } from "../ai/author/page-guards";
 import { DEFAULT_AUTHOR_IGNORE_WRITES } from "../ai/settings-schema";
@@ -10,8 +10,12 @@ import {
   unavailableSkill,
 } from "../agent-skills";
 import { attachedTargetProblem, strayPages } from "../agent-browser";
+import { startCapture } from "../crystallize/capture";
+import { notCrystallized } from "../crystallize/annotate";
+import { prepareCrystal } from "../crystallize/prepare";
 import { loadE2eConfig } from "../config";
 import {
+  DEFAULT_INLINE_FAIL_IF,
   INLINE_AGENT_FIELDS,
   INLINE_ONLY_KEYS,
   inlineAgentIssues,
@@ -39,6 +43,7 @@ import {
   skillsDirectory,
 } from "../skills";
 import type {
+  IAgentCapture,
   IAgentNote,
   IAgentStepResult,
   IAiRunContext,
@@ -79,6 +84,12 @@ const objectArgsSchema = z
       .string()
       .optional()
       .describe("What the agent is handed after the environment."),
+    crystallize: z
+      .boolean()
+      .optional()
+      .describe(
+        "Once the agent passes, turn what it did and verified into a plain YAML test, kept only if a run of its own passes: a proposal next to this test (<test>.crystallized.yaml), never over it."
+      ),
     ...INLINE_AGENT_FIELDS,
   })
   .superRefine((args, context) => {
@@ -141,6 +152,31 @@ async function unguarded<T>(
 ): Promise<IGuardedRun<T>> {
   return { value: await work(), writes: [], blockedAt: [] };
 }
+
+// The same guard on a context of the test's browser: a crystallized test's verification runs under
+// the guard its agent ran under (crystallization adds no writes).
+type IContextGuard = <T>(
+  scope: BrowserContext,
+  work: () => Promise<T>
+) => Promise<IGuardedRun<T>>;
+
+const CONTEXT_GUARDS: Record<
+  ISkillFile["safety"],
+  (context: IRunContext) => IContextGuard
+> = {
+  read_only: (context) => (scope, work) =>
+    withWritesBlocked(scope, appOriginsOf(context), TELEMETRY, work),
+  records_activity: () => async (_scope, work) => ({
+    value: await work(),
+    writes: [],
+    blockedAt: [],
+  }),
+  creates_data: () => async (_scope, work) => ({
+    value: await work(),
+    writes: [],
+    blockedAt: [],
+  }),
+};
 
 // What keeps a skill's writes in check in the engine, by its safety. read_only: every request of
 // the test's context that is not a read is aborted while Hermes runs (its pages and any it opens
@@ -269,10 +305,11 @@ function notRun(
   review(context, `agent ${skill.name} did not run: ${reason}`);
 }
 
-// The skill's SKILL.md as Hermes reads it in a test's browser, and what it may change.
+// The skill's SKILL.md as Hermes reads it in a test's browser, what it may change and what fails it.
 function attachedSkill(skill: IFoundSkill): {
   skillMd: string;
   safety: ISkillFile["safety"];
+  failIf: string[];
 } {
   const template = fs.readFileSync(SKILL_TEMPLATE_PATH, "utf8");
   const read = parseSkillSource(skill.name, skill.yaml, template);
@@ -286,6 +323,7 @@ function attachedSkill(skill: IFoundSkill): {
   return {
     skillMd: renderSkill(skill.name, read.skill, template, "attached"),
     safety: read.skill.safety,
+    failIf: read.skill.fail_if,
   };
 }
 
@@ -409,6 +447,14 @@ export const agentStep = defineStep({
     context.agentStepCount += 1;
     const count = context.agentStepCount;
     const { environment, testInfo } = context;
+    const crystallize = typeof args === "object" && args.crystallize === true;
+    // The step passes without the agent: there is nothing to crystallize either.
+    const skipped = (reason: string): void => {
+      notRun(context, skill, reason);
+      if (crystallize) {
+        notCrystallized(testInfo, count, `the agent did not run: ${reason}`);
+      }
+    };
 
     const ai = context.ai;
     const off = agentStepOff(
@@ -418,17 +464,17 @@ export const agentStep = defineStep({
     );
     const settings = ai?.settings.agent ?? null;
     if (off !== null || ai === null || settings === null) {
-      notRun(context, skill, off ?? "AI is off for this run");
+      skipped(off ?? "AI is off for this run");
       return;
     }
     const role = ai.settings.models[settings.model];
     if (role === undefined) {
-      notRun(context, skill, `no model "${settings.model}" in ai.models`);
+      skipped(`no model "${settings.model}" in ai.models`);
       return;
     }
     const chosen = agentStepModel(settings.model, role, process.env);
     if (typeof chosen === "string") {
-      notRun(context, skill, chosen);
+      skipped(chosen);
       return;
     }
 
@@ -451,42 +497,61 @@ export const agentStep = defineStep({
       );
     }
 
-    const { skillMd, safety } = attachedSkill(skill);
-    const guarded = await WRITE_GUARDS[safety](context, () =>
-      runHermesInStep(
-        {
-          hermes: hermesExecutable(process.env),
-          dir: agentStepDir(
-            runPaths().runDir,
-            testInfo.testId,
-            testInfo.retry,
-            count
-          ),
-          skill,
-          skillMd,
-          query: [`/${skill.name}`, environment.name, target.arguments]
-            .filter((part) => part !== "")
-            .join(" "),
-          model: chosen.model,
-          key: chosen.key,
-          // 127.0.0.1, as the browser's port was checked (engine/agent-browser.ts).
-          cdpUrl: `http://127.0.0.1:${port}`,
-          maxTurns: settings.maxTurns,
-          timeCapMs: settings.timeCapMs,
-          graceMs: AGENT_STEP_GRACE_MS,
-          variables: {
-            [`QA_${environment.envPrefix}_URL`]: environment.baseUrl,
-            // What the titles of anything the skill creates start with (hermes/qa-shared.md).
-            QA_DATA_PREFIX: `${loadE2eConfig().safety.data_prefix}${runId()} `,
+    const { skillMd, safety, failIf } = attachedSkill(skill);
+    // Crystallizing: what the page sees the agent do, from its first event to its last.
+    let capture: IAgentCapture | null = null;
+    let captureError: string | null = null;
+    const startUrl = context.page.url();
+    if (crystallize) {
+      try {
+        capture = await startCapture(context.page);
+      } catch (error) {
+        captureError = messageOf(error);
+      }
+    }
+    let actions: Awaited<ReturnType<IAgentCapture["stop"]>> = [];
+    let guarded: IGuardedRun<IAgentStepResult>;
+    try {
+      guarded = await WRITE_GUARDS[safety](context, () =>
+        runHermesInStep(
+          {
+            hermes: hermesExecutable(process.env),
+            dir: agentStepDir(
+              runPaths().runDir,
+              testInfo.testId,
+              testInfo.retry,
+              count
+            ),
+            skill,
+            skillMd,
+            query: [`/${skill.name}`, environment.name, target.arguments]
+              .filter((part) => part !== "")
+              .join(" "),
+            model: chosen.model,
+            key: chosen.key,
+            // 127.0.0.1, as the browser's port was checked (engine/agent-browser.ts).
+            cdpUrl: `http://127.0.0.1:${port}`,
+            maxTurns: settings.maxTurns,
+            timeCapMs: settings.timeCapMs,
+            graceMs: AGENT_STEP_GRACE_MS,
+            variables: {
+              [`QA_${environment.envPrefix}_URL`]: environment.baseUrl,
+              // What the titles of anything the skill creates start with (hermes/qa-shared.md).
+              QA_DATA_PREFIX: `${
+                loadE2eConfig().safety.data_prefix
+              }${runId()} `,
+            },
+            skillsFolder: skillsDirectory(),
+            sharedFolder: packagePath("hermes"),
+            usdPerMillion: role.usdPerMillion,
+            chatEnded: () => noteStrays(context, port),
           },
-          skillsFolder: skillsDirectory(),
-          sharedFolder: packagePath("hermes"),
-          usdPerMillion: role.usdPerMillion,
-          chatEnded: () => noteStrays(context, port),
-        },
-        context.hermesProcesses
-      )
-    );
+          context.hermesProcesses
+        )
+      );
+    } finally {
+      actions = capture === null ? [] : await capture.stop().catch(() => []);
+    }
     const result = guarded.value;
     // What it spent counts whatever comes next.
     if (result.usage !== null) {
@@ -522,6 +587,45 @@ export const agentStep = defineStep({
       model: role.model,
       usage: result.usage,
     });
+    if (crystallize) {
+      if (result.ending !== "passed") {
+        notCrystallized(
+          testInfo,
+          count,
+          "the agent did not pass: a crystallized test guards what works"
+        );
+      } else if (captureError !== null) {
+        notCrystallized(
+          testInfo,
+          count,
+          `the page could not be watched: ${captureError}`
+        );
+      } else {
+        // Verified and written at the test's end (yaml.spec.ts → crystallize/step.ts).
+        await prepareCrystal(context, {
+          actions,
+          startUrl,
+          evidence: {
+            report: result.report === "" ? null : result.report,
+            checks: result.checks,
+            failIf:
+              target.kind === "inline"
+                ? [target.agent.fail_if ?? DEFAULT_INLINE_FAIL_IF].flat()
+                : failIf,
+            phone: environment.device !== null,
+          },
+          model: role.model,
+          task:
+            target.kind === "inline"
+              ? [target.agent.do].flat().join("; ")
+              : [skill.name, target.arguments]
+                  .filter((part) => part !== "")
+                  .join(" "),
+          agentStep: count,
+          guard: CONTEXT_GUARDS[safety](context),
+        });
+      }
+    }
     if (result.ending !== "passed") {
       throw new Error(result.errors[0] ?? "the agent did not pass");
     }

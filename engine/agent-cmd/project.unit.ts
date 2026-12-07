@@ -31,6 +31,8 @@ const OPTIONS: IAgentCmdOptions = {
   report: null,
   save: null,
   keep: false,
+  crystallize: false,
+  crystallizeFile: null,
 };
 
 function input(overrides: Partial<IAgentCmdOptions> = {}): IAgentProjectInput {

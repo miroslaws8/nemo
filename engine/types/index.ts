@@ -1,5 +1,6 @@
 import type {
   Browser,
+  BrowserContext,
   LaunchOptions,
   Locator,
   Page,
@@ -29,6 +30,7 @@ import type { skillFileSchema } from "../skill-schema";
 import type { INLINE_SAFETIES } from "../inline-agent";
 import type { aiCheckNoteSchema } from "../ai/check-note";
 import type { agentNoteSchema } from "../hermes/agent-note";
+import type { crystallizedNoteSchema } from "../crystallize/note";
 import type { IHermesModel } from "../hermes/home.mts";
 import type { IHermesUsage } from "../hermes/spend.mts";
 import type { IEnding } from "../hermes/verdict.mts";
@@ -1105,6 +1107,15 @@ export interface IElementFacts {
   textField: boolean;
 }
 
+/** What the page knows of an element: everything but its role and accessible name. */
+export type IPageFacts = Omit<IElementFacts, "role" | "name">;
+
+/** What the page-side facts reader needs: the longest text kept, the inputs one does not type into. */
+export interface IPageFactsSettings {
+  textMaxLength: number;
+  nonTextInputTypes: string[];
+}
+
 /** A picked element: the locator that matches exactly it, and what a recorded step needs. */
 export interface IPicked {
   target: ITarget;
@@ -1388,6 +1399,9 @@ export interface IAgentCmdOptions {
   report: string | null;
   save: string | null;
   keep: boolean;
+  // --crystallize: turn what the agent did into a YAML test, verified; and the file it names.
+  crystallize: boolean;
+  crystallizeFile: string | null;
 }
 
 /** A model provider nemo agent runs Hermes with (engine/agent-cmd/models.ts): a row, never an `if`. */
@@ -1524,6 +1538,8 @@ export interface IAgentRun {
   hermes: string | null;
   choice: IAgentModelChoice | null;
   keptProject: string | null;
+  // --crystallize: the test it wrote, or why none; null: not asked for.
+  crystallized: IAgentCrystallized | null;
 }
 
 /** What `nemo validate` found (engine/scripts/validate.ts): the runs each profile makes, the problems. */
@@ -1732,3 +1748,156 @@ export interface IMcpOptions {
 export type IMcpOptionsResult =
   | { ok: true; options: IMcpOptions }
   | { ok: false; error: string };
+
+/** What an agent step with `crystallize: true` left on its test (engine/crystallize/note.ts). */
+export type ICrystallizedNote = z.infer<typeof crystallizedNoteSchema>;
+
+/** What the agent did on the test's page, as the page saw it (engine/crystallize/capture.ts). */
+export type ICapturedAction =
+  | {
+      kind: "click";
+      target: ITarget;
+      fragile: boolean;
+      at: number;
+      url: string;
+    }
+  | {
+      kind: "fill";
+      target: ITarget;
+      value: string;
+      // A password field: its value was never read.
+      secret: boolean;
+      at: number;
+      url: string;
+    }
+  | { kind: "press"; key: string; at: number; url: string }
+  | { kind: "navigate"; url: string; at: number };
+
+/** The capture's settings in the page: where it reports, and what it records. */
+export interface ICaptureOptions {
+  binding: string;
+  stateKey: string;
+  attribute: string;
+  controls: string;
+  keys: string[];
+  typingMs: number;
+  facts: IPageFactsSettings;
+}
+
+/** The capture's state in the page (its listeners, the field being typed in). */
+export interface ICaptureState {
+  options: ICaptureOptions;
+  readFacts: (element: Element, settings: IPageFactsSettings) => IPageFacts;
+  handle: (event: Event | { type: "flush" }, state: ICaptureState) => void;
+  pending: Element | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  listeners: [string, (event: Event) => void][];
+}
+
+/** A running capture: stopped when the agent step ends, thrown or not. */
+export interface IAgentCapture {
+  stop: () => Promise<ICapturedAction[]>;
+}
+
+/** What the recorded steps came to, and what was left out on the way. */
+export interface ISimplified {
+  steps: IRecordedStep[];
+  notes: string[];
+}
+
+/** An assertion of a crystallized test, and what it is about in words (for "dropped: …"). */
+export interface ICrystalAssertion {
+  step: IRecordedStep;
+  about: string;
+}
+
+/** What the agent verified, for grounding: its report, its checks, its fail_if, the device. */
+export interface IAgentEvidence {
+  report: string | null;
+  checks: IStepAi[];
+  failIf: string[];
+  phone: boolean;
+}
+
+/** The final page as the grounding asks about it. */
+export interface IFinalPage {
+  // The page's path (with its query), on the site.
+  path: string;
+  // How many visible elements show exactly this text.
+  visibleCount: (text: string) => Promise<number>;
+  // How far the page reaches past the window's right edge, in px.
+  overflowPx: () => Promise<number>;
+}
+
+/** A crystallized test before it is written: its suite and test, the steps, the assertions. */
+export interface ICrystalDraft {
+  // The suite's keys (suite, tier, tags…) without `tests`, and the test's without `steps`.
+  suite: Record<string, unknown>;
+  test: Record<string, unknown>;
+  // The test's own steps before the agent step, as written.
+  prelude: unknown[];
+  actions: IRecordedStep[];
+  assertions: ICrystalAssertion[];
+}
+
+/** One verification run's outcome: passed, or what failed (an assertion's index: droppable). */
+export type IVerifyRun =
+  | { passed: true }
+  | { passed: false; why: string; assertion: number | null };
+
+/** The verification's end: the draft that passed, or why none did. */
+export type ICrystallizeOutcome =
+  | { verified: true; draft: ICrystalDraft; dropped: string[]; runs: number }
+  | { verified: false; why: string; dropped: string[]; runs: number };
+
+/** What the crystallization of one agent step needs beyond the run's context. */
+export interface ICrystallizeInput {
+  actions: ICapturedAction[];
+  // The page the agent started on.
+  startUrl: string;
+  evidence: IAgentEvidence;
+  model: string | null;
+  // What the agent was asked: its `do`, or the skill and its arguments.
+  task: string;
+  // The n-th agent step of the test.
+  agentStep: number;
+  // The write guard the agent ran under: the verification runs under it too.
+  guard: <T>(
+    scope: BrowserContext,
+    work: () => Promise<T>
+  ) => Promise<IGuardedRun<T>>;
+}
+
+/** An agent step's crystallization, prepared and queued for its test's end. */
+export interface IQueuedCrystal {
+  context: IRunContext;
+  input: ICrystallizeInput;
+  draft: ICrystalDraft;
+  // The test file's label (tests/…, store:…).
+  label: string;
+  notes: string[];
+  secrets: string[];
+}
+
+/** Where a crystallized test came from, for its header. */
+export interface IProvenance {
+  date: string;
+  version: string;
+  model: string | null;
+  task: string;
+  verdict: string;
+  dropped: string[];
+  notes: string[];
+  // A proposal next to the test it came from (an agent step's), not a test of its own.
+  proposal: boolean;
+}
+
+/** What nemo agent did with a crystallized test: where it wrote it, or why it wrote none. */
+export interface IAgentCrystallized {
+  verified: boolean;
+  // The file written, absolute; null: none (not verified, or refused).
+  file: string | null;
+  yaml: string | null;
+  // One line: "Crystallized: … verified: passed", or why not.
+  summary: string;
+}

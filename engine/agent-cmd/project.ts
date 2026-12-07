@@ -80,6 +80,8 @@ function testText(input: IAgentProjectInput): string {
     ...(options.failIf.length === 0 ? {} : { fail_if: options.failIf }),
     ...(options.checks.length === 0 ? {} : { checks: options.checks }),
     safety: "read_only",
+    // --crystallize: what the agent does becomes a YAML test, verified by a plain run.
+    ...(options.crystallize ? { crystallize: true } : {}),
   };
   const suite = {
     suite: `The agent on ${new URL(options.baseUrl).host}`,

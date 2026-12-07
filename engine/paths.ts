@@ -111,6 +111,12 @@ export function configPath(root: string = projectRoot()): string {
   return existing ?? path.join(root, CONFIG_FILES[0]);
 }
 
+/** The folder of the console's stored tests for this run (E2E_STORED_TESTS), or null. */
+export function storedTestsFolder(): string | null {
+  const folder = process.env.E2E_STORED_TESTS?.trim() ?? "";
+  return folder === "" ? null : path.resolve(projectRoot(), folder);
+}
+
 /** The project's tests/ folder. */
 export function testsDirectory(): string {
   return projectPath("tests");

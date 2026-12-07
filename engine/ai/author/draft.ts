@@ -49,7 +49,8 @@ function asRoute(step: IAuthorStep, baseUrl: string): IAuthorStep {
   }
 }
 
-function slugOf(goal: string): string {
+/** A file name's stem from a sentence: lowercase words joined by dashes, at most 60 characters. */
+export function slugOf(goal: string): string {
   const slug = goal
     .toLowerCase()
     .normalize("NFKD")

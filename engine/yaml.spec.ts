@@ -1,4 +1,5 @@
 import { aiRunContext } from "./ai/run-context";
+import { crystallizeQueued } from "./crystallize/step";
 import { loadE2eConfig } from "./config";
 import { environmentVariables, getEnvironment } from "./environment";
 import { test } from "./fixtures";
@@ -25,6 +26,8 @@ function createTestBody(testCase: ITestCase): ITestBody {
   ) => {
     testInfo.setTimeout(testCase.timeoutMs);
 
+    // Its steps passed: what an agent step queued to crystallize is verified then (never fails it).
+    let passed = false;
     try {
       await runTestCase(testCase, {
         page,
@@ -52,8 +55,11 @@ function createTestBody(testCase: ITestCase): ITestBody {
         await test.step("no errors during the test", () =>
           assertNoErrors(page, errorMonitor));
       }
+      passed = true;
     } catch (error) {
       throw withRateLimitNote(error, errorMonitor.rateLimitHits());
+    } finally {
+      await crystallizeQueued(testInfo, passed);
     }
   };
 }

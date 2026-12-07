@@ -154,6 +154,7 @@ function agentRun(outcome: IAgentOutcome): IAgentRun {
     hermes: "/bin/hermes",
     choice: null,
     keptProject: null,
+    crystallized: null,
   };
 }
 
@@ -319,6 +320,7 @@ test("tools/list: the five tools, in order, with input and output schemas", asyn
       "fail_if",
       "checks",
       "budget_usd",
+      "crystallize",
     ]
   );
   for (const tool of tools) {
@@ -564,6 +566,50 @@ test("nemo_agent: a run that did not start says why", async () => {
   });
   assert.equal(result.isError, true);
   assert.match(textOf(result), /Hermes Agent runs on Linux and macOS/);
+  await close();
+});
+
+test("nemo_agent: crystallize asks the run for it and returns the test's file and text", async () => {
+  const yaml = "# Crystallized by nemo…\nsuite: The agent on example.com\n";
+  const { client, calls, close } = await connect(
+    { env: { OPENAI_API_KEY: KEY } },
+    {
+      agent: async (options) => {
+        calls.agent.push(options);
+        return {
+          ...agentRun(OUTCOME),
+          crystallized: {
+            verified: true,
+            file: "/tmp/out/nemo-crystallized/check-the-pricing.test.yaml",
+            yaml,
+            summary:
+              "Crystallized: nemo-crystallized/check-the-pricing.test.yaml (2 steps, 3 checks), verified: passed",
+          },
+        };
+      },
+    }
+  );
+  const result = await client.callTool({
+    name: "nemo_agent",
+    arguments: {
+      url: "https://example.com/pricing",
+      task: "check the pricing",
+      crystallize: true,
+    },
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(calls.agent[0]?.crystallize, true);
+  assert.equal(calls.agent[0]?.crystallizeFile, null);
+  const text = textOf(result);
+  assert.match(text, /Crystallized: .*verified: passed/);
+  assert.match(text, /suite: The agent on example\.com/);
+  assert.deepEqual(structuredOf(result).crystallized, {
+    verified: true,
+    file: "/tmp/out/nemo-crystallized/check-the-pricing.test.yaml",
+    yaml,
+    summary:
+      "Crystallized: nemo-crystallized/check-the-pricing.test.yaml (2 steps, 3 checks), verified: passed",
+  });
   await close();
 });
 

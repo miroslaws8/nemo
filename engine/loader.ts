@@ -10,7 +10,12 @@ import {
 import { loadE2eConfig } from "./config";
 import { environmentVariables } from "./environment";
 import { containsPlaceholder, normalizeSteps } from "./normalize";
-import { projectRoot, STORED_TESTS_MANIFEST, testsDirectory } from "./paths";
+import {
+  projectRoot,
+  STORED_TESTS_MANIFEST,
+  storedTestsFolder,
+  testsDirectory,
+} from "./paths";
 import { selectedProfileName } from "./run-selection";
 import {
   eachSchema,
@@ -54,12 +59,6 @@ const storedManifestSchema = z.array(
     version: z.number().int().positive().nullable(),
   })
 );
-
-/** The folder of the console's stored tests for this run (E2E_STORED_TESTS), or null. */
-export function storedTestsFolder(): string | null {
-  const folder = process.env.E2E_STORED_TESTS?.trim() ?? "";
-  return folder === "" ? null : path.resolve(projectRoot(), folder);
-}
 
 /** What a stored-tests folder holds: its stored-tests.json; [] when it has none. */
 export function readStoredManifest(folder: string): IStoredTestEntry[] {

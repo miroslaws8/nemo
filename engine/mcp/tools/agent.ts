@@ -82,6 +82,12 @@ const input = z.strictObject({
     .describe(
       "The most this call may spend on the model, in US dollars; capped by what the server may still spend (--max-spend)."
     ),
+  crystallize: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Once the agent passes, turn what it did and verified into a plain nemo YAML test, kept only if a run of its own passes: returned as text and as a file in the call's folder (nemo-crystallized/), to add to the project's tests/. It then runs on every deploy with no agent."
+    ),
 });
 
 const output = z.strictObject({
@@ -104,6 +110,15 @@ const output = z.strictObject({
   serverRemainingUsd: z.number(),
   screenshots: z.array(z.string()),
   htmlReport: z.string().nullable(),
+  // crystallize: the YAML test it made (verified by a plain run), or why none; null: not asked.
+  crystallized: z
+    .strictObject({
+      verified: z.boolean(),
+      file: z.string().nullable(),
+      yaml: z.string().nullable(),
+      summary: z.string(),
+    })
+    .nullable(),
 });
 
 // The command line's words in its messages, as this tool's arguments.
@@ -135,6 +150,7 @@ export const agentTool = defineMcpTool({
     "Use it for what a fixed check cannot see: a flow that should work (open the menu, reach the pricing, read a plan), a layout that should read well on a phone, after changing a web app's code; on a local dev server or a preview URL.",
     "Costs: a model key in the server's environment (OPENAI_API_KEY or ANTHROPIC_API_KEY); usually a few cents a call, at most budget_usd ($0.50 unless set), and the server spends at most --max-spend ($2.00) in total; one to a few minutes. Read-only: the agent's writes on the site are blocked.",
     "Returns: the verdict (pass, fail, review when it was not sure or did not finish, error when the start page failed) and why, the checks, the notes, the spend, the path of a one-file HTML report, and up to 3 screenshots as images.",
+    "crystallize: true also turns what the agent did into a plain YAML test (verified by a run of its own; its file and text come back): the agent explores once, the test guards every deploy after, deterministic and free.",
   ].join("\n"),
   input,
   output,
@@ -176,6 +192,8 @@ export const agentTool = defineMcpTool({
       report: AGENT_REPORT_FILE,
       save: null,
       keep: false,
+      crystallize: args.crystallize,
+      crystallizeFile: null,
     });
     if (!read.ok) {
       return errorResult(argumentWords(read.error, OPTION_ARGUMENTS));
@@ -220,10 +238,19 @@ export const agentTool = defineMcpTool({
       serverRemainingUsd: spend.remainingUsd(),
       screenshots: outcome.screenshots.map((shot) => shot.file),
       htmlReport: run.reportFile,
+      crystallized: run.crystallized,
     };
+    const crystallizedText =
+      run.crystallized === null
+        ? ""
+        : `\n${run.crystallized.summary}${
+            run.crystallized.yaml === null
+              ? ""
+              : `\n\nThe test (add it to the project's tests/, e.g. tests/agent/):\n${run.crystallized.yaml}`
+          }`;
     return {
       content: [
-        { type: "text", text: `${summary}\n${left}` },
+        { type: "text", text: `${summary}${crystallizedText}\n${left}` },
         ...shown.flatMap((shot) => {
           const uri = DATA_URI.exec(images.get(shot.name) ?? "");
           return uri === null
