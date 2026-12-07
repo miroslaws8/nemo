@@ -77,7 +77,7 @@ export async function ciRun(
   const agent = runUsesAgent();
   console.log(agent.line);
   if (agent.usesAgent) {
-    process.env.QA_HERMES = installHermes();
+    process.env.QA_HERMES = await installHermes();
   }
 
   if (!live) {

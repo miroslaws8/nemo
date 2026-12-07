@@ -213,14 +213,15 @@ function printSaved(
   );
 }
 
-// Hermes's binary, installed into nemo's cache when there is none; null: unavailable (said).
-function hermesBinary(
+// Hermes's binary, installed into nemo's cache when there is none (its lines as warnings, as they
+// come; cancelled with the run); else why it is unavailable.
+async function hermesBinary(
   env: NodeJS.ProcessEnv,
   probes: IHermesProbes,
   options: IAgentCmdOptions,
   choice: IAgentModelChoice,
   io: IRunIo
-): { binary: string } | { error: string } {
+): Promise<{ binary: string } | { error: string }> {
   const alternatives = (): string =>
     hermesAlternatives({
       version: packageVersion(),
@@ -239,7 +240,12 @@ function hermesBinary(
     `Hermes Agent is not installed: installing it once into ${resolved.home} (it needs git, curl and Python 3.11+, and takes about two minutes; its progress follows)…`
   );
   try {
-    return { binary: installHermes(env) };
+    return {
+      binary: await installHermes(env, {
+        onLine: (line) => io.warn(line),
+        signal: io.signal,
+      }),
+    };
   } catch (error) {
     return { error: `${messageOf(error)}.\n${alternatives()}` };
   }
@@ -275,7 +281,7 @@ export async function runAgent(
   if (typeof choice === "string") {
     return notStarted(choice);
   }
-  const hermes = hermesBinary(env, probes, options, choice, io);
+  const hermes = await hermesBinary(env, probes, options, choice, io);
   if ("error" in hermes) {
     return notStarted(hermes.error);
   }
