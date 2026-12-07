@@ -1,0 +1,164 @@
+# nemo check as a GitHub Action: checks a deployed site's pages (a pull request's preview) on a
+# desktop and a phone, comments on the pull request with what is broken, and fails the job when
+# something is. Usage and examples: check/README.md. Inputs reach the scripts only through `env`,
+# never written into a script.
+name: nemo check
+description: Checks a deployed site's pages on a desktop and a phone, and comments on the pull request with what is broken.
+author: miroslaws8
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  url:
+    description: The start page to check, e.g. a preview deployment's URL.
+    required: true
+  pages:
+    description: How many pages, the start page included (1-50). Empty means nemo's default (10).
+    required: false
+    default: ""
+  device:
+    description: The phone the phone run emulates (a Playwright device Chromium runs). Empty means Pixel 7.
+    required: false
+    default: ""
+  phone:
+    description: Check the pages on a phone.
+    required: false
+    default: "true"
+  desktop:
+    description: Check the pages on a desktop screen.
+    required: false
+    default: "true"
+  comment:
+    description: Comment on the pull request (updating the previous comment). The outcome always goes to the job summary.
+    required: false
+    default: "true"
+  fail-on-problems:
+    description: Fail the step when a page has a problem.
+    required: false
+    default: "true"
+  version:
+    description: The nemo-qa version to run (e.g. 0.3.0 or latest). Default, the one this action was released with.
+    required: false
+    default: "0.2.0" # nemo-qa's version: pnpm release sets it
+  pull-request:
+    description: The pull request to comment on, when the event names none and its commit is not on an open one.
+    required: false
+    default: ""
+  artifact-name:
+    description: The name of the artifact holding the HTML reports (change it when a job checks more than one site).
+    required: false
+    default: nemo-check-report
+  github-token:
+    description: The token that comments (needs pull-requests write).
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  problems:
+    description: How many page-and-device checks have a problem (empty when the check could not run).
+    value: ${{ steps.check.outputs.problems }}
+  ok:
+    description: true when every page passed on every device, else false.
+    value: ${{ steps.check.outputs.ok }}
+  report-artifact:
+    description: The URL of the artifact with the HTML reports.
+    value: ${{ steps.upload.outputs.artifact-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install Chromium
+      shell: bash
+      env:
+        NEMO_VERSION: ${{ inputs.version }}
+      run: |
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          npx -y "nemo-qa@$NEMO_VERSION" install-browsers --with-deps
+        else
+          npx -y "nemo-qa@$NEMO_VERSION" install-browsers
+        fi
+
+    - name: Check
+      id: check
+      shell: bash
+      env:
+        NEMO_VERSION: ${{ inputs.version }}
+        NEMO_URL: ${{ inputs.url }}
+        NEMO_PAGES: ${{ inputs.pages }}
+        NEMO_DEVICE: ${{ inputs.device }}
+        NEMO_PHONE: ${{ inputs.phone }}
+        NEMO_DESKTOP: ${{ inputs.desktop }}
+        NEMO_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        # A folder of its own: the reports never land in the repository's checkout.
+        folder="$RUNNER_TEMP/nemo-check"
+        rm -rf "$folder" && mkdir -p "$folder" && cd "$folder"
+        args=(check "$NEMO_URL" --json "$folder/check.json" --markdown "$folder/check.md" --report-url "$NEMO_RUN_URL")
+        if [ -n "$NEMO_PAGES" ]; then args+=(--pages "$NEMO_PAGES"); fi
+        if [ -n "$NEMO_DEVICE" ]; then args+=(--device "$NEMO_DEVICE"); fi
+        if [ "$NEMO_PHONE" = "false" ]; then args+=(--no-phone); fi
+        if [ "$NEMO_DESKTOP" = "false" ]; then args+=(--no-desktop); fi
+        set +e
+        npx -y "nemo-qa@$NEMO_VERSION" "${args[@]}"
+        code=$?
+        set -e
+        {
+          echo "exit-code=$code"
+          echo "folder=$folder"
+          echo "markdown=$folder/check.md"
+        } >> "$GITHUB_OUTPUT"
+        if [ -f "$folder/check.json" ]; then
+          node -e 'const report = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); console.log(`problems=${report.counts.problems}\nok=${report.ok}`);' "$folder/check.json" >> "$GITHUB_OUTPUT"
+        else
+          printf 'problems=\nok=false\n' >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload the reports
+      id: upload
+      if: always() && steps.check.outputs.exit-code != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.check.outputs.folder }}/nemo-check-report
+        if-no-files-found: ignore
+
+    - name: Comment
+      if: always() && steps.check.outputs.exit-code != ''
+      shell: bash
+      env:
+        NEMO_MARKDOWN: ${{ steps.check.outputs.markdown }}
+        NEMO_COMMENT: ${{ inputs.comment }}
+        NEMO_PULL_REQUEST: ${{ inputs.pull-request }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/comment.mjs"
+
+    - name: Result
+      shell: bash
+      env:
+        NEMO_EXIT_CODE: ${{ steps.check.outputs.exit-code }}
+        NEMO_PROBLEMS: ${{ steps.check.outputs.problems }}
+        NEMO_FAIL_ON_PROBLEMS: ${{ inputs.fail-on-problems }}
+      run: |
+        case "$NEMO_EXIT_CODE" in
+          0)
+            echo "nemo check: no problems."
+            ;;
+          1)
+            if [ "$NEMO_FAIL_ON_PROBLEMS" = "false" ]; then
+              echo "::warning::nemo check found $NEMO_PROBLEMS problem(s): see the comment or the job summary."
+            else
+              echo "::error::nemo check found $NEMO_PROBLEMS problem(s): see the comment or the job summary."
+              exit 1
+            fi
+            ;;
+          *)
+            echo "::error::nemo check could not run (exit code $NEMO_EXIT_CODE): see the log of the step Check."
+            exit 1
+            ;;
+        esac

@@ -5,14 +5,25 @@ import path from "node:path";
 import { test } from "node:test";
 import { versionProblems } from "./release.mts";
 
-// What `pnpm release` reads back after writing: both manifests and the Dockerfile at one version,
-// the console's nemo-qa a link.
+// What `pnpm release` reads back after writing: both manifests, the Dockerfile and the action's
+// default nemo-qa at one version, the console's nemo-qa a link.
+
+function actionYaml(version: string): string {
+  return [
+    "inputs:",
+    "  version:",
+    "    required: false",
+    `    default: "${version}" # nemo-qa's version: pnpm release sets it`,
+    "",
+  ].join("\n");
+}
 
 function repository(files: {
   engine: string;
   console: string;
   dependency?: string;
   dockerfile: string;
+  action?: string;
 }): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-release-"));
   fs.mkdirSync(path.join(root, "console", "server"), { recursive: true });
@@ -29,6 +40,11 @@ function repository(files: {
     })
   );
   fs.writeFileSync(path.join(root, "Dockerfile"), files.dockerfile);
+  fs.mkdirSync(path.join(root, "check"));
+  fs.writeFileSync(
+    path.join(root, "check", "action.yml"),
+    files.action ?? actionYaml(files.engine)
+  );
   return root;
 }
 
@@ -67,5 +83,27 @@ test("a Dockerfile without NEMO_VERSION and a console that pins nemo-qa are prob
       "package.json"
     )}: nemo-qa is "0.2.0", keep "link:../.." (pnpm pack:packages writes the exact version)`,
     "Dockerfile: no `ARG NEMO_VERSION=<version>` line",
+  ]);
+});
+
+test("the action's default nemo-qa follows the release", () => {
+  const root = repository({
+    engine: "0.3.0",
+    console: "0.3.0",
+    dockerfile: "ARG NEMO_VERSION=0.3.0\n",
+    action: actionYaml("0.2.0"),
+  });
+  assert.deepEqual(versionProblems(root, "0.3.0"), [
+    `${path.join("check", "action.yml")}: 0.2.0, not 0.3.0`,
+  ]);
+  fs.writeFileSync(
+    path.join(root, "check", "action.yml"),
+    'inputs:\n  version:\n    default: "0.3.0"\n'
+  );
+  assert.deepEqual(versionProblems(root, "0.3.0"), [
+    `${path.join(
+      "check",
+      "action.yml"
+    )}: no \`default: "<version>" # nemo-qa's version: pnpm release sets it\` line`,
   ]);
 });

@@ -5,8 +5,9 @@ import { z } from "zod";
 // tsx scripts/check-tarball.mts <tarball>…: what npm would publish (ci/pack-smoke.sh runs it on
 // packed/). Each tarball must hold what its package needs to run and nothing private or from a
 // session: no docs/superpowers, .env (bar .env.example), .auth, reports, test-results,
-// node_modules, unit tests or this repository's bitbucket-pipelines.yml. nemo-qa-console must
-// name nemo-qa at exactly its own version, never a link.
+// node_modules, unit tests, this repository's bitbucket-pipelines.yml or the GitHub Action
+// (check/, served from GitHub). nemo-qa-console must name nemo-qa at exactly its own version,
+// never a link.
 
 const PREFIX = "package/";
 
@@ -71,6 +72,9 @@ function forbiddenReason(file: string): string | null {
   }
   if (name.startsWith(".env") && name !== ".env.example") {
     return "an .env file";
+  }
+  if (file.startsWith("check/")) {
+    return "the GitHub Action (served from GitHub, not npm)";
   }
   if (name === "bitbucket-pipelines.yml") {
     return "this repository's Bitbucket pipelines";

@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 // pnpm release <version> [--dry]: one version for both packages. It sets `version` in package.json
-// (nemo-qa) and console/server/package.json (nemo-qa-console) and the Dockerfile's NEMO_VERSION,
-// then reads the three back and checks they agree. The console's dependency on nemo-qa stays `link:../..` here (its
+// (nemo-qa) and console/server/package.json (nemo-qa-console), the Dockerfile's NEMO_VERSION and
+// the nemo-qa the GitHub Action runs by default (check/action.yml), then reads them back and
+// checks they agree. The console's dependency on nemo-qa stays `link:../..` here (its
 // lockfile and this repository's own installs need it); `pnpm pack:packages` writes the exact version into
 // the tarball, which is what is published. examples/demo keeps its links. --dry prints the
 // changes and writes nothing. Then: commit, tag v<version> and push the tag
@@ -19,6 +20,11 @@ const MANIFESTS = [
 ];
 const DOCKERFILE = "Dockerfile";
 const NEMO_VERSION_PATTERN = /^ARG NEMO_VERSION=(\S+)$/m;
+const ACTION = path.join("check", "action.yml");
+// The action's `version` input: its default, marked so that nothing else matches.
+const ACTION_VERSION_COMMENT = "# nemo-qa's version: pnpm release sets it";
+const ACTION_VERSION_PATTERN =
+  /^( +default: )"([^"\n]+)" # nemo-qa's version: pnpm release sets it$/m;
 const CONSOLE_DEPENDENCY = "nemo-qa";
 
 // A manifest is rewritten from its own parsed object, so its keys keep their order.
@@ -60,6 +66,25 @@ function dockerfileChange(version: string): IChange {
     from: current,
     to: version,
     text: text.replace(NEMO_VERSION_PATTERN, `ARG NEMO_VERSION=${version}`),
+  };
+}
+
+function actionChange(version: string): IChange {
+  const text = fs.readFileSync(path.join(ROOT, ACTION), "utf8");
+  const match = text.match(ACTION_VERSION_PATTERN);
+  if (match === null) {
+    throw new Error(
+      `${ACTION}: no \`default: "<version>" ${ACTION_VERSION_COMMENT}\` line`
+    );
+  }
+  return {
+    file: ACTION,
+    from: match[2] ?? "",
+    to: version,
+    text: text.replace(
+      ACTION_VERSION_PATTERN,
+      `$1"${version}" ${ACTION_VERSION_COMMENT}`
+    ),
   };
 }
 
@@ -105,9 +130,9 @@ function manifestProblems(
 }
 
 /**
- * What disagrees with `version` in the files under `root` as they are now: both manifests and the
- * Dockerfile at that version, and the console's dependency on nemo-qa a link (the exact version is
- * pnpm pack:packages's to write).
+ * What disagrees with `version` in the files under `root` as they are now: both manifests, the
+ * Dockerfile and the action's default nemo-qa at that version, and the console's dependency on
+ * nemo-qa a link (the exact version is pnpm pack:packages's to write).
  */
 export function versionProblems(root: string, version: string): string[] {
   const problems = MANIFESTS.flatMap((file) =>
@@ -119,6 +144,16 @@ export function versionProblems(root: string, version: string): string[] {
     problems.push(`${DOCKERFILE}: no \`ARG NEMO_VERSION=<version>\` line`);
   } else if (current !== version) {
     problems.push(`${DOCKERFILE}: ${current}, not ${version}`);
+  }
+  const action = fs
+    .readFileSync(path.join(root, ACTION), "utf8")
+    .match(ACTION_VERSION_PATTERN)?.[2];
+  if (action === undefined) {
+    problems.push(
+      `${ACTION}: no \`default: "<version>" ${ACTION_VERSION_COMMENT}\` line`
+    );
+  } else if (action !== version) {
+    problems.push(`${ACTION}: ${action}, not ${version}`);
   }
   return problems;
 }
@@ -133,6 +168,7 @@ function main(argv: string[]): number {
   const changes = [
     ...MANIFESTS.map((file) => manifestChange(file, version)),
     dockerfileChange(version),
+    actionChange(version),
   ];
   const notLinked = MANIFESTS.flatMap(
     (file) => linkProblem(file, readManifest(ROOT, file)) ?? []
@@ -161,12 +197,14 @@ function main(argv: string[]): number {
     console.error(`✗ ${problems.join("\n✗ ")}`);
     return 1;
   }
+  const major = `v${version.split(".")[0] ?? ""}`;
   console.log(
     [
       `Both packages are ${version}. Next:`,
       `  git add ${changes.map((change) => change.file).join(" ")}`,
       `  git commit -m "Release ${version}"`,
       `  git tag v${version} && git push origin v${version}`,
+      `  git tag -f ${major} && git push -f origin ${major}   (the action's tag: check@${major})`,
     ].join("\n")
   );
   return 0;

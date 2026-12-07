@@ -98,7 +98,7 @@ pnpm console:check                                 # server types (Nest) + web a
 pnpm console:build                                 # nemo-qa-console → console/server/dist and public/
 pnpm pack:packages                                 # both tarballs → packed/ (build both first)
 bash ci/pack-smoke.sh                              # build, pack, check the tarballs, install them in a new project and run it (and the console as npx runs it)
-pnpm release <version> [--dry]                     # both versions and the Dockerfile's NEMO_VERSION
+pnpm release <version> [--dry]                     # both versions, the Dockerfile's NEMO_VERSION, the action's nemo-qa
 pnpm console:docker                                # server console in Docker (packed tarballs, the demo as /project) → http://127.0.0.1:7359
 # The console image: the Dockerfile at the root, published as ghcr.io/miroslaws8/nemo-console
 # (console/deploy: a team's image FROM it, and reference manifests for Kubernetes)
@@ -113,6 +113,12 @@ the pages, `project.ts` generates a project (one environment `site`, a profile p
 `device` replaces the environment's; the phone's tier and test file add `expect_fits_width`; the error
 monitor's opt-in `console_errors` and `site_errors` on) into a temporary folder, run like `nemo test`;
 `--save` writes it with `writeGeneratedProject` (never overwrites). Read-only, two workers, no retries.
+`--json`/`--markdown` write its outcome (`report.ts`, a zod schema; `markdown.ts`, a pure function: the
+pull request comment, marked `<!-- nemo-check -->`). `check/` is the GitHub Action
+`miroslaws8/nemo/check@v0` (served from GitHub, never in the tarball: `check-tarball.mts` fails on it):
+a composite `action.yml` whose inputs reach its scripts only through `env`, and `comment.mjs` (plain
+Node, no packages) that posts or updates the comment; its default `version` is the release's
+(`pnpm release` sets it).
 
 Packages: pnpm 10 (`npm install -g pnpm@latest-10`, no `packageManager`
 field) for this repository. Four projects, each with its own `pnpm-lock.yaml`: the root
@@ -189,7 +195,7 @@ commit's packages do not install, never reads it as a missing feature. It reads 
   skill's safety): a blocked write is an `ai review` note, never only the prompt; the guard comes
   off when the step ends, thrown or not. The step is never `observesOnly` and never replayed; one that cannot run passes with a `not_run` note and `ai review`. Its result is
   the `agent` note (`agentNoteSchema`), shown on the step's row.
-- Unit tests are `engine/**/*.unit.ts`, `console/server/**/*.unit.mts` and `scripts/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
+- Unit tests are `engine/**/*.unit.ts`, `console/server/**/*.unit.mts`, `scripts/**/*.unit.mts` and `check/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
 
 ## Engine code (TypeScript)
 

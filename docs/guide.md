@@ -168,6 +168,34 @@ The saved project has one environment, `site` (the origin the start page landed 
 the desktop profile (the default), and `E2E_PROFILE=phone npx nemo test` the phone. From there it
 is a project like any other: add tests, an environment with an account, CI.
 
+### nemo check on every pull request
+
+The GitHub Action `miroslaws8/nemo/check` (this repository's `check/`, served from GitHub, not
+in the npm package) runs `nemo check` on a pull request's preview deployment and comments on the
+pull request with what is broken; the next run updates the same comment.
+
+```yaml
+- uses: miroslaws8/nemo/check@v0
+  with:
+    url: ${{ steps.deploy.outputs.url }}   # required
+    pages: 10                               # optional; device, phone, desktop too
+    comment: true                           # default: comment when there is a pull request
+    fail-on-problems: true                  # default
+```
+
+It sets up Node 22, installs Chromium (`install-browsers --with-deps` on Linux), runs `nemo
+check <url> --json --markdown --report-url <the run's page>` in a folder under `$RUNNER_TEMP`,
+uploads the HTML reports as the artifact `nemo-check-report`, and posts the Markdown
+(`check/comment.mjs`, plain Node and the REST API with the job's token). The pull request is the
+event's, else the open one with the deployed commit (`deployment_status`, as Vercel's previews
+send), else the `pull-request` input. The Markdown also goes to the job summary on every run;
+without `pull-requests: write`, or on a fork's pull request, the action warns and the summary is
+the outcome. Then the step fails on problems (unless `fail-on-problems: false`), and always when
+the check could not run. Outputs: `problems`, `ok`, `report-artifact`. It runs the `nemo-qa`
+version it was released with (`version` picks another, e.g. `latest`): `pnpm release` sets that
+default in `check/action.yml`. Vercel and Netlify workflows, every input:
+[check/README.md](../check/README.md).
+
 ## CI (GitHub Actions)
 
 `npx nemo init --ci github` writes three workflows into `.github/workflows/`. Each installs the

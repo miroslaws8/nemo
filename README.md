@@ -51,6 +51,17 @@ failed requests, pages that scroll sideways.
   <img src="docs/assets/check.gif" alt="A terminal: npx nemo-qa check https://edplay.ai --pages 5 finds five pages, checks each on a desktop and on a phone, and reports no problems: 10 checks passed" width="860" />
 </p>
 
+**On every pull request**, the same check runs as a GitHub Action on the preview deployment and
+comments with what is broken: a table of pages on a desktop and a phone, the problems in plain
+words, one comment updated on each push. It needs `permissions: pull-requests: write`; Vercel and
+Netlify workflows are in [check/README.md](check/README.md).
+
+```yaml
+- uses: miroslaws8/nemo/check@v0
+  with:
+    url: ${{ steps.deploy.outputs.url }}
+```
+
 Built at [Edplay](https://edplay.ai), where it tests Edplay's own apps, and shared as open source
 for everyone who tests web apps.
 
