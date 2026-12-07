@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
 import { createCommands } from "./cli/commands";
@@ -89,4 +90,43 @@ test("install-browsers installs the Chromium of nemo-qa's own Playwright, outsid
     "chromium",
     "--with-deps",
   ]);
+});
+
+test("report --dir opens the report in a folder, outside a project too; without it, a project's", async () => {
+  const cli = options(null);
+  assert.equal(
+    await runCli(
+      ["report", "--dir", "nemo-check-report/phone", "--port", "9400"],
+      cli
+    ),
+    0
+  );
+  assert.equal(cli.spawned.length, 1);
+  const [spawned] = cli.spawned;
+  assert.deepEqual(spawned.args, [
+    playwrightCli(),
+    "show-report",
+    path.resolve("nemo-check-report/phone"),
+    "--port",
+    "9400",
+  ]);
+  assert.equal(spawned.cwd, process.cwd());
+
+  const outside = options(null);
+  assert.equal(await runCli(["report"], outside), 1);
+  assert.match(outside.errors.join("\n"), /run `npx nemo init`/);
+});
+
+test("check runs outside a project: a bad address exits 2 with its usage", async () => {
+  const cli = options(null);
+  const errors: string[] = [];
+  const original = console.error;
+  console.error = (text: string) => errors.push(text);
+  try {
+    assert.equal(await runCli(["check", "not a site"], cli), 2);
+  } finally {
+    console.error = original;
+  }
+  assert.match(errors.join("\n"), /Usage: nemo check <url>/);
+  assert.equal(cli.spawned.length, 0);
 });

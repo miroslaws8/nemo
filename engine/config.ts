@@ -19,6 +19,13 @@ export const nameSchema = z
   .string()
   .regex(/^[a-z][a-z0-9-]*$/, "use lowercase letters, digits and dashes");
 
+export const deviceSchema = z
+  .string()
+  .refine(
+    (name) => Object.hasOwn(devices, name),
+    'not a Playwright device name, e.g. "Pixel 7" or "iPhone 15" (playwright.dev/docs/emulation)'
+  );
+
 const environmentSettingsSchema = z.strictObject({
   base_url: z.url(),
   api_url: z.url().optional(),
@@ -33,13 +40,7 @@ const environmentSettingsSchema = z.strictObject({
     )
     .optional(),
   // A Playwright device the tests run as (its screen, user agent and touch), e.g. "Pixel 7".
-  device: z
-    .string()
-    .refine(
-      (name) => Object.hasOwn(devices, name),
-      'not a Playwright device name, e.g. "Pixel 7" or "iPhone 15" (playwright.dev/docs/emulation)'
-    )
-    .optional(),
+  device: deviceSchema.optional(),
   // A folder under tests/ that holds this environment's tests, e.g. "demo". Left out: every test
   // except those in a folder another environment names here.
   tests: z
@@ -114,6 +115,9 @@ const profileSettingsSchema = z.strictObject({
   description: z.string().optional(),
   tiers: z.array(nameSchema).min(1),
   global_timeout: durationSchema.optional(),
+  // The device this profile's runs use, in place of the environment's (desktop and phone runs of
+  // one site: `nemo check`).
+  device: deviceSchema.optional(),
   // `ai: false`: no AI in this profile's runs (e.g. a monitor), whatever the `ai` section says.
   ai: aiSwitchSchema,
 });
@@ -140,6 +144,10 @@ const sweeperSettingsSchema = z.strictObject({
 const errorMonitorSettingsSchema = z.strictObject({
   // Check for errors at the end of every test, not only where a test says expect_no_errors.
   auto_check: z.boolean(),
+  // Also errors in the page's console and uncaught exceptions (off: many sites log harmless ones).
+  console_errors: z.boolean().default(false),
+  // Also every 4xx/5xx answer of the site's own origin (base_url's), not only the API's 5xx/401/403.
+  site_errors: z.boolean().default(false),
   // Regular expressions for known, harmless records, e.g. "^401 GET /api/notifications".
   ignore: z
     .array(

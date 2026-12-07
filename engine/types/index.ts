@@ -32,7 +32,8 @@ import type { IHermesUsage } from "../hermes/spend.mts";
 import type { IEnding } from "../hermes/verdict.mts";
 import type { judgeAnswerSchema } from "../ai/json-answer";
 import type { agentLookSchema } from "../ai/author/agent-look";
-import type { AI_PROTOCOLS } from "../ai/settings-schema";
+import type { AI_PROTOCOLS, IAiSection } from "../ai/settings-schema";
+import type { CHECK_DEVICES } from "../check/devices";
 import type {
   recordedStepSchema,
   RECORDER_KEYS,
@@ -880,7 +881,7 @@ export interface IMonitorRecord {
   text: string;
   // Epoch ms when it was seen.
   at: number;
-  kind: "ui" | "api" | "page";
+  kind: "ui" | "api" | "page" | "site" | "console";
 }
 
 export interface IErrorMonitor {
@@ -1136,8 +1137,9 @@ export interface IRecorderOptions {
 /** One command of the CLI `nemo` (engine/cli/commands.ts). */
 export interface ICliCommand {
   summary: string;
-  // Whether it works in a project (nemo.config.yaml here or above): every command but init.
-  needsProject: boolean;
+  // Whether it works in a project (nemo.config.yaml here or above): every command but init and
+  // check; a function when its arguments decide (`report --dir` needs none).
+  needsProject: boolean | ((argv: readonly string[]) => boolean);
   run: (argv: string[]) => Promise<number>;
 }
 
@@ -1202,4 +1204,105 @@ export interface IInitSources {
   example: string;
   // The CI workflows --ci writes (github/, bitbucket/).
   ci: string;
+}
+
+// nemo check (engine/check/): one command against any site, no config.
+
+/** A device nemo check runs the pages on: a profile of the project it generates. */
+export type ICheckDevice = (typeof CHECK_DEVICES)[number];
+
+/** `nemo check <url>`'s options, checked (engine/check/options.ts). */
+export interface ICheckOptions {
+  // The start page, an http(s) URL.
+  url: string;
+  // The start page and up to pages - 1 more.
+  pages: number;
+  // The Playwright device of the phone run.
+  phoneDevice: string;
+  // The runs, in order: desktop then phone, unless --no-desktop / --no-phone.
+  devices: ICheckDevice[];
+  ai: boolean;
+  // --save <dir>: where the generated project is written; null: nowhere.
+  save: string | null;
+  keep: boolean;
+  open: boolean;
+}
+
+/** A model provider `nemo check --ai` uses when its key is set (engine/check/ai.ts). */
+export interface ICheckAiProvider {
+  // The QA_* variable holding its key.
+  key: string;
+  protocol: (typeof AI_PROTOCOLS)[number];
+  model: string;
+  usd_per_million: { input: number; output: number };
+}
+
+/** A link on the start page: its address as written, and whether it sits in the navigation. */
+export interface IFoundLink {
+  href: string;
+  inNavigation: boolean;
+}
+
+/** A page discovery dropped because it redirects to another origin. */
+export interface IOffSitePage {
+  path: string;
+  target: string;
+}
+
+/** What discovery found: the origin the start page landed on and the pages to check (paths). */
+export interface ICheckSite {
+  baseUrl: string;
+  pages: string[];
+  offSite: IOffSitePage[];
+}
+
+/** What a device brings to the project nemo check generates (engine/check/project.ts). */
+export interface ICheckDeviceProject {
+  tier: string;
+  tierDescription: string;
+  profileDescription: string;
+  file: string;
+  suite: (phoneDevice: string) => string;
+  // The device its profile names; null: the environment's (a desktop screen).
+  profileDevice: (phoneDevice: string) => string | null;
+  // The steps after `goto`, besides the AI question.
+  checks: Record<string, unknown>[];
+}
+
+/** What the project nemo check generates is made of. */
+export interface ICheckProjectInput {
+  site: ICheckSite;
+  devices: readonly ICheckDevice[];
+  phoneDevice: string;
+  // The `ai` section (--ai with a key); null: no AI and no ai_check steps.
+  ai: IAiSection | null;
+}
+
+/** The outcome of one page on one device. */
+export interface ICheckResult {
+  device: ICheckDevice;
+  path: string;
+  outcome: "passed" | "failed" | "not-run";
+  // The first problem in plain words; null when it passed.
+  problem: string | null;
+}
+
+/** The parts of Playwright's JSON report nemo check reads. */
+export interface IJsonReportResult {
+  errors: { message?: string | undefined }[];
+}
+
+export interface IJsonReportTest {
+  status: string;
+  results: IJsonReportResult[];
+}
+
+export interface IJsonReportSpec {
+  title: string;
+  tests: IJsonReportTest[];
+}
+
+export interface IJsonReportSuite {
+  specs: IJsonReportSpec[];
+  suites: IJsonReportSuite[];
 }

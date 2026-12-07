@@ -1,8 +1,10 @@
 import path from "node:path";
 import { findProjectRoot, projectRoot } from "../paths";
-import type { ICliCommand, ISpawner } from "../types";
+import { optionValue } from "../scripts/cli-options";
+import type { ICliCommand, IProcessCommand, ISpawner } from "../types";
 import {
   browsersInstall,
+  playwrightCli,
   playwrightCommand,
   playwrightTest,
   spawnInherit,
@@ -18,6 +20,26 @@ async function refreshSchemas(root: string): Promise<void> {
   }
 }
 
+// `nemo report`: the project's last report, or with --dir the one in a folder (nemo check's), in
+// or out of a project.
+function reportCommand(argv: readonly string[]): IProcessCommand {
+  const folder = optionValue(argv, "--dir");
+  if (folder === null) {
+    return playwrightCommand(
+      ["show-report", path.join(projectRoot(), "reports", "html"), ...argv],
+      projectRoot()
+    );
+  }
+  const index = argv.indexOf("--dir");
+  const rest = argv.filter((_arg, at) => at !== index && at !== index + 1);
+  return {
+    program: process.execPath,
+    args: [playwrightCli(), "show-report", path.resolve(folder), ...rest],
+    cwd: process.cwd(),
+    env: process.env,
+  };
+}
+
 // What `nemo <command>` runs. Each command loads its code only when it runs, so `nemo --version`
 // and `nemo help` start fast and work outside a project.
 
@@ -29,6 +51,14 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
         "init [--example] [--yes] [--no-install]: make this folder a nemo project",
       needsProject: false,
       run: async (argv) => (await import("../scripts/init.ts")).main(argv),
+    },
+    check: {
+      summary:
+        "check <url> [--pages n] [--no-phone] [--ai] [--save dir]: nemo on any site, no config",
+      // It runs a project of its own and ignores the one it is started in.
+      needsProject: false,
+      run: async (argv) =>
+        (await import("../scripts/check.ts")).main(argv, spawner),
     },
     "install-browsers": {
       summary:
@@ -94,19 +124,10 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
       run: async (argv) => (await import("../scripts/ui.ts")).main(argv),
     },
     report: {
-      summary: "open the last run's HTML report",
-      needsProject: true,
-      run: (argv) =>
-        spawner(
-          playwrightCommand(
-            [
-              "show-report",
-              path.join(projectRoot(), "reports", "html"),
-              ...argv,
-            ],
-            projectRoot()
-          )
-        ),
+      summary:
+        "report [--dir folder]: open the last run's HTML report (or the one in a folder)",
+      needsProject: (argv) => optionValue(argv, "--dir") === null,
+      run: (argv) => spawner(reportCommand(argv)),
     },
     console: {
       summary:

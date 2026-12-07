@@ -1,4 +1,4 @@
-import type { Frame, Page, Response } from "@playwright/test";
+import type { ConsoleMessage, Frame, Page, Response } from "@playwright/test";
 import { loadE2eConfig } from "./config";
 import { rateLimitPauseMs, TOO_MANY_REQUESTS } from "./rate-limit";
 import type {
@@ -10,6 +10,12 @@ import type {
 
 const UI_ERROR_BINDING = "__e2eReportUiError";
 const UNAUTHORIZED = 401;
+const FORBIDDEN = 403;
+const FIRST_CLIENT_ERROR = 400;
+const FIRST_SERVER_ERROR = 500;
+const RECORD_TEXT_LIMIT = 200;
+// Chromium logs every failed request in the console too: the responses themselves are what counts.
+const FAILED_RESOURCE_MESSAGE = /^Failed to load resource\b/;
 
 // Runs in the page before any app script. Error toasts (vue-sonner) disappear after a few seconds,
 // so they are reported the moment they appear; shadcn alerts count only in their destructive
@@ -61,7 +67,8 @@ const UI_ERROR_OBSERVER = `(() => {
 /**
  * Records, for the whole test, what a user would see as an error: API 5xx/401/403, leaving the
  * app (a redirect to the login page) and error toasts or destructive alerts. API 429s are kept
- * apart: they come from the run's own pace (the API rate limit), not from the app.
+ * apart: they come from the run's own pace (the API rate limit), not from the app. Opt-in
+ * (error_monitor): console errors and uncaught exceptions, and every 4xx/5xx of the site's origin.
  */
 /** The records left once UI errors seen within windowMs after a blocked request are dropped. */
 export function excuseUiRecords(
@@ -86,10 +93,16 @@ export function firstHitSince(
   return times.length === 0 ? null : Math.min(...times);
 }
 
+// A console message or exception as one short line.
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, RECORD_TEXT_LIMIT);
+}
+
 export class ErrorMonitor implements IErrorMonitor {
   private records: IMonitorRecord[] = [];
   private readonly rateLimited: IRateLimitHit[] = [];
   private readonly ignore: RegExp[];
+  private readonly siteErrors: boolean;
   private sessionLostNoticed = false;
 
   private constructor(
@@ -98,9 +111,9 @@ export class ErrorMonitor implements IErrorMonitor {
     private readonly apiOrigin: string,
     private readonly notify: INotify
   ) {
-    this.ignore = loadE2eConfig().error_monitor.ignore.map(
-      (pattern) => new RegExp(pattern)
-    );
+    const settings = loadE2eConfig().error_monitor;
+    this.ignore = settings.ignore.map((pattern) => new RegExp(pattern));
+    this.siteErrors = settings.site_errors;
   }
 
   static async attach(
@@ -116,6 +129,12 @@ export class ErrorMonitor implements IErrorMonitor {
     await page.addInitScript(UI_ERROR_OBSERVER);
     page.on("response", (response) => monitor.onResponse(response));
     page.on("framenavigated", (frame) => monitor.onNavigation(frame));
+    if (loadE2eConfig().error_monitor.console_errors) {
+      page.on("console", (message) => monitor.onConsole(message));
+      page.on("pageerror", (error) =>
+        monitor.record(`page error: ${oneLine(error.message)}`, "console")
+      );
+    }
     return monitor;
   }
 
@@ -148,14 +167,31 @@ export class ErrorMonitor implements IErrorMonitor {
     return this.ignore.some((pattern) => pattern.test(text));
   }
 
+  private onConsole(message: ConsoleMessage): void {
+    const text = oneLine(message.text());
+    if (message.type() !== "error" || FAILED_RESOURCE_MESSAGE.test(text)) {
+      return;
+    }
+    this.record(`console error: ${text}`, "console");
+  }
+
   private onResponse(response: Response): void {
-    if (!response.url().startsWith(this.apiOrigin)) {
+    const fromApi = response.url().startsWith(this.apiOrigin);
+    const fromSite =
+      this.siteErrors && new URL(response.url()).origin === this.appOrigin;
+    if (!fromApi && !fromSite) {
       return;
     }
     const status = response.status();
     const request = `${response.request().method()} ${
       new URL(response.url()).pathname
     }`;
+    if (!fromApi) {
+      if (status >= FIRST_CLIENT_ERROR && status !== TOO_MANY_REQUESTS) {
+        this.record(`${status} ${request}`, "site");
+      }
+      return;
+    }
     if (status === TOO_MANY_REQUESTS) {
       this.rateLimited.push({
         request,
@@ -164,7 +200,12 @@ export class ErrorMonitor implements IErrorMonitor {
       });
       return;
     }
-    if (status >= 500 || status === UNAUTHORIZED || status === 403) {
+    if (
+      status >= FIRST_SERVER_ERROR ||
+      status === UNAUTHORIZED ||
+      status === FORBIDDEN ||
+      (fromSite && status >= FIRST_CLIENT_ERROR)
+    ) {
       this.record(`${status} ${request}`, "api");
     }
     // The app's own token stopped working: someone logged out of the QA account. Said once a test.

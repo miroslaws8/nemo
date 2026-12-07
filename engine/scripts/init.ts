@@ -9,7 +9,7 @@ import {
   installHint,
   PACKAGE_MANAGER_COMMANDS,
 } from "../init/package-manager";
-import { writeProject } from "../init/project";
+import { projectManifest, writeProject } from "../init/project";
 import { askEnvironment } from "../onboard/environment-step";
 import { OnboardCancelled } from "../onboard/prompts";
 import { packageVersion } from "../package-info";
@@ -67,20 +67,7 @@ function install(root: string, manager: IPackageManager): boolean {
   const manifestFile = path.join(root, "package.json");
   const commands = PACKAGE_MANAGER_COMMANDS[manager];
   if (!fs.existsSync(manifestFile)) {
-    const name =
-      path
-        .basename(root)
-        .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "qa";
-    fs.writeFileSync(
-      manifestFile,
-      `${JSON.stringify(
-        { name, private: true, devDependencies: { "nemo-qa": version } },
-        null,
-        2
-      )}\n`
-    );
+    fs.writeFileSync(manifestFile, projectManifest(root, version));
     log.success(`Wrote package.json (nemo-qa ${version})`);
     if (!run(manager, commands.install, root)) {
       return false;

@@ -1,4 +1,5 @@
 import { NoProjectError } from "../paths";
+import { needsProject } from "./needs-project";
 import type { ICiScript } from "../ci/processes";
 import type { ICliCommand, ICliOptions, ISpawner } from "../types";
 
@@ -108,7 +109,7 @@ export async function runCi(
   if (root !== null) {
     // The command and every process it starts work in this project.
     process.env.NEMO_ROOT = root;
-  } else if (command.needsProject) {
+  } else if (needsProject(command, rest)) {
     options.printError(new NoProjectError(process.cwd()).message);
     return 1;
   }

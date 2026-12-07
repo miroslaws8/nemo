@@ -194,6 +194,9 @@
               }
             ]
           },
+          "device": {
+            "type": "string"
+          },
           "ai": {
             "type": "boolean",
             "const": false
@@ -294,6 +297,14 @@
       "type": "object",
       "properties": {
         "auto_check": {
+          "type": "boolean"
+        },
+        "console_errors": {
+          "default": false,
+          "type": "boolean"
+        },
+        "site_errors": {
+          "default": false,
           "type": "boolean"
         },
         "ignore": {

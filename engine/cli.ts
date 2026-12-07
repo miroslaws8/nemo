@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { COMMANDS } from "./cli/commands";
+import { needsProject } from "./cli/needs-project";
 import { packageVersion } from "./package-info";
 import { findProjectRoot, NoProjectError } from "./paths";
 import { runWhenMain } from "./scripts/cli-options";
@@ -48,7 +49,7 @@ export async function runCli(
     );
     return 2;
   }
-  if (command.needsProject) {
+  if (needsProject(command, rest)) {
     const root = options.findProject();
     if (root === null) {
       options.printError(new NoProjectError(process.cwd()).message);

@@ -292,6 +292,60 @@ export function writeProject(
       renderScaffold("smoke", "Example")
     );
   }
+  writeCommonFiles(writer, options, sources);
+  return writer.result;
+}
+
+/** The package.json of a new project in `root`: private, nemo-qa `version` as a dev dependency. */
+export function projectManifest(root: string, version: string): string {
+  const name =
+    path
+      .basename(root)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "qa";
+  return `${JSON.stringify(
+    { name, private: true, devDependencies: { "nemo-qa": version } },
+    null,
+    2
+  )}\n`;
+}
+
+/**
+ * Writes a project made elsewhere (`nemo check --save`): its own files (path → text) in place of
+ * the starter config and test, what every project gets, and a package.json naming nemo-qa
+ * `version` (not installed). Never overwrites a file, like writeProject.
+ */
+export function writeGeneratedProject(
+  root: string,
+  files: Readonly<Record<string, string>>,
+  version: string,
+  sources: IInitSources = DEFAULT_INIT_SOURCES
+): IInitResult {
+  const writer = new ProjectWriter(root);
+  for (const [file, content] of Object.entries(files)) {
+    if (CONFIG_FILES.some((name) => name === file)) {
+      writer.createConfig(file, content);
+    } else {
+      writer.create(file, content);
+    }
+  }
+  writer.create("package.json", projectManifest(root, version));
+  writeCommonFiles(
+    writer,
+    { example: false, ci: null, packageManager: "npm", environment: null },
+    sources
+  );
+  return writer.result;
+}
+
+// What every project gets besides its config and tests: the plugin file, .env.example, the
+// editor's settings, the .gitignore lines, the .env of the wizard's secrets and the CI files.
+function writeCommonFiles(
+  writer: ProjectWriter,
+  options: IInitOptions,
+  sources: IInitSources
+): void {
   writer.create(
     "nemo.plugins.ts",
     fs.readFileSync(path.join(sources.starter, "plugins.ts"), "utf8")
@@ -316,5 +370,4 @@ export function writeProject(
   writeGitignore(writer);
   writeEditorSettings(writer);
   writeCi(writer, sources.ci, options);
-  return writer.result;
 }

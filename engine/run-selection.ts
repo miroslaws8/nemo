@@ -58,7 +58,11 @@ export function resolveRun(
   }
 
   return {
-    environment,
+    // A profile's device replaces the environment's for its runs.
+    environment: {
+      ...environment,
+      device: profile.device ?? environment.device,
+    },
     profileName,
     tiers,
     skippedTiers: profile.tiers.filter(

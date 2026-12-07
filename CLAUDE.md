@@ -104,9 +104,15 @@ pnpm console:docker                                # server console in Docker (p
 # (console/deploy: a team's image FROM it, and reference manifests for Kubernetes)
 ```
 
-In a project (a user's, or `examples/demo`): `npx nemo init | install-browsers | env add | test |
+In a project (a user's, or `examples/demo`): `npx nemo init | check | install-browsers | env add | test |
 validate | new | author | sweep | schema | skills | ui | report | console | ci …` (`nemo help`). Every command but
-`init`, `install-browsers`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
+`init`, `check`, `install-browsers`, `report --dir`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
+`nemo check <url>` (`engine/check/`, `engine/scripts/check.ts`) runs nemo on any site with no config: discovery
+(a pure function over the start page's links, `discovery.ts`, plus a thin Playwright part, `browse.ts`) picks
+the pages, `project.ts` generates a project (one environment `site`, a profile per device: a profile's
+`device` replaces the environment's; the phone's tier and test file add `expect_fits_width`; the error
+monitor's opt-in `console_errors` and `site_errors` on) into a temporary folder, run like `nemo test`;
+`--save` writes it with `writeGeneratedProject` (never overwrites). Read-only, two workers, no retries.
 
 Packages: pnpm 10 (`npm install -g pnpm@latest-10`, no `packageManager`
 field) for this repository. Four projects, each with its own `pnpm-lock.yaml`: the root
