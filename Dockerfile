@@ -54,7 +54,7 @@ RUN npm install -g pnpm@latest-10 \
 # from npm into /opt/nemo (`pnpm release` sets the default). Before a release CI builds the image
 # from the tarballs `pnpm pack:packages` wrote (packed/*.tgz in the build context): both are installed
 # together, since npm has neither yet. Either way the version must be NEMO_VERSION.
-ARG NEMO_VERSION=0.4.2
+ARG NEMO_VERSION=0.4.3
 WORKDIR /opt/nemo
 RUN --mount=type=bind,target=/context \
     echo '{"private": true}' > package.json \
