@@ -167,7 +167,7 @@ async function writeHtmlReport(
     screenshots: await compressScreenshots(
       new Map(outcome.screenshots.map((shot) => [shot.name, shot.file]))
     ),
-    command: agentCommand(options.url, options.task),
+    command: agentCommand(startUrl, options.task),
   });
   writeOutputFile(file, html);
 }
