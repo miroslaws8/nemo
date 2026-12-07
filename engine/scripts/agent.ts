@@ -218,7 +218,7 @@ function hermesBinary(
     return null;
   }
   console.error(
-    `Hermes Agent is not installed: installing it once into ${resolved.home} (it needs git, curl and Python 3.11+, and takes a few minutes; its progress follows)…`
+    `Hermes Agent is not installed: installing it once into ${resolved.home} (it needs git, curl and Python 3.11+, and takes about two minutes; its progress follows)…`
   );
   try {
     return installHermes(env);
