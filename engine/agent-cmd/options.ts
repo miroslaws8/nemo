@@ -8,19 +8,23 @@ import type { IAgentCmdOptions } from "../types";
 
 export const AGENT_USAGE = [
   'Usage: nemo agent <url> "<what to check>" [--path /pricing] [--device "Pixel 7" | --desktop]',
-  '                  [--fail-if "…" ...] [--check "a yes/no question" ...] [--model <id>] [--budget 0.50]',
+  '                  [--fail-if "…" ...] [--check "a yes/no question" ...] [--model <id>] [--budget 0.50] [--max-turns 60]',
   "                  [--report <file.html>] [--save <dir>] [--keep] [--crystallize [file.test.yaml]]",
 ].join("\n");
 
 /** What one run may spend on the model unless --budget says otherwise, and the most. */
 export const DEFAULT_AGENT_BUDGET_USD = 0.5;
 export const MAX_AGENT_BUDGET_USD = 10;
+/** Hermes's turns unless --max-turns says otherwise (ai.agent.max_turns: 5 to 200). */
+export const DEFAULT_AGENT_MAX_TURNS = 60;
+const MAX_TURNS_TEXT = "--max-turns: a whole number from 5 to 200";
 
 const VALUE_OPTIONS = [
   "--path",
   "--device",
   "--model",
   "--budget",
+  "--max-turns",
   "--report",
   "--save",
 ] as const;
@@ -66,6 +70,12 @@ const agentOptionsSchema = z.strictObject({
     .number({ error: "--budget takes a number of dollars, e.g. 0.50" })
     .positive("--budget: more than 0")
     .max(MAX_AGENT_BUDGET_USD, `--budget: at most ${MAX_AGENT_BUDGET_USD}`),
+  maxTurns: z.coerce
+    .number({ error: MAX_TURNS_TEXT })
+    .int(MAX_TURNS_TEXT)
+    .min(5, MAX_TURNS_TEXT)
+    .max(200, MAX_TURNS_TEXT)
+    .default(DEFAULT_AGENT_MAX_TURNS),
   report: z.string().trim().min(1, "--report takes a file").nullable(),
   save: z.string().trim().min(1, "--save takes a folder").nullable(),
   keep: z.boolean(),
@@ -182,6 +192,7 @@ export function parseAgentOptions(
     checks: lists["--check"],
     model: values.get("--model") ?? null,
     budgetUsd: values.get("--budget") ?? DEFAULT_AGENT_BUDGET_USD,
+    maxTurns: values.get("--max-turns") ?? DEFAULT_AGENT_MAX_TURNS,
     report: values.get("--report") ?? null,
     save: values.get("--save") ?? null,
     keep: flags.has("--keep"),

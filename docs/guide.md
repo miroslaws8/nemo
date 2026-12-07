@@ -64,7 +64,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
 | `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--report file.html] [--json file] [--markdown file] [--badge file] [--badge-svg file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
-| `nemo agent <url> "what to check" [--path p] [--device d \| --desktop] [--fail-if text]… [--check question]… [--model id] [--budget usd] [--report file.html] [--save dir] [--keep]` | the AI agent tests any site's page as a person would, read-only, with no project or config ([nemo agent](#nemo-agent-the-ai-agent-on-any-site)) |
+| `nemo agent <url> "what to check" [--path p] [--device d \| --desktop] [--fail-if text]… [--check question]… [--model id] [--budget usd] [--max-turns n] [--report file.html] [--save dir] [--keep]` | the AI agent tests any site's page as a person would, read-only, with no project or config ([nemo agent](#nemo-agent-the-ai-agent-on-any-site)) |
 | `nemo mcp [--max-spend usd]` | an MCP server on stdio: coding agents (Claude Code, Cursor, VS Code, Windsurf) run check, agent and the project's tests ([nemo mcp](#nemo-mcp-nemo-for-your-coding-agent)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
@@ -260,7 +260,8 @@ engine's (60 turns, 15 minutes and a minute's grace).
 | `--fail-if "a price is cut off"` | what fails it, once per case; default: the engine's (an error, 404 or 5xx, cut-off or overlapping text, a broken image, sideways scrolling) |
 | `--check "Is every price readable?"` | a yes/no question it answers on a screenshot of its own, once per question |
 | `--model id` | `gpt-6-luna` (OpenAI's default), `claude-haiku-5-5` (Anthropic's default) or `claude-sonnet-5-5`: the model picks the key it needs |
-| `--budget 0.50` | what the run may spend, in dollars (default 0.50, at most 10): the engine's run budget; past it the result is exit 3, not PASS |
+| `--budget 0.50` | what the run may spend, in dollars (default 0.50, at most 10): the engine's run budget. It is enforced while the agent runs: what Hermes has spent is read as it goes (its home's sessions), and once it reaches the budget Hermes is stopped (the model call under way may end a little past it); the result is then exit 3, "stopped at the budget", never PASS |
+| `--max-turns 60` | the most turns the agent takes (Hermes's `max_turns`, 5 to 200) |
 | `--report file.html` | ONE self-contained HTML file: the task, the URL, the device, the model, the verdict and the spend, the steps, the checks, the notes, the agent's report and every screenshot (JPEG, at most 900px wide, embedded; no request leaves the file) |
 | `--save dir` | also writes the project it made into `dir`, as `nemo check --save` does (never overwrites a file): the agent's test as `tests/ai/agent.test.yaml` |
 | `--keep` | keeps the temporary project and prints where it is |
@@ -312,7 +313,7 @@ one in full. Chromium must be there once: `npx nemo-qa install-browsers`.
 | Tool | Inputs | What it returns |
 |---|---|---|
 | `nemo_check` | `url`, `pages` (10, at most 50), `phone` (true), `desktop` (true), `device` (`Pixel 7`) | `nemo check`'s outcome as Markdown (the table and what is wrong, as the pull request comment has it), the same as JSON in the structured content (the `--json` report, its report folders absolute, plus `htmlReport`), and the path of the one-file HTML report with every page's screenshot. No key, no cost |
-| `nemo_agent` | `url`, `task`, `path`, `device` (`Pixel 7`) or `desktop` (false), `fail_if` ([]), `checks` ([]), `budget_usd` (0.50), `crystallize` (false) | the verdict (`pass`, `fail`, `review`: not sure, did not finish or over the budget; `error`: the start page failed) and why, each check's answer, the notes, the spend, the HTML report's path, what the server may still spend, and up to 3 of the agent's screenshots as images (JPEG, at most 900 px wide), the marked ones first; with `crystallize`, the [crystallized test](#crystallized-tests-the-agent-explores-the-tests-guard)'s YAML and its file in the call's folder (`nemo-crystallized/`), or why there is none |
+| `nemo_agent` | `url`, `task`, `path`, `device` (`Pixel 7`) or `desktop` (false), `fail_if` ([]), `checks` ([]), `budget_usd` (0.50: the agent is stopped once it has spent it), `max_turns` (60), `crystallize` (false) | the verdict (`pass`, `fail`, `review`: not sure, did not finish or over the budget; `error`: the start page failed) and why, each check's answer, the notes, the spend, the HTML report's path, what the server may still spend, and up to 3 of the agent's screenshots as images (JPEG, at most 900 px wide), the marked ones first; with `crystallize`, the [crystallized test](#crystallized-tests-the-agent-explores-the-tests-guard)'s YAML and its file in the call's folder (`nemo-crystallized/`), or why there is none |
 | `nemo_test` | `grep`, `env`, `profile`, `project`, `allow_prod` (false) | passed, failed, flaky and skipped; each failed test with the YAML `file:line` of the step that failed (a template's, when it failed inside one), the step and its error, shortened; the HTML report's path |
 | `nemo_list_tests` | `project` | the suites and tests with their tier and tags, the environments (guarded ones marked) and the profiles: what `grep`, `env` and `profile` can be |
 | `nemo_validate` | `project` | `nemo validate`: valid or not, each problem with the `file:line` it is about, and what each environment and profile runs |
@@ -334,8 +335,15 @@ each time, so a test the coding agent just edited is the one that runs.
   key (nor any variable named `…KEY`, `…TOKEN`, `…SECRET` or `…PASSWORD`) ever appears in an answer.
   Hermes is found as `nemo agent` finds it (installed into nemo's cache the first time).
 - **Spend.** One server process spends at most `--max-spend` dollars on `nemo_agent` in all
-  (default 2.00): each call's `budget_usd` is capped by what is left, the agent's reported spend
-  is counted, and once it is spent the tool answers an error until the server restarts.
+  (default 2.00): each call's `budget_usd` is capped by what is left, and the agent is stopped
+  once it has spent its call's budget (the model call under way may end a little past it; the
+  verdict is then `review`). What each call spent is counted, a cancelled or failed call's too
+  (what its Hermes had spent when it stopped), and once the limit is spent the tool answers an
+  error until the server restarts.
+- **Ending.** A cancelled call stops its Playwright and its Hermes (its process group of its own):
+  SIGINT, then SIGKILL. When the server ends (the client closes stdin, SIGTERM, SIGINT), every
+  Hermes its runs started is interrupted, its key file removed and its gateway stopped, then
+  killed if it is still there, before the server exits.
 - **prod.** `nemo_test` runs a `guarded` environment, or one named `prod`/`production`, only with
   `allow_prod: true`: a coding agent never reaches prod by accident. The project's own tests may
   create test data on their environment (and clean it up), as `nemo test` does.
@@ -1205,7 +1213,9 @@ be paid for again). What leaves the machine: the screenshot, the ARIA snapshot, 
 and path (no query), the test's title and steps as written, the question; the key only to the
 `base_url` the config names (the SDKs' own `*_BASE_URL` variables are ignored). Its calls cost what `usd_per_million` says; all workers of a
 run share `budget_usd_per_run` (`<run folder or reports>/ai-spend/<run id>.ndjson`), and past it
-nothing more is asked. In CI (`CI` set) a run whose tests use `ai_check` while the judge's model has no
+nothing more is asked. An agent step is held to what is left of it while it runs: what its Hermes
+has spent is read as it goes, and Hermes is stopped when it reaches it (the step then fails,
+"stopped at the budget"). In CI (`CI` set) a run whose tests use `ai_check` while the judge's model has no
 key stops at start (listing tests does not), so a forgotten secret is not mistaken for passing
 checks; a missing escalation key only skips the escalation. `ai: false` on an environment or a profile turns AI off
 there (prod here); with AI off, `ai_check` only attaches the screenshot and the question. A local

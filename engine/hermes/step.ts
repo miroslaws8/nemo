@@ -31,7 +31,9 @@ import {
   stopGateway,
 } from "./stream.mts";
 import type { IChatResult, IHermesChat, ITokens } from "./stream.mts";
+import { homeTokens, tokensSince } from "./meter";
 import { firstLine, messageOf } from "./text.mts";
+import { writeTrackedHermes } from "./tracked";
 import { endingOf } from "./verdict.mts";
 
 // An `agent` step's Hermes (engine/steps/agent.ts): a Hermes home of the step's own under the run
@@ -56,6 +58,8 @@ const OPENAI_BASE_URL = "https://api.openai.com/v1";
 const ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY";
 // A killed Hermes that is still there this much later gets SIGKILL.
 const FORCE_KILL_AFTER_MS = 10_000;
+// How often what Hermes has spent is read while it runs.
+const METER_EVERY_MS = 1_000;
 
 /** The `hermes` command: QA_HERMES, else hermes on the PATH. */
 export function hermesExecutable(env: NodeJS.ProcessEnv): string {
@@ -298,13 +302,31 @@ function sessionTokens(
   }
 }
 
+type IStopReason = "interrupted" | "timedout" | "budget";
+
+function dollars(usd: number): string {
+  return `$${usd.toFixed(3)}`;
+}
+
 const STOPPED_ERRORS: Record<
-  "interrupted" | "timedout",
-  (plan: IAgentStepPlan) => string
+  IStopReason,
+  (plan: IAgentStepPlan, spentUsd: number) => string
 > = {
   timedout: (plan) =>
     `the agent did not finish within ${plan.timeCapMs / 1000} s`,
   interrupted: () => "the agent was stopped: its test ended",
+  budget: (plan, spentUsd) =>
+    `stopped at the budget of ${dollars(
+      plan.budgetUsd ?? 0
+    )}: the agent spent about ${dollars(spentUsd)} by then`,
+};
+
+// What a Hermes chat stops with, by why: a test that ended or a time cap ends it at once
+// (SIGTERM); the budget asks it to stop (SIGINT, as a Stop does), so it ends its chat and says so.
+const STOP_SIGNALS: Record<IStopReason, (chat: IHermesChat) => void> = {
+  interrupted: (chat) => chat.kill(),
+  timedout: (chat) => chat.kill(),
+  budget: (chat) => chat.interrupt(),
 };
 
 /** Runs the step's Hermes to its end (or the time cap and grace); the key file never outlives it. */
@@ -344,18 +366,54 @@ export async function runHermesInStep(
     }
   );
 
-  // Changed by the timer and the test's teardown (TypeScript does not follow closures).
+  // Changed by the timers and the test's teardown (TypeScript does not follow closures).
   const state: {
     chat: IHermesChat | null;
-    stopReason: "interrupted" | "timedout" | null;
-  } = { chat: null, stopReason: null };
-  const stop = (reason: "interrupted" | "timedout"): void => {
+    stopReason: IStopReason | null;
+    // What Hermes's home held before this chat (a home kept between runs), and what the chat has
+    // spent since, as last read.
+    before: ITokens | null;
+    spent: ITokens | null;
+  } = { chat: null, stopReason: null, before: null, spent: null };
+  const { input, output } = plan.usdPerMillion;
+  const prices = { input, output, cacheRead: input, cacheWrite: input };
+  const spentUsd = (): number =>
+    state.spent === null
+      ? 0
+      : usageOf(billed(state.spent, false), prices)?.estimatedUsd ?? 0;
+  const trackingId = path.basename(plan.dir);
+  // Lists the chat for the process that started the run (tracked.ts); never fails the step.
+  const track = (ended: boolean): void => {
+    const pid = state.chat?.pid ?? null;
+    if (plan.tracking === null || pid === null) {
+      return;
+    }
+    try {
+      writeTrackedHermes(plan.tracking, trackingId, {
+        pid,
+        hermesHome,
+        spentUsd: spentUsd(),
+        ended,
+      });
+    } catch {
+      // Its folder is gone: the run is ending.
+    }
+  };
+  const readSpend = (): void => {
+    const now = homeTokens(hermesHome);
+    if (now !== null) {
+      state.spent = tokensSince(now, state.before);
+    }
+  };
+  const stop = (reason: IStopReason): void => {
     if (state.stopReason !== null) {
       return;
     }
     state.stopReason = reason;
     const running = state.chat;
-    running?.kill();
+    if (running !== null) {
+      STOP_SIGNALS[reason](running);
+    }
     fs.rmSync(keyFile, { force: true });
     if (running !== null) {
       setTimeout(() => running.forceKill(), FORCE_KILL_AFTER_MS).unref();
@@ -370,6 +428,19 @@ export async function runHermesInStep(
     () => stop("timedout"),
     plan.timeCapMs + plan.graceMs
   );
+  // What it has spent so far, read as it runs: listed for the run's parent, and once it reaches
+  // the budget Hermes is stopped (one model call may still end past it).
+  const meter = setInterval(() => {
+    if (state.chat === null || state.stopReason !== null) {
+      return;
+    }
+    readSpend();
+    track(false);
+    if (plan.budgetUsd !== null && spentUsd() >= plan.budgetUsd) {
+      stop("budget");
+    }
+  }, plan.meterEveryMs ?? METER_EVERY_MS);
+  meter.unref();
   processes.add(handle);
 
   let answer = emptyChat();
@@ -407,6 +478,7 @@ export async function runHermesInStep(
       throw new Error(`the model ${plan.model.model} names no key variable`);
     }
     writeKeyFile(hermesHome, { [keyEnv]: plan.key });
+    state.before = homeTokens(hermesHome);
     // Stopped while it was being prepared.
     if (state.stopReason === null) {
       const chat = runHermesChat(
@@ -428,13 +500,17 @@ export async function runHermesInStep(
         reader
       );
       state.chat = chat;
+      track(false);
       answer = await chat.done;
     }
   } catch (error) {
     errors.push(blank(messageOf(error)));
   } finally {
     clearTimeout(timer);
+    clearInterval(meter);
     processes.forget(handle);
+    readSpend();
+    track(true);
     fs.rmSync(keyFile, { force: true });
   }
   const { stopReason } = state;
@@ -447,11 +523,23 @@ export async function runHermesInStep(
       stopGateway(plan.hermes, env, home);
     }
   } else {
-    errors.unshift(STOPPED_ERRORS[stopReason](plan));
+    errors.unshift(STOPPED_ERRORS[stopReason](plan, spentUsd()));
   }
-  const ending = endingOf(answer, stopReason, errors);
-  const tokens = sessionTokens(plan, answer, env, home) ?? answer.tokens;
-  const { input, output } = plan.usdPerMillion;
+  // Stopped at the budget: Hermes was asked to stop, it did not fail on its own (the reason
+  // above fails it).
+  const ending = endingOf(
+    answer,
+    stopReason === "budget" ? null : stopReason,
+    errors
+  );
+  const exported = sessionTokens(plan, answer, env, home) ?? answer.tokens;
+  // The most of what was counted: the session's export or the stream's, or what the home held.
+  const priced = (counted: ITokens | null): number =>
+    counted === null
+      ? -1
+      : usageOf(billed(counted, false), prices)?.estimatedUsd ?? 0;
+  const tokens =
+    priced(state.spent) > priced(exported) ? state.spent : exported;
   return {
     ending,
     errors,
@@ -464,15 +552,7 @@ export async function runHermesInStep(
       path.join(screenshotsDir, name)
     ),
     // Roles price input and output only: cache reads and writes at the input price.
-    usage:
-      tokens === null
-        ? null
-        : usageOf(billed(tokens, false), {
-            input,
-            output,
-            cacheRead: input,
-            cacheWrite: input,
-          }),
+    usage: tokens === null ? null : usageOf(billed(tokens, false), prices),
     streamFile,
   };
 }

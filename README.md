@@ -279,7 +279,7 @@ npx nemo-qa agent https://your-site.com "check the pricing page reads well on a 
 on an emulated Pixel 7 (`--desktop` for a desktop screen): it does what you asked, marks what is
 wrong on its screenshots and answers PASS or FAIL, printing each step as it goes. It is read-only:
 the engine blocks every write the agent tries. You get why it passed or failed, its findings, what
-it spent (a few cents; `--budget` caps it, $0.50 by default) and its screenshots; `--report
+it spent (a few cents; `--budget` caps it, $0.50 by default: the agent is stopped there) and its screenshots; `--report
 agent.html` puts them into one file to send anyone. The first run installs Hermes into
 `~/.cache/nemo-hermes` (it needs git, curl and Python 3.11+; nemo's Docker image has Hermes
 already). Every option: [nemo agent](docs/guide.md#nemo-agent-the-ai-agent-on-any-site).

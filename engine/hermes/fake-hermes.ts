@@ -23,6 +23,11 @@ export interface IFakeHermesScenario {
   session?: unknown;
   // Files `chat` writes before its lines, by their path under HOME (e.g. a screenshot).
   writes?: Record<string, string>;
+  // The tokens `chat` spends while it runs, as Hermes keeps them (HERMES_HOME/state.db's
+  // sessions): this many more every `everyMs`.
+  spend?: { everyMs: number; input: number; output: number };
+  // `chat` takes no notice of SIGINT (only SIGTERM or SIGKILL end it).
+  ignoreInterrupt?: boolean;
 }
 
 const CALLS_FILE = "calls.ndjson";
@@ -87,6 +92,22 @@ if (command === "chat") {
         process.exit(scenario.exitCode ?? 0)
       );
     });
+  } else if (scenario.ignoreInterrupt === true) {
+    process.on("SIGINT", () => undefined);
+  }
+  if (scenario.spend !== undefined && hermesHome !== null) {
+    // node:sqlite says once that it is experimental: not here.
+    const emit = process.emitWarning;
+    process.emitWarning = () => undefined;
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+    process.emitWarning = emit;
+    const db = new DatabaseSync(path.join(hermesHome, "state.db"));
+    db.exec("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0)");
+    const id = "fake-" + process.pid;
+    db.prepare("INSERT INTO sessions (id) VALUES (?)").run(id);
+    setInterval(() => {
+      db.prepare("UPDATE sessions SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE id = ?").run(scenario.spend.input, scenario.spend.output, id);
+    }, scenario.spend.everyMs);
   }
   process.stdout.write(printed(scenario.lines));
   setTimeout(() => process.exit(scenario.exitCode ?? 0), scenario.hangMs ?? 0);

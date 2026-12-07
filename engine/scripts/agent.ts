@@ -36,6 +36,14 @@ import { compressScreenshots } from "../check/screenshots";
 import { installHermes } from "../ci/install-hermes";
 import { playwrightTest } from "../cli/playwright";
 import { messageOf } from "../hermes/text.mts";
+import {
+  endAllTrackedHermes,
+  endTrackedHermes,
+  HERMES_TRACKING_VARIABLE,
+  makeTrackingFolder,
+  spentInTracked,
+  watchTracking,
+} from "../hermes/tracked";
 import { writeGeneratedProject } from "../init/project";
 import { packageVersion } from "../package-info";
 import type {
@@ -248,6 +256,7 @@ function notStarted(error: string): IAgentRun {
     choice: null,
     keptProject: null,
     crystallized: null,
+    spentUsd: 0,
   };
 }
 
@@ -278,6 +287,10 @@ export async function runAgent(
     usdPerMillion: choice.usdPerMillion,
   });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-agent-"));
+  // Where the run's agent step lists its Hermes: what it spent is known even when the run is
+  // stopped, and a Hermes it leaves running is ended here (engine/hermes/tracked.ts).
+  const tracking = makeTrackingFolder(root);
+  const forgetTracking = watchTracking(tracking);
   try {
     writeFiles(root, files);
     io.log(
@@ -301,12 +314,23 @@ export async function runAgent(
     progress.start();
     try {
       await io.spawner(
-        agentRunCommand(root, agentRunEnvironment(env, choice, hermes.binary))
+        agentRunCommand(root, {
+          ...agentRunEnvironment(env, choice, hermes.binary),
+          [HERMES_TRACKING_VARIABLE]: tracking,
+        })
       );
     } finally {
       progress.stop();
+      endTrackedHermes([tracking]);
     }
-    io.signal?.throwIfAborted();
+    const hermesSpent = spentInTracked(tracking);
+    if (io.signal?.aborted === true) {
+      return {
+        ...notStarted("nemo agent was cancelled"),
+        exitCode: AGENT_EXIT_CODES.review,
+        spentUsd: hermesSpent,
+      };
+    }
 
     const test = readAgentTest(
       readJson(path.join(root, "reports", "results.json"))
@@ -366,8 +390,10 @@ export async function runAgent(
       choice,
       keptProject: options.keep ? root : null,
       crystallized,
+      spentUsd: Math.max(kept.spendUsd ?? 0, hermesSpent),
     };
   } finally {
+    forgetTracking();
     if (!options.keep) {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -386,9 +412,16 @@ export async function main(
     return BAD_INPUT_EXIT_CODE;
   }
   const options = read.options;
-  // Ctrl-C reaches Playwright too, which stops the agent; this process then tidies up.
+  // Ctrl-C reaches Playwright too, which stops the agent; this process then tidies up (a Hermes
+  // still running is ended once Playwright is). Told to end (SIGTERM), it ends the agent's Hermes
+  // first: nothing else of the run would.
   const ignoreInterrupt = (): void => undefined;
+  const terminate = (): void => {
+    endAllTrackedHermes();
+    process.exit(143);
+  };
   process.on("SIGINT", ignoreInterrupt);
+  process.once("SIGTERM", terminate);
   let run: IAgentRun;
   try {
     run = await runAgent(
@@ -405,6 +438,7 @@ export async function main(
     );
   } finally {
     process.off("SIGINT", ignoreInterrupt);
+    process.off("SIGTERM", terminate);
   }
   if (run.error !== null) {
     console.error(run.error);

@@ -28,6 +28,7 @@ const OPTIONS: IAgentCmdOptions = {
   checks: [],
   model: null,
   budgetUsd: 0.5,
+  maxTurns: 25,
   report: null,
   save: null,
   keep: false,
@@ -113,6 +114,7 @@ test("the generated config validates: one environment with the phone, the ai tie
     usd_per_million: { input: 0.1, output: 0.5 },
   });
   assert.equal(ai.budget_usd_per_run, 0.5);
+  assert.equal(ai.agent?.max_turns, 25);
   // The key itself is never written: only the variable's name.
   assert.doesNotMatch(files["nemo.config.yaml"] ?? "", /sk-/);
 

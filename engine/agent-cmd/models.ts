@@ -102,7 +102,11 @@ export function agentAiSettings(input: IAgentProjectInput): IAiSection {
       retries: 2,
       blocking: true,
     },
-    agent: { model: AGENT_ROLE, max_turns: 60, time_cap_s: 900 },
+    agent: {
+      model: AGENT_ROLE,
+      max_turns: input.options.maxTurns,
+      time_cap_s: 900,
+    },
     budget_usd_per_run: input.options.budgetUsd,
   };
 }

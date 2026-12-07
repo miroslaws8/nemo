@@ -153,6 +153,7 @@ function agentRun(outcome: IAgentOutcome): IAgentRun {
     files: {},
     hermes: "/bin/hermes",
     choice: null,
+    spentUsd: outcome.spendUsd ?? 0,
     keptProject: null,
     crystallized: null,
   };
@@ -320,6 +321,7 @@ test("tools/list: the five tools, in order, with input and output schemas", asyn
       "fail_if",
       "checks",
       "budget_usd",
+      "max_turns",
       "crystallize",
     ]
   );
@@ -545,6 +547,82 @@ test("nemo_agent: the server's spend limit caps each call's budget, then refuses
   assert.match(textOf(third), /spend limit is reached/);
   assert.match(textOf(third), /--max-spend/);
   assert.equal(calls.agent.length, 2);
+  await close();
+});
+
+test("nemo_agent: what a cancelled or failed call spent counts against --max-spend", async () => {
+  const started = deferred();
+  const runs: ((context: { signal: AbortSignal }) => Promise<IAgentRun>)[] = [
+    // Cancelled while the agent ran: what it spent so far comes back with it.
+    (context) =>
+      new Promise((resolve) => {
+        started.resolve();
+        context.signal.addEventListener("abort", () =>
+          resolve({
+            ...agentRun(OUTCOME),
+            exitCode: 3,
+            outcome: null,
+            error: "nemo agent was cancelled",
+            spentUsd: 0.3,
+          })
+        );
+      }),
+    // Hermes failed after spending.
+    async () => ({
+      ...agentRun(OUTCOME),
+      exitCode: 3,
+      outcome: null,
+      error: "the test did not run",
+      spentUsd: 0.2,
+    }),
+    async () => agentRun({ ...OUTCOME, spendUsd: 0.01 }),
+  ];
+  const { client, calls, close } = await connect(
+    { env: { OPENAI_API_KEY: KEY }, maxSpendUsd: 0.6 },
+    {
+      agent: (options, context) => {
+        calls.agent.push(options);
+        const run = runs.shift();
+        return run === undefined
+          ? Promise.reject(new Error("no run"))
+          : run(context);
+      },
+    }
+  );
+  const controller = new AbortController();
+  const cancelled = client.callTool(
+    {
+      name: "nemo_agent",
+      arguments: { url: "https://example.com", task: "look" },
+    },
+    undefined,
+    { signal: controller.signal }
+  );
+  await started.promise;
+  controller.abort("stop");
+  await assert.rejects(cancelled);
+  // The server has counted it once the call ended there.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const failed = await client.callTool({
+    name: "nemo_agent",
+    arguments: { url: "https://example.com", task: "look" },
+  });
+  assert.equal(failed.isError, true);
+  // $0.60 less the cancelled call's $0.30.
+  assert.ok(Math.abs((calls.agent[1]?.budgetUsd ?? 0) - 0.3) < 1e-9);
+  const third = await client.callTool({
+    name: "nemo_agent",
+    arguments: { url: "https://example.com", task: "look" },
+  });
+  // Less the failed call's $0.20 too.
+  assert.ok(Math.abs((calls.agent[2]?.budgetUsd ?? 0) - 0.1) < 1e-9);
+  const structured = third.structuredContent;
+  assert.ok(typeof structured === "object" && structured !== null);
+  assert.ok(
+    "serverSpendUsd" in structured &&
+      typeof structured.serverSpendUsd === "number" &&
+      Math.abs(structured.serverSpendUsd - 0.51) < 1e-9
+  );
   await close();
 });
 

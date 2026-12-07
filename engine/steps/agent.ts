@@ -37,6 +37,7 @@ import {
   runHermesInStep,
 } from "../hermes/step";
 import { messageOf } from "../hermes/text.mts";
+import { HERMES_TRACKING_VARIABLE } from "../hermes/tracked";
 import { packagePath } from "../paths";
 import { runPaths } from "../run-dir";
 import { runId } from "../run-info";
@@ -237,6 +238,13 @@ export function inlineAgentOfStep(args: unknown): IInlineAgent | null {
   }
   const target = targetOf(parsed.data);
   return target.kind === "inline" ? target.agent : null;
+}
+
+// The run's tracking folder, when the process that started the run gave one
+// (engine/hermes/tracked.ts): the step lists its Hermes there.
+function trackingFolder(env: NodeJS.ProcessEnv): string | null {
+  const folder = env[HERMES_TRACKING_VARIABLE]?.trim() ?? "";
+  return folder !== "" && fs.existsSync(folder) ? folder : null;
 }
 
 /** Why the agent step does not run in this run (null: it runs). */
@@ -539,6 +547,12 @@ export const agentStep = defineStep({
             sharedFolder: packagePath("hermes"),
             usdPerMillion: role.usdPerMillion,
             chatEnded: () => noteStrays(context, port),
+            // What the run may still spend: Hermes is stopped once it has spent it.
+            budgetUsd: Math.max(
+              0,
+              ai.settings.budgetUsdPerRun - ai.spend.total()
+            ),
+            tracking: trackingFolder(process.env),
           },
           context.hermesProcesses
         )

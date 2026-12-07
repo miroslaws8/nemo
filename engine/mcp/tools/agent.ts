@@ -2,6 +2,7 @@ import { z } from "zod";
 import { chooseAgentModel } from "../../agent-cmd/models";
 import {
   DEFAULT_AGENT_BUDGET_USD,
+  DEFAULT_AGENT_MAX_TURNS,
   MAX_AGENT_BUDGET_USD,
   readAgentOptions,
 } from "../../agent-cmd/options";
@@ -80,8 +81,15 @@ const input = z.strictObject({
     .max(MAX_AGENT_BUDGET_USD)
     .default(DEFAULT_AGENT_BUDGET_USD)
     .describe(
-      "The most this call may spend on the model, in US dollars; capped by what the server may still spend (--max-spend)."
+      "The most this call may spend on the model, in US dollars: the agent is stopped once it has spent it (the result is then review). Capped by what the server may still spend (--max-spend)."
     ),
+  max_turns: z
+    .number()
+    .int()
+    .min(5)
+    .max(200)
+    .default(DEFAULT_AGENT_MAX_TURNS)
+    .describe("The most turns the agent takes (Hermes's max_turns)."),
   crystallize: z
     .boolean()
     .default(false)
@@ -128,6 +136,7 @@ const OPTION_ARGUMENTS: Record<string, string> = {
   "--fail-if": "fail_if",
   "--check": "checks",
   "--budget": "budget_usd",
+  "--max-turns": "max_turns",
   "--path": "path",
 };
 
@@ -148,7 +157,7 @@ export const agentTool = defineMcpTool({
   description: [
     "An AI agent (Hermes, with a vision model) opens the site in Chromium, does the task you describe like a visitor (clicks, scrolls, reads, looks at screenshots) and says PASS or FAIL against your fail_if, with each check's answer, its notes and its screenshots, the problems marked on them.",
     "Use it for what a fixed check cannot see: a flow that should work (open the menu, reach the pricing, read a plan), a layout that should read well on a phone, after changing a web app's code; on a local dev server or a preview URL.",
-    "Costs: a model key in the server's environment (OPENAI_API_KEY or ANTHROPIC_API_KEY); usually a few cents a call, at most budget_usd ($0.50 unless set), and the server spends at most --max-spend ($2.00) in total; one to a few minutes. Read-only: the agent's writes on the site are blocked.",
+    "Costs: a model key in the server's environment (OPENAI_API_KEY or ANTHROPIC_API_KEY); usually a few cents a call. The agent is stopped once it has spent budget_usd ($0.50 unless set; the model call under way may end a little past it), and the result is then review, never pass. Every call's spend, a cancelled or failed one's too, counts towards the server's --max-spend ($2.00 unless set); each call's budget is what is left at most. One to a few minutes. Read-only: the agent's writes on the site are blocked.",
     "Returns: the verdict (pass, fail, review when it was not sure or did not finish, error when the start page failed) and why, the checks, the notes, the spend, the path of a one-file HTML report, and up to 3 screenshots as images.",
     "crystallize: true also turns what the agent did into a plain YAML test (verified by a run of its own; its file and text come back): the agent explores once, the test guards every deploy after, deterministic and free.",
   ].join("\n"),
@@ -189,6 +198,7 @@ export const agentTool = defineMcpTool({
       checks: args.checks,
       model: null,
       budgetUsd,
+      maxTurns: args.max_turns,
       report: AGENT_REPORT_FILE,
       save: null,
       keep: false,
@@ -203,7 +213,9 @@ export const agentTool = defineMcpTool({
       progress: context.progress,
       outputDir: context.outputDir(),
     });
-    spend.record(run.outcome?.spendUsd ?? 0);
+    // What it spent counts, a cancelled or failed call's too.
+    spend.record(run.spentUsd);
+    context.signal.throwIfAborted();
     if (run.outcome === null) {
       return errorResult(run.error ?? "nemo agent did not start");
     }

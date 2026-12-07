@@ -2,6 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { compressScreenshots } from "../check/screenshots";
+import {
+  endTrackedHermes,
+  HERMES_TRACKING_VARIABLE,
+  makeTrackingFolder,
+  watchTracking,
+} from "../hermes/tracked";
 import { runSummarySchema } from "../reporters/run-summary";
 import { runAgent } from "../scripts/agent";
 import { runCheck } from "../scripts/check";
@@ -128,31 +134,41 @@ export function machineRunners(env: NodeJS.ProcessEnv): IMcpRunners {
     test: async (input, context) => {
       const summaryFile = path.join(context.outputDir, "summary.json");
       const tail: string[] = [];
-      const run = await runPiped(
-        nodeCommand(
-          CLI,
-          ["test", ...(input.grep === null ? [] : [`--grep=${input.grep}`])],
-          input.root,
-          {
-            ...projectEnvironment(env, input.root),
-            E2E_ENV: input.environment,
-            E2E_PROFILE: input.profile,
-            E2E_SUMMARY_JSON: summaryFile,
+      // Its agent steps' Hermes: ended with the run, or with the server.
+      const tracking = makeTrackingFolder(context.outputDir);
+      const forgetTracking = watchTracking(tracking);
+      let run: Awaited<ReturnType<typeof runPiped>>;
+      try {
+        run = await runPiped(
+          nodeCommand(
+            CLI,
+            ["test", ...(input.grep === null ? [] : [`--grep=${input.grep}`])],
+            input.root,
+            {
+              ...projectEnvironment(env, input.root),
+              E2E_ENV: input.environment,
+              E2E_PROFILE: input.profile,
+              E2E_SUMMARY_JSON: summaryFile,
+              [HERMES_TRACKING_VARIABLE]: tracking,
+            }
+          ),
+          context.signal,
+          (line) => {
+            toStderr(line);
+            if (line.trim() === "") {
+              return;
+            }
+            tail.push(line);
+            if (tail.length > TAIL_LINES) {
+              tail.shift();
+            }
+            context.progress(line.trim());
           }
-        ),
-        context.signal,
-        (line) => {
-          toStderr(line);
-          if (line.trim() === "") {
-            return;
-          }
-          tail.push(line);
-          if (tail.length > TAIL_LINES) {
-            tail.shift();
-          }
-          context.progress(line.trim());
-        }
-      );
+        );
+      } finally {
+        endTrackedHermes([tracking]);
+        forgetTracking();
+      }
       context.signal.throwIfAborted();
       let summary = null;
       try {

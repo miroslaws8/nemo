@@ -592,6 +592,14 @@ export interface IAgentStepPlan {
   // Called once the chat ended on its own, before its gateway stops (which closes what Hermes
   // opened): the step reads the tabs Hermes left there. Not called after a stop (time cap, kill).
   chatEnded: () => Promise<void>;
+  // What the step may spend (the run's budget left): Hermes is stopped once what it has spent so
+  // far reaches it. null: no limit.
+  budgetUsd: number | null;
+  // The run's tracking folder (E2E_HERMES_TRACKING): the step lists its chat there for the
+  // process that started the run. null: none.
+  tracking: string | null;
+  // How often what Hermes has spent is read while it runs (default 1 s).
+  meterEveryMs?: number;
 }
 
 /** What came of one agent step's Hermes. */
@@ -608,6 +616,16 @@ export interface IAgentStepResult {
   usage: IHermesUsage | null;
   // The stream-json Hermes printed, blanked.
   streamFile: string;
+}
+
+/** A step's `hermes chat` as its run's tracking folder lists it (engine/hermes/tracked.ts). */
+export interface ITrackedHermes {
+  // Its process group (the chat is its leader).
+  pid: number;
+  hermesHome: string;
+  // What it has spent so far, in US dollars (its Hermes home's sessions).
+  spentUsd: number;
+  ended: boolean;
 }
 
 /** A running agent step's Hermes, as its test's teardown can stop it. */
@@ -1402,6 +1420,8 @@ export interface IAgentCmdOptions {
   // --model: a model id nemo agent knows the price of; null: the provider's default.
   model: string | null;
   budgetUsd: number;
+  // --max-turns: Hermes's turns (its max_turns).
+  maxTurns: number;
   report: string | null;
   save: string | null;
   keep: boolean;
@@ -1546,6 +1566,9 @@ export interface IAgentRun {
   keptProject: string | null;
   // --crystallize: the test it wrote, or why none; null: not asked for.
   crystallized: IAgentCrystallized | null;
+  // What it spent, as far as known: the agent's note, else what its Hermes had spent when it was
+  // stopped (a cancelled or failed run's too), in US dollars.
+  spentUsd: number;
 }
 
 /** What `nemo validate` found (engine/scripts/validate.ts): the runs each profile makes, the problems. */

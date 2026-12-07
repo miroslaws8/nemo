@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import type { IAgentStepPlan, IAiModelSettings } from "../types";
 import { readFakeCalls, writeFakeHermes } from "./fake-hermes";
+import { spentInTracked, trackedHermesIn } from "./tracked";
 import type { IFakeHermesScenario } from "./fake-hermes";
 import {
   AGENT_KEY_VARIABLE,
@@ -121,6 +122,9 @@ function fixture(
     sharedFolder,
     usdPerMillion: { input: 1, output: 10 },
     chatEnded: async () => undefined,
+    budgetUsd: null,
+    tracking: null,
+    meterEveryMs: 50,
     ...overrides,
   };
   return { root, plan, fakeDir };
@@ -251,6 +255,101 @@ describe("runHermesInStep", () => {
       );
     } finally {
       cleanUp(root);
+    }
+  });
+
+  it("a Hermes that reaches its budget while it runs is interrupted: failed, 'stopped at the budget', its key file gone, the spend counted", async () => {
+    // $0.003 every 100 ms (2,000 input tokens at $1, 100 output at $10 a million).
+    const { root, plan, fakeDir } = fixture(
+      {
+        lines: [],
+        hangMs: 60_000,
+        spend: { everyMs: 100, input: 2000, output: 100 },
+        onInterrupt: [
+          line({ type: "tool_use", tool_call_id: "x", name: "interrupted" }),
+          line({
+            type: "result",
+            session_id: "",
+            exit_code: 130,
+            text: "",
+            tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+          }),
+        ],
+        exitCode: 130,
+      },
+      { budgetUsd: 0.01 }
+    );
+    try {
+      const started = Date.now();
+      const result = await runHermesInStep(plan, new HermesProcesses());
+      assert.ok(Date.now() - started < 10_000);
+      assert.equal(result.ending, "failed");
+      assert.match(
+        result.errors[0] ?? "",
+        /^stopped at the budget of \$0\.010: the agent spent about \$0\.01\d by then$/
+      );
+      const spent = result.usage?.estimatedUsd ?? 0;
+      assert.ok(spent >= 0.01 && spent < 0.02, String(spent));
+      assert.equal(fs.existsSync(keyFileOf(plan)), false);
+      // SIGINT first (Hermes ends its chat), then its gateway.
+      assert.match(fs.readFileSync(result.streamFile, "utf8"), /interrupted/);
+      assert.ok(
+        readFakeCalls(fakeDir).some(
+          (call) => call.argv[0] === "gateway" && call.argv[1] === "stop"
+        )
+      );
+    } finally {
+      cleanUp(root);
+    }
+  });
+
+  it("a Hermes within its budget runs to its end", async () => {
+    const { root, plan } = fixture(
+      {
+        lines: [resultLine("RESULT: PASS")],
+        hangMs: 400,
+        spend: { everyMs: 100, input: 100, output: 10 },
+      },
+      { budgetUsd: 0.5 }
+    );
+    try {
+      const result = await runHermesInStep(plan, new HermesProcesses());
+      assert.equal(result.ending, "passed");
+    } finally {
+      cleanUp(root);
+    }
+  });
+
+  it("the step lists its running Hermes for the process that started the run, then marks it ended with what it spent", async () => {
+    const tracking = fs.mkdtempSync(path.join(os.tmpdir(), "tracking-"));
+    const { root, plan } = fixture(
+      {
+        lines: [resultLine("RESULT: PASS")],
+        hangMs: 600,
+        spend: { everyMs: 100, input: 1000, output: 0 },
+      },
+      { tracking }
+    );
+    try {
+      const running = runHermesInStep(plan, new HermesProcesses());
+      let seen: ReturnType<typeof trackedHermesIn> = [];
+      const deadline = Date.now() + 10_000;
+      while (seen.length === 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        seen = trackedHermesIn(tracking);
+      }
+      assert.equal(seen.length, 1);
+      assert.equal(seen[0]?.ended, false);
+      assert.equal(seen[0]?.hermesHome, path.join(plan.dir, "home", ".hermes"));
+      assert.ok((seen[0]?.pid ?? 0) > 0);
+      await running;
+      const [after] = trackedHermesIn(tracking);
+      assert.equal(after?.ended, true);
+      assert.ok((after?.spentUsd ?? 0) > 0);
+      assert.equal(spentInTracked(tracking), after?.spentUsd);
+    } finally {
+      cleanUp(root);
+      fs.rmSync(tracking, { recursive: true, force: true });
     }
   });
 

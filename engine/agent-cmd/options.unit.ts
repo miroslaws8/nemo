@@ -30,6 +30,7 @@ test("the defaults: the URL's own path, a Pixel 7, the engine's fail_if, $0.50, 
     checks: [],
     model: null,
     budgetUsd: 0.5,
+    maxTurns: 60,
     report: null,
     save: null,
     keep: false,
@@ -55,6 +56,8 @@ test("every option: --path wins over the URL's path, --fail-if and --check add u
     "claude-haiku-5-5",
     "--budget",
     "0.2",
+    "--max-turns",
+    "20",
     "--report",
     "agent.html",
     "--save",
@@ -71,6 +74,7 @@ test("every option: --path wins over the URL's path, --fail-if and --check add u
   assert.deepEqual(read.checks, ["Is every price readable?"]);
   assert.equal(read.model, "claude-haiku-5-5");
   assert.equal(read.budgetUsd, 0.2);
+  assert.equal(read.maxTurns, 20);
   assert.equal(read.report, "agent.html");
   assert.equal(read.save, "my-agent");
   assert.equal(read.keep, true);
@@ -120,6 +124,14 @@ test("bad input is refused with what to fix", () => {
   assert.match(
     error(["https://example.com", TASK, "--budget", "50"]),
     /--budget: at most 10/
+  );
+  assert.match(
+    error(["https://example.com", TASK, "--max-turns", "3"]),
+    /--max-turns: a whole number from 5 to 200/
+  );
+  assert.match(
+    error(["https://example.com", TASK, "--max-turns", "many"]),
+    /--max-turns: a whole number from 5 to 200/
   );
   assert.match(
     error(["https://example.com", TASK, "--fail-if"]),

@@ -10,7 +10,8 @@ import { runWhenMain } from "./cli-options";
 // Windsurf): nemo_check, nemo_agent, nemo_test, nemo_list_tests, nemo_validate (engine/mcp/).
 // stdout carries the protocol's messages only: everything else this process or its children say
 // goes to stderr. It ends when the client closes stdin (or on SIGTERM / SIGINT), stopping every
-// run still going.
+// run still going: first the Hermes its runs' agent steps started (their own process groups,
+// which stopping Playwright does not reach: engine/hermes/tracked.ts), then every child.
 
 const BAD_INPUT_EXIT_CODE = 2;
 const EXIT_GRACE_MS = 3_000;
@@ -42,6 +43,7 @@ export async function main(argv: string[]): Promise<number> {
   const { createMcpServer } = await import("../mcp/server.ts");
   const { machineRunners } = await import("../mcp/runners.ts");
   const { stopAllChildren } = await import("../mcp/spawn.ts");
+  const { endAllTrackedHermes } = await import("../hermes/tracked.ts");
 
   const server = createMcpServer({
     runners: machineRunners(process.env),
@@ -61,6 +63,7 @@ export async function main(argv: string[]): Promise<number> {
         return;
       }
       ended = true;
+      endAllTrackedHermes();
       stopAllChildren();
       // A run still going in this process (a browser) must not keep it alive.
       setTimeout(() => process.exit(0), EXIT_GRACE_MS).unref();

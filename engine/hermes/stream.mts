@@ -383,6 +383,8 @@ export function chatArguments(input: {
 /** A running `hermes chat`: its result once it ends, and signals to its process group. */
 export interface IHermesChat {
   done: Promise<IChatResult>;
+  // Its process id, its process group's too (null: it did not start).
+  pid: number | null;
   // SIGINT, as a Stop: Hermes ends the chat and still prints its result.
   interrupt(): void;
   // SIGTERM: ends it at once.
@@ -462,6 +464,7 @@ export function runHermesChat(
   };
   return {
     done,
+    pid: child.pid ?? null,
     interrupt: () => signalGroup("SIGINT"),
     kill: () => signalGroup("SIGTERM"),
     forceKill: () => signalGroup("SIGKILL"),
