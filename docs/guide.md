@@ -63,7 +63,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | Command | What it does |
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
-| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--report file.html] [--json file] [--markdown file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
+| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--report file.html] [--json file] [--markdown file] [--badge file] [--badge-svg file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
@@ -153,6 +153,8 @@ problem) when it is done. The exit code is 0 with no problems, 1 with problems, 
 | `--report file.html` | also writes ONE self-contained HTML file to send anyone: the table of pages and devices, each problem, and each page's screenshot on each device (JPEG, at most 900px wide, embedded: a few MB for ten pages; no request leaves the file; light or dark as the reader's system is) |
 | `--json file` | also writes the outcome as JSON (below) |
 | `--markdown file` | also writes it as Markdown, the body of a pull request's comment ([On every pull request](#nemo-check-on-every-pull-request)) |
+| `--badge file` | also writes a [shields.io endpoint](https://shields.io/badges/endpoint-badge) JSON: `nemo check` · `passing` (green), `3 problems` (red) or `failed` (grey: it could not run) |
+| `--badge-svg file` | the same badge as a small SVG of its own (no web font, no shields.io) |
 | `--report-url url` | where the HTML reports can be opened (a CI run's page): the Markdown links it |
 
 `--json` writes `{version, url, baseUrl, ok, error, devices, phoneDevice, pages, skipped, counts,
@@ -195,7 +197,10 @@ without `pull-requests: write`, or on a fork's pull request, the action warns an
 the outcome. Then the step fails on problems (unless `fail-on-problems: false`), and always when
 the check could not run. Outputs: `problems`, `ok`, `report-artifact`. It runs the `nemo-qa`
 version it was released with (`version` picks another, e.g. `latest`): `pnpm release` sets that
-default in `check/action.yml`. Vercel and Netlify workflows, every input:
+default in `check/action.yml`. With `badge: true`, a push to the default branch commits the badge
+(`--badge`, `--badge-svg`) to the branch `nemo-badges` (`badge-branch`; made with no history when
+missing) through the git data API (`check/badge.mjs`; needs `contents: write`, else a warning) and
+puts the README line in the job summary. Vercel and Netlify workflows, every input:
 [check/README.md](../check/README.md).
 
 ## CI (GitHub Actions)

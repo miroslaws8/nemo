@@ -17,11 +17,11 @@ The comment looks like this:
 >
 > https://my-app-git-fix-nav.vercel.app · 3 pages on desktop and a phone (Pixel 7)
 >
-> | Page | Desktop | Phone (Pixel 7) |
-> | --- | :---: | :---: |
-> | `/` | ✅ | ✅ |
-> | `/blog` | ❌ | ✅ |
-> | `/pricing` | ✅ | ❌ |
+> | Page       | Desktop | Phone (Pixel 7) |
+> | ---------- | :-----: | :-------------: |
+> | `/`        |   ✅    |       ✅        |
+> | `/blog`    |   ❌    |       ✅        |
+> | `/pricing` |   ✅    |       ❌        |
 >
 > **What is wrong**
 >
@@ -111,31 +111,68 @@ jobs:
 
 Any other host works the same way: give `url` the address the deploy step printed.
 
+## Badge
+
+`badge: true` keeps a `nemo check | passing` badge (or `3 problems`, red; `failed`, grey, when the
+check could not run) for your README. On each push to the default branch the action commits
+`nemo-check.json` (a [shields.io endpoint](https://shields.io/badges/endpoint-badge)) and
+`nemo-check.svg` (the same badge, no shields.io) to the branch `nemo-badges` (`badge-branch`),
+through GitHub's API: no checkout, and the branch is made with no history when it is missing.
+Pull requests never touch it. It needs `contents: write` (else a warning). The job summary shows
+the line to paste:
+
+```yaml
+# .github/workflows/nemo-check-main.yml
+name: nemo check (main)
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: miroslaws8/nemo/check@v0
+        with:
+          url: https://your-site.com
+          badge: true
+```
+
+```markdown
+![nemo check](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/<owner>/<repo>/nemo-badges/nemo-check.json)
+```
+
+raw.githubusercontent.com serves a public repository's files only: a private one uses the SVG
+from its own pages or docs instead. A commit made with the job's token starts no workflow.
+
 ## Inputs
 
-| Input | Default | What it does |
-|---|---|---|
-| `url` | (required) | the start page: the preview's address |
-| `pages` | `10` | how many pages, the start page included (1–50) |
-| `device` | `Pixel 7` | the phone the phone run emulates (a Playwright device Chromium runs) |
-| `phone`, `desktop` | `true` | `false` leaves that run out |
-| `comment` | `true` | comment on the pull request; `false`: the job summary only |
-| `fail-on-problems` | `true` | fail the step when a page has a problem; `false`: a warning |
-| `version` | the action's release | the `nemo-qa` version to run, e.g. `latest` |
-| `pull-request` | | the pull request to comment on, when the event names none and its commit is on no open one |
-| `artifact-name` | `nemo-check-report` | the reports' artifact (change it when one job checks two sites) |
-| `github-token` | `github.token` | the token that comments |
+| Input              | Default              | What it does                                                                               |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------ |
+| `url`              | (required)           | the start page: the preview's address                                                      |
+| `pages`            | `10`                 | how many pages, the start page included (1–50)                                             |
+| `device`           | `Pixel 7`            | the phone the phone run emulates (a Playwright device Chromium runs)                       |
+| `phone`, `desktop` | `true`               | `false` leaves that run out                                                                |
+| `comment`          | `true`               | comment on the pull request; `false`: the job summary only                                 |
+| `fail-on-problems` | `true`               | fail the step when a page has a problem; `false`: a warning                                |
+| `version`          | the action's release | the `nemo-qa` version to run, e.g. `latest`                                                |
+| `pull-request`     |                      | the pull request to comment on, when the event names none and its commit is on no open one |
+| `artifact-name`    | `nemo-check-report`  | the reports' artifact (change it when one job checks two sites)                            |
+| `github-token`     | `github.token`       | the token that comments                                                                    |
 
 A check that cannot run (the start page does not load, a bad input) fails the step whatever
 `fail-on-problems` says, and its comment says why.
 
 ## Outputs
 
-| Output | What it is |
-|---|---|
-| `problems` | how many page-and-device checks have a problem (empty when the check could not run) |
-| `ok` | `true` when every page passed on every device |
-| `report-artifact` | the URL of the artifact with the HTML reports |
+| Output            | What it is                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `problems`        | how many page-and-device checks have a problem (empty when the check could not run) |
+| `ok`              | `true` when every page passed on every device                                       |
+| `report-artifact` | the URL of the artifact with the HTML reports                                       |
 
 ## What it runs
 

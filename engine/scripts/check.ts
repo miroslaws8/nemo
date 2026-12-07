@@ -5,6 +5,7 @@ import { checkAiSettings } from "../check/ai";
 import { discoverSite, StartPageError } from "../check/browse";
 import { CHECK_REPORT_FOLDER } from "../check/devices";
 import { CHECK_USAGE, parseCheckOptions } from "../check/options";
+import { badgeSvg, checkBadge } from "../check/badge";
 import { checkHtml, screenshotKey } from "../check/html";
 import { checkMarkdown } from "../check/markdown";
 import { CHECK_ENVIRONMENT, checkProjectFiles } from "../check/project";
@@ -190,13 +191,23 @@ async function writeHtmlReport(
   );
 }
 
-// --json and --markdown: the report as JSON and as the comment's Markdown, where they were asked for.
+// --json, --markdown, --badge and --badge-svg: the report as JSON, as the comment's Markdown and
+// as a badge, where they were asked for.
 function writeOutputs(options: ICheckOptions, report: ICheckReport): void {
   if (options.json !== null) {
     writeOutputFile(options.json, `${JSON.stringify(report, null, 2)}\n`);
   }
   if (options.markdown !== null) {
     writeOutputFile(options.markdown, checkMarkdown(report));
+  }
+  if (options.badge !== null || options.badgeSvg !== null) {
+    const badge = checkBadge(report);
+    if (options.badge !== null) {
+      writeOutputFile(options.badge, `${JSON.stringify(badge)}\n`);
+    }
+    if (options.badgeSvg !== null) {
+      writeOutputFile(options.badgeSvg, badgeSvg(badge));
+    }
   }
 }
 

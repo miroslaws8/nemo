@@ -64,6 +64,8 @@ test("the inputs the README documents, url the only required one", () => {
     "version",
     "pull-request",
     "artifact-name",
+    "badge",
+    "badge-branch",
     "github-token",
   ]);
   assert.deepEqual(

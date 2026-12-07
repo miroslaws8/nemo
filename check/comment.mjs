@@ -10,88 +10,25 @@
 //
 // Environment: NEMO_MARKDOWN (the file), NEMO_COMMENT ("false": summary only), NEMO_PULL_REQUEST
 // (optional), NEMO_REPORT_URL and NEMO_ARTIFACT_URL (the Markdown's link to the run's page becomes
-// a link to the reports' artifact, uploaded after the Markdown was written), GITHUB_TOKEN, and what Actions sets: GITHUB_REPOSITORY, GITHUB_API_URL,
-// GITHUB_EVENT_PATH, GITHUB_SHA, GITHUB_STEP_SUMMARY.
+// a link to the reports' artifact, uploaded after the Markdown was written), GITHUB_TOKEN, and
+// what Actions sets: GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_EVENT_PATH, GITHUB_SHA,
+// GITHUB_STEP_SUMMARY.
 
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  API_URL,
+  GitHubError,
+  githubApi,
+  isMain,
+  readEvent,
+  runMain,
+} from "./github.mjs";
 
 /** Marks nemo check's comment (engine/check/markdown.ts writes it first). */
 export const MARKER = "<!-- nemo-check -->";
 
-const API_URL = "https://api.github.com";
 const PER_PAGE = 100;
 // Comments looked through for the marker: 20 pages of 100.
 const MAX_PAGES = 20;
-
-class GitHubError extends Error {
-  /**
-   * @param {number} status
-   * @param {string} message
-   */
-  constructor(status, message) {
-    super(`${status} ${message}`);
-    this.status = status;
-  }
-}
-
-/**
- * The GitHub REST API with a token.
- * @param {{ fetch: typeof fetch, apiUrl: string, token: string }} options
- */
-function githubApi({ fetch, apiUrl, token }) {
-  /**
-   * @param {string} method
-   * @param {string} route
-   * @param {unknown} [body]
-   * @returns {Promise<any>}
-   */
-  return async function request(method, route, body) {
-    const response = await fetch(`${apiUrl}${route}`, {
-      method,
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "nemo-check-action",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!response.ok) {
-      let message = response.statusText;
-      try {
-        const answer = await response.json();
-        if (answer && typeof answer.message === "string") {
-          message = answer.message;
-        }
-      } catch {
-        // No JSON: the status says enough.
-      }
-      throw new GitHubError(response.status, message);
-    }
-    return response.status === 204 ? null : response.json();
-  };
-}
-
-/**
- * The event's payload, or {} (run outside Actions, or no file).
- * @param {(file: string) => string | null} readFile
- * @param {string | undefined} eventPath
- * @returns {Record<string, any>}
- */
-function readEvent(readFile, eventPath) {
-  if (!eventPath) {
-    return {};
-  }
-  try {
-    const text = readFile(eventPath);
-    return text === null ? {} : JSON.parse(text);
-  } catch {
-    return {};
-  }
-}
 
 /**
  * The pull request's number the event names, if it names one.
@@ -286,45 +223,6 @@ export async function postCheckComment({
   }
 }
 
-function readFileOrNull(/** @type {string} */ file) {
-  try {
-    return fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Whether Node runs this file itself (`node comment.mjs`), not a test importing it: both paths
- * resolved, as a runner's work folder may be a symlink.
- * @param {string | undefined} script
- */
-function isMain(script) {
-  if (!script) {
-    return false;
-  }
-  try {
-    return (
-      fs.realpathSync(path.resolve(script)) ===
-      fs.realpathSync(fileURLToPath(import.meta.url))
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMain(process.argv[1])) {
-  postCheckComment({
-    env: process.env,
-    fetch: globalThis.fetch,
-    readFile: readFileOrNull,
-    appendFile: (file, text) => fs.appendFileSync(file, text),
-    log: (line) => console.log(line),
-  }).catch((error) => {
-    console.log(
-      `::warning::nemo check's comment: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  });
+if (isMain(process.argv[1], import.meta.url)) {
+  runMain("nemo check's comment", postCheckComment);
 }

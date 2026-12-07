@@ -49,6 +49,14 @@ inputs:
     description: The name of the artifact holding the HTML reports (change it when a job checks more than one site).
     required: false
     default: nemo-check-report
+  badge:
+    description: On a push to the default branch, commit a badge (shields.io endpoint JSON and an SVG) to badge-branch; needs contents write.
+    required: false
+    default: "false"
+  badge-branch:
+    description: The branch the badge is committed to (made with no history when missing).
+    required: false
+    default: nemo-badges
   github-token:
     description: The token that comments (needs pull-requests write).
     required: false
@@ -94,6 +102,7 @@ runs:
         NEMO_DEVICE: ${{ inputs.device }}
         NEMO_PHONE: ${{ inputs.phone }}
         NEMO_DESKTOP: ${{ inputs.desktop }}
+        NEMO_BADGE: ${{ inputs.badge }}
         NEMO_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         # A folder of its own: the reports never land in the repository's checkout.
@@ -104,6 +113,7 @@ runs:
         if [ -n "$NEMO_DEVICE" ]; then args+=(--device "$NEMO_DEVICE"); fi
         if [ "$NEMO_PHONE" = "false" ]; then args+=(--no-phone); fi
         if [ "$NEMO_DESKTOP" = "false" ]; then args+=(--no-desktop); fi
+        if [ "$NEMO_BADGE" = "true" ]; then args+=(--badge "$folder/nemo-check.json" --badge-svg "$folder/nemo-check.svg"); fi
         set +e
         npx -y "nemo-qa@$NEMO_VERSION" "${args[@]}"
         code=$?
@@ -113,6 +123,8 @@ runs:
           echo "run-url=$NEMO_RUN_URL"
           echo "folder=$folder"
           echo "markdown=$folder/check.md"
+          echo "badge=$folder/nemo-check.json"
+          echo "badge-svg=$folder/nemo-check.svg"
         } >> "$GITHUB_OUTPUT"
         if [ -f "$folder/check.json" ]; then
           node -e 'const report = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); console.log(`problems=${report.counts.problems}\nok=${report.ok}`);' "$folder/check.json" >> "$GITHUB_OUTPUT"
@@ -140,6 +152,16 @@ runs:
         NEMO_PULL_REQUEST: ${{ inputs.pull-request }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: node "$GITHUB_ACTION_PATH/comment.mjs"
+
+    - name: Badge
+      if: always() && inputs.badge == 'true' && steps.check.outputs.exit-code != ''
+      shell: bash
+      env:
+        NEMO_BADGE_JSON: ${{ steps.check.outputs.badge }}
+        NEMO_BADGE_SVG: ${{ steps.check.outputs.badge-svg }}
+        NEMO_BADGE_BRANCH: ${{ inputs.badge-branch }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/badge.mjs"
 
     - name: Result
       shell: bash

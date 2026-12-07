@@ -36,6 +36,7 @@ import type { AI_PROTOCOLS, IAiSection } from "../ai/settings-schema";
 import type { CHECK_DEVICES } from "../check/devices";
 import type { CHECK_PROBLEM_KINDS } from "../check/problems";
 import type { checkReportSchema } from "../check/report";
+import type { checkBadgeSchema } from "../check/badge";
 import type {
   recordedStepSchema,
   RECORDER_KEYS,
@@ -1235,6 +1236,9 @@ export interface ICheckOptions {
   reportUrl: string | null;
   // --report <file.html>: one self-contained HTML page with every page's screenshot.
   report: string | null;
+  // --badge <file> / --badge-svg <file>: the outcome as a shields.io endpoint JSON and as an SVG.
+  badge: string | null;
+  badgeSvg: string | null;
   keep: boolean;
   open: boolean;
 }
@@ -1313,6 +1317,9 @@ export interface ICheckResult {
 
 /** What `nemo check --json` writes (engine/check/report.ts). */
 export type ICheckReport = z.infer<typeof checkReportSchema>;
+
+/** What `nemo check --badge` writes: a shields.io endpoint (engine/check/badge.ts). */
+export type ICheckBadge = z.infer<typeof checkBadgeSchema>;
 
 /** What the one-file HTML report of nemo check shows (engine/check/html.ts). */
 export interface ICheckHtmlInput {

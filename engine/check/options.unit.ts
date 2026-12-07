@@ -27,6 +27,8 @@ test("the defaults: 10 pages, desktop then phone on a Pixel 7, no AI, nothing sa
     markdown: null,
     reportUrl: null,
     report: null,
+    badge: null,
+    badgeSvg: null,
     keep: false,
     open: false,
   });
@@ -54,6 +56,10 @@ test("a bare host means https; every option is read", () => {
       "https://github.com/acme/site/actions/runs/1",
       "--report",
       "out/check.html",
+      "--badge",
+      "out/badge.json",
+      "--badge-svg",
+      "out/badge.svg",
     ]),
     {
       url: "https://example.com/start",
@@ -66,6 +72,8 @@ test("a bare host means https; every option is read", () => {
       markdown: "out/check.md",
       reportUrl: "https://github.com/acme/site/actions/runs/1",
       report: "out/check.html",
+      badge: "out/badge.json",
+      badgeSvg: "out/badge.svg",
       keep: true,
       open: true,
     }

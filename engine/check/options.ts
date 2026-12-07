@@ -16,6 +16,7 @@ export const CHECK_USAGE = [
   'Usage: nemo check <url> [--pages 10] [--device "Pixel 7" | --no-phone] [--no-desktop]',
   "                        [--ai] [--save <dir>] [--keep] [--open]",
   "                        [--report <file.html>] [--json <file>] [--markdown <file>] [--report-url <url>]",
+  "                        [--badge <file.json>] [--badge-svg <file.svg>]",
 ].join("\n");
 
 const VALUE_OPTIONS = [
@@ -26,6 +27,8 @@ const VALUE_OPTIONS = [
   "--markdown",
   "--report-url",
   "--report",
+  "--badge",
+  "--badge-svg",
 ] as const;
 const FLAG_OPTIONS = [
   "--no-phone",
@@ -76,6 +79,8 @@ const checkOptionsSchema = z
     json: z.string().trim().min(1, "--json takes a file").nullable(),
     markdown: z.string().trim().min(1, "--markdown takes a file").nullable(),
     report: z.string().trim().min(1, "--report takes a file").nullable(),
+    badge: z.string().trim().min(1, "--badge takes a file").nullable(),
+    badgeSvg: z.string().trim().min(1, "--badge-svg takes a file").nullable(),
     reportUrl: z
       .url({
         protocol: /^https?$/,
@@ -168,6 +173,8 @@ export function parseCheckOptions(
     markdown: values.get("--markdown") ?? null,
     reportUrl: values.get("--report-url") ?? null,
     report: values.get("--report") ?? null,
+    badge: values.get("--badge") ?? null,
+    badgeSvg: values.get("--badge-svg") ?? null,
     keep: flags.has("--keep"),
     open: flags.has("--open"),
   });

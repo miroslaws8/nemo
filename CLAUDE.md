@@ -113,11 +113,14 @@ the pages, `project.ts` generates a project (one environment `site`, a profile p
 `device` replaces the environment's; the phone's tier and test file add `expect_fits_width`; the error
 monitor's opt-in `console_errors` and `site_errors` on) into a temporary folder, run like `nemo test`;
 `--save` writes it with `writeGeneratedProject` (never overwrites). Read-only, two workers, no retries.
+`--report` writes one self-contained HTML file (`html.ts`, pure; screenshots made JPEG by
+`screenshots.ts`, taken with `E2E_SCREENSHOTS=on`), `--badge`/`--badge-svg` a badge (`badge.ts`).
 `--json`/`--markdown` write its outcome (`report.ts`, a zod schema; `markdown.ts`, a pure function: the
 pull request comment, marked `<!-- nemo-check -->`). `check/` is the GitHub Action
 `miroslaws8/nemo/check@v0` (served from GitHub, never in the tarball: `check-tarball.mts` fails on it):
 a composite `action.yml` whose inputs reach its scripts only through `env`, and `comment.mjs` (plain
-Node, no packages) that posts or updates the comment; its default `version` is the release's
+Node, no packages; `github.mjs` what it shares with `badge.mjs`, which commits `--badge` to a branch
+through the git data API) that posts or updates the comment; its default `version` is the release's
 (`pnpm release` sets it).
 
 Packages: pnpm 10 (`npm install -g pnpm@latest-10`, no `packageManager`

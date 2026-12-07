@@ -54,7 +54,8 @@ failed requests, pages that scroll sideways.
 **On every pull request**, the same check runs as a GitHub Action on the preview deployment and
 comments with what is broken: a table of pages on a desktop and a phone, the problems in plain
 words, one comment updated on each push. It needs `permissions: pull-requests: write`; Vercel and
-Netlify workflows are in [check/README.md](check/README.md).
+Netlify workflows are in [check/README.md](check/README.md). `badge: true` on pushes to your
+default branch adds a `nemo check | passing` badge for your README.
 
 ```yaml
 - uses: miroslaws8/nemo/check@v0
