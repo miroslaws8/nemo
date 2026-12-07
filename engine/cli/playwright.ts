@@ -79,7 +79,7 @@ export const spawnInherit: ISpawner = (command) =>
     const child = spawn(command.program, command.args, {
       cwd: command.cwd,
       env: command.env,
-      stdio: "inherit",
+      stdio: [command.stdin ?? "inherit", "inherit", "inherit"],
     });
     child.on("error", (error) => {
       console.error(error.message);
@@ -93,7 +93,7 @@ export function runInherit(command: IProcessCommand): number {
   const result = spawnSync(command.program, command.args, {
     cwd: command.cwd,
     env: command.env,
-    stdio: "inherit",
+    stdio: [command.stdin ?? "inherit", "inherit", "inherit"],
   });
   return result.status ?? 1;
 }

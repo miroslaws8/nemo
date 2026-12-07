@@ -1149,6 +1149,8 @@ export interface IProcessCommand {
   args: string[];
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /** "ignore": the command reads nothing from this terminal (default: it shares it). */
+  stdin?: "inherit" | "ignore";
 }
 
 /** Starts a command and resolves with its exit code; tests pass a fake one. */

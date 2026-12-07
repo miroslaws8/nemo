@@ -91,10 +91,12 @@ const authorProject: PlaywrightTestProject = {
 };
 
 // A run with E2E_RUN_DIR (the console) writes into its own folder and streams live events; the
-// JSON and JUnit reports stay with the shared paths that CI reads.
+// JSON and JUnit reports stay with the shared paths that CI reads. E2E_QUIET=1 (nemo check, which
+// prints its own lines) leaves out the list of tests on the terminal.
 const paths = runPaths();
+const quiet = process.env.E2E_QUIET === "1";
 const reporters: ReporterDescription[] = [
-  ["list"],
+  ...(quiet ? [] : [["list"] satisfies ReporterDescription]),
   ["html", { outputFolder: paths.htmlReport, open: "never" }],
 ];
 if (paths.jsonReport !== null) {

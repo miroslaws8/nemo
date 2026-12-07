@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { main } from "../scripts/check";
+import { checkProgressLine, checkRunCommand, main } from "../scripts/check";
 import { parseCheckOptions } from "./options";
 
 function options(argv: string[]) {
@@ -97,4 +97,30 @@ test("nemo check with a bad address exits 2 before it opens a browser or runs an
   });
   assert.equal(code, 2);
   assert.equal(spawned, 0);
+});
+
+test("a check's Playwright run is quiet: no list of tests, nothing read from the terminal", () => {
+  const command = checkRunCommand("/tmp/nemo-check-x", "phone", {
+    PATH: "/usr/bin",
+    E2E_PROFILE: "post-deploy",
+    NEMO_ROOT: "/elsewhere",
+  });
+  assert.equal(command.stdin, "ignore");
+  assert.equal(command.cwd, "/tmp/nemo-check-x");
+  assert.equal(command.env.E2E_QUIET, "1");
+  assert.equal(command.env.E2E_PROFILE, "phone");
+  assert.equal(command.env.NEMO_ROOT, "/tmp/nemo-check-x");
+  assert.equal(command.env.PATH, "/usr/bin");
+  assert.ok(command.args.includes("test"));
+});
+
+test("each device's run starts with one line of its own", () => {
+  assert.equal(
+    checkProgressLine("desktop", 5, "Pixel 7"),
+    "checking 5 pages on desktop…"
+  );
+  assert.equal(
+    checkProgressLine("phone", 1, "Pixel 5"),
+    "checking 1 page on a phone (Pixel 5)…"
+  );
 });

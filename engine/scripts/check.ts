@@ -15,6 +15,7 @@ import type {
   ICheckResult,
   ICheckSite,
   IInitResult,
+  IProcessCommand,
   ISpawner,
 } from "../types";
 
@@ -30,7 +31,8 @@ const FIRST_DEVICE: ICheckDevice = "desktop";
 
 /**
  * The environment of a check's Playwright run: the caller's, without what would point it at
- * another project, environment or run (E2E_*, NEMO_ROOT, QA_SITE_*), and with the run's profile.
+ * another project, environment or run (E2E_*, NEMO_ROOT, QA_SITE_*), with the run's profile and
+ * quiet (E2E_QUIET: no list of tests on the terminal; check prints its own lines).
  */
 export function checkRunEnvironment(
   env: NodeJS.ProcessEnv,
@@ -46,7 +48,41 @@ export function checkRunEnvironment(
     ...Object.fromEntries(kept),
     E2E_ENV: CHECK_ENVIRONMENT,
     E2E_PROFILE: device,
+    E2E_QUIET: "1",
   };
+}
+
+/**
+ * A check's Playwright run of one device: the engine's `playwright test` in the generated project,
+ * reading nothing from the terminal (Playwright prints its show-report hint on one, for a folder
+ * check then moves).
+ */
+export function checkRunCommand(
+  root: string,
+  device: ICheckDevice,
+  env: NodeJS.ProcessEnv
+): IProcessCommand {
+  return {
+    ...playwrightTest([], root, checkRunEnvironment(env, device)),
+    stdin: "ignore",
+  };
+}
+
+// How the progress line names a device.
+const DEVICE_WORDS: Record<ICheckDevice, (phoneDevice: string) => string> = {
+  desktop: () => "desktop",
+  phone: (phoneDevice) => `a phone (${phoneDevice})`,
+};
+
+/** The line a device's run starts with: `checking 5 pages on a phone (Pixel 7)…`. */
+export function checkProgressLine(
+  device: ICheckDevice,
+  pages: number,
+  phoneDevice: string
+): string {
+  const counted = pages === 1 ? "1 page" : `${pages} pages`;
+  const where = DEVICE_WORDS[device](phoneDevice);
+  return `checking ${counted} on ${where}…`;
 }
 
 function writeFiles(root: string, files: Record<string, string>): void {
@@ -71,14 +107,13 @@ async function runDevice(
   root: string,
   site: ICheckSite,
   device: ICheckDevice,
+  phoneDevice: string,
   spawner: ISpawner
 ): Promise<ICheckResult[]> {
-  console.log(`\n${device}: ${site.pages.length} page(s) on ${site.baseUrl}`);
+  console.log(checkProgressLine(device, site.pages.length, phoneDevice));
   const reports = path.join(root, "reports");
   fs.rmSync(reports, { recursive: true, force: true });
-  await spawner(
-    playwrightTest([], root, checkRunEnvironment(process.env, device))
-  );
+  await spawner(checkRunCommand(root, device, process.env));
   const results = readCheckResults(
     device,
     site.pages,
@@ -148,7 +183,9 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
 
   const results: ICheckResult[] = [];
   for (const device of options.devices) {
-    results.push(...(await runDevice(root, site, device, spawner)));
+    results.push(
+      ...(await runDevice(root, site, device, options.phoneDevice, spawner))
+    );
   }
 
   // The reports stay in the folder the check ran in; the project goes unless --keep.
