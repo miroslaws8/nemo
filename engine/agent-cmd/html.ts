@@ -1,5 +1,6 @@
 import { escapeHtml } from "../check/html";
 import type { IAgentHtmlInput, IAgentVerdict } from "../types";
+import { stepFailedLine } from "./display";
 import { spendText } from "./outcome";
 import { checkLine, VERDICT_WORDS } from "./summary";
 
@@ -51,7 +52,7 @@ h2 { font-size: 17px; margin: 32px 0 12px; }
 .pass { color: var(--pass); } .fail { color: var(--fail); } .review { color: var(--review); }
 ol, ul { padding-left: 22px; }
 li { margin: 4px 0; overflow-wrap: anywhere; }
-li .error { color: var(--fail); }
+li .step-error { color: var(--muted); font-size: 13px; }
 pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
   white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
@@ -79,7 +80,9 @@ function stepsSection(input: IAgentHtmlInput): string {
         `${escapeHtml(step.title)}${
           step.error === null
             ? ""
-            : ` <span class="error">— ${escapeHtml(step.error)}</span>`
+            : `<div class="step-error">${escapeHtml(
+                stepFailedLine(step.error, step.retried)
+              )}</div>`
         }`
     ),
     true

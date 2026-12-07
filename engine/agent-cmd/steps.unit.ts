@@ -3,11 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { shortPaths } from "./display";
 import {
   AgentProgress,
   agentStepDir,
   agentStepsFolder,
   agentStepsOf,
+  progressErrorLine,
   progressLine,
   stepChecks,
   streamLines,
@@ -88,12 +90,13 @@ after(() => {
 
 test("each step's title in words, and the error of one that failed", () => {
   assert.deepEqual(agentStepsOf(STREAM, CHECKS), [
-    { title: "Scroll the whole pricing page", error: null },
+    { title: "Scroll the whole pricing page", error: null, retried: false },
     {
       title: "Look at 01-check.png: Is every price readable?",
       error: "the image is too large",
+      retried: false,
     },
-    { title: "Check 1: Is every price readable?", error: null },
+    { title: "Check 1: Is every price readable?", error: null, retried: false },
   ]);
   assert.deepEqual(agentStepsOf([], []), []);
 });
@@ -137,6 +140,7 @@ test("following the step's stream while it is written: each step once, as it sta
     [
       "Scroll the whole pricing page",
       "Look at 01-check.png: Is every price readable?",
+      "        this step failed: the image is too large",
       "Check 1: Is every price readable?",
     ]
   );
@@ -145,5 +149,56 @@ test("following the step's stream while it is written: each step once, as it sta
   assert.equal(
     streamLines(stepDir).filter((text) => text !== "").length,
     STREAM.length
+  );
+});
+
+test("a failed step's JSON error reads as its words, paths short, and a step tried again says so", () => {
+  const project = "/var/folders/y5/abc/T/nemo-agent-cX8m65";
+  const image = `${project}/reports/agent-steps/t1-r0-1/home/nemo-output/smoke-screens/demo/06-pricing.png`;
+  const look = (callId: string) =>
+    line({
+      type: "tool_use",
+      tool_call_id: callId,
+      name: "vision_analyze",
+      input: { image_url: image, question: "Is it readable?" },
+    });
+  const steps = agentStepsOf(
+    [
+      look("v1"),
+      line({
+        type: "tool_result",
+        tool_call_id: "v1",
+        is_error: true,
+        output: JSON.stringify({
+          success: false,
+          error: `Error analyzing image: media file not found: '/private${image}'`,
+        }),
+      }),
+      look("v2"),
+      line({ type: "tool_result", tool_call_id: "v2", output: "{}" }),
+    ],
+    [],
+    (text) => shortPaths(text, { project, home: "/Users/someone" })
+  );
+  assert.deepEqual(steps, [
+    {
+      title: "Look at 06-pricing.png: Is it readable?",
+      error:
+        "Error analyzing image: media file not found: 'screenshots/06-pricing.png'",
+      retried: true,
+    },
+    {
+      title: "Look at 06-pricing.png: Is it readable?",
+      error: null,
+      retried: false,
+    },
+  ]);
+  assert.equal(
+    progressErrorLine("media file not found", false),
+    "        this step failed: media file not found"
+  );
+  assert.equal(
+    progressErrorLine("media file not found", true),
+    "\u001b[2m        this step failed: media file not found\u001b[22m"
   );
 });

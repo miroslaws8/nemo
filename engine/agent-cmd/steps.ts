@@ -5,6 +5,7 @@ import type { ISkillCheck } from "../hermes/check-verdict.mts";
 import { HermesStreamReader } from "../hermes/stream.mts";
 import type { IChatResult, IHermesListener } from "../hermes/stream.mts";
 import type { IAgentStepLine } from "../types";
+import { stepErrorText, stepFailedLine } from "./display";
 
 // The steps the agent takes, as the console shows them: Hermes's stream (stream.ndjson, which the
 // agent step writes into its folder under reports/agent-steps, keys blanked) read by the engine's
@@ -31,22 +32,32 @@ function quietListener(overrides: Partial<IHermesListener>): IHermesListener {
   };
 }
 
-/** The steps of a whole stream, in order: each title, and its error when it failed. */
+const unchanged = (text: string): string => text;
+
+/**
+ * The steps of a whole stream, in order: each title, and why it failed when it did (in words,
+ * through `display`: the machine's paths short).
+ */
 export function agentStepsOf(
   lines: readonly string[],
-  checks: ISkillCheck[]
+  checks: ISkillCheck[],
+  display: (text: string) => string = unchanged
 ): IAgentStepLine[] {
   const steps = new Map<string, IAgentStepLine>();
   const reader = new HermesStreamReader(
     { checks },
     quietListener({
       toolStarted: (callId, title) => {
-        steps.set(callId, { title, error: null });
+        steps.set(callId, {
+          title: display(title),
+          error: null,
+          retried: false,
+        });
       },
       toolEnded: (callId, outcome) => {
         const step = steps.get(callId);
-        if (step !== undefined) {
-          step.error = outcome.error;
+        if (step !== undefined && outcome.error !== null) {
+          step.error = display(stepErrorText(outcome.error));
         }
       },
     })
@@ -57,7 +68,22 @@ export function agentStepsOf(
       reader.read(line, result);
     }
   }
-  return [...steps.values()];
+  const ordered = [...steps.values()];
+  return ordered.map((step, index) => ({
+    ...step,
+    retried:
+      step.error !== null &&
+      ordered.slice(index + 1).some((later) => later.title === step.title),
+  }));
+}
+
+const DIM = "\u001b[2m";
+const UNDIM = "\u001b[22m";
+
+/** A failed step's note under its line on the terminal; dim where the terminal shows it so. */
+export function progressErrorLine(error: string, dim: boolean): string {
+  const line = `        ${stepFailedLine(error, false)}`;
+  return dim ? `${DIM}${line}${UNDIM}` : line;
 }
 
 /** A step's line on the terminal: the time since the agent started, and its title. */
@@ -125,7 +151,10 @@ export class AgentProgress {
 
   constructor(
     private readonly root: string,
-    private readonly print: (line: string) => void
+    private readonly print: (line: string) => void,
+    // The machine's paths short (display.ts), and whether the terminal dims a failed step's note.
+    private readonly display: (text: string) => string = unchanged,
+    private readonly dim: boolean = false
   ) {}
 
   start(): void {
@@ -181,7 +210,22 @@ export class AgentProgress {
         { checks: stepChecks(stepDir) },
         quietListener({
           toolStarted: (_callId, title) => {
-            this.print(progressLine(Date.now() - (this.startedAt ?? 0), title));
+            this.print(
+              progressLine(
+                Date.now() - (this.startedAt ?? 0),
+                this.display(title)
+              )
+            );
+          },
+          toolEnded: (_callId, outcome) => {
+            if (outcome.error !== null) {
+              this.print(
+                progressErrorLine(
+                  this.display(stepErrorText(outcome.error)),
+                  this.dim
+                )
+              );
+            }
           },
         })
       );

@@ -1457,7 +1457,10 @@ export interface IAgentOutcome {
 /** One step the agent took, as the console shows it: its title, and its error when it failed. */
 export interface IAgentStepLine {
   title: string;
+  // Why it failed, in words (the tool's JSON `error`, paths short); null: it did not fail.
   error: string | null;
+  // A later step had the same title: the agent tried it again.
+  retried: boolean;
 }
 
 /** What the one-file HTML report of nemo agent shows (engine/agent-cmd/html.ts). */

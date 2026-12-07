@@ -282,24 +282,31 @@ function blankText(text: string, secrets: readonly string[]): string {
   );
 }
 
+/** The outcome with `change` applied to every text it says (the agent's and the engine's words). */
+export function mapOutcomeText(
+  outcome: IAgentOutcome,
+  change: (text: string) => string
+): IAgentOutcome {
+  const changeOrNull = (text: string | null): string | null =>
+    text === null ? null : change(text);
+  return {
+    ...outcome,
+    reason: change(outcome.reason),
+    checks: outcome.checks.map((check) => ({
+      ...check,
+      question: change(check.question),
+      reason: changeOrNull(check.reason),
+    })),
+    notes: outcome.notes.map(change),
+    report: changeOrNull(outcome.report),
+  };
+}
+
 /** The outcome with every secret blanked out of its words (the step blanks them too). */
 export function blankOutcome(
   outcome: IAgentOutcome,
   secrets: readonly string[]
 ): IAgentOutcome {
   const kept = secrets.filter((secret) => secret !== "");
-  const blank = (text: string): string => blankText(text, kept);
-  const blankOrNull = (text: string | null): string | null =>
-    text === null ? null : blank(text);
-  return {
-    ...outcome,
-    reason: blank(outcome.reason),
-    checks: outcome.checks.map((check) => ({
-      ...check,
-      question: blank(check.question),
-      reason: blankOrNull(check.reason),
-    })),
-    notes: outcome.notes.map(blank),
-    report: blankOrNull(outcome.report),
-  };
+  return mapOutcomeText(outcome, (text) => blankText(text, kept));
 }

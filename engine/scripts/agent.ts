@@ -7,12 +7,14 @@ import {
   MACHINE_PROBES,
   resolveHermes,
 } from "../agent-cmd/hermes";
+import { shortPaths } from "../agent-cmd/display";
 import { chooseAgentModel } from "../agent-cmd/models";
 import { AGENT_USAGE, parseAgentOptions } from "../agent-cmd/options";
 import {
   AGENT_EXIT_CODES,
   agentOutcome,
   blankOutcome,
+  mapOutcomeText,
   readAgentTest,
 } from "../agent-cmd/outcome";
 import { AGENT_PROFILE, agentProjectFiles } from "../agent-cmd/project";
@@ -148,13 +150,14 @@ async function writeHtmlReport(
   file: string,
   options: IAgentCmdOptions,
   outcome: IAgentOutcome,
-  root: string
+  root: string,
+  display: (text: string) => string
 ): Promise<void> {
   const stepDir = agentStepDir(root);
   const steps =
     stepDir === null
       ? []
-      : agentStepsOf(streamLines(stepDir), stepChecks(stepDir));
+      : agentStepsOf(streamLines(stepDir), stepChecks(stepDir), display);
   const startUrl = new URL(options.path, options.baseUrl).toString();
   const html = agentHtml({
     outcome,
@@ -270,7 +273,15 @@ export async function main(
       }, at most $${options.budgetUsd.toFixed(2)}`
     );
     console.log("Opening the page and starting the agent…");
-    const progress = new AgentProgress(root, (line) => console.log(line));
+    // The temporary project's and the home's paths, short in everything it shows.
+    const display = (text: string): string =>
+      shortPaths(text, { project: root, home: os.homedir() });
+    const progress = new AgentProgress(
+      root,
+      (line) => console.log(line),
+      display,
+      process.stdout.isTTY === true
+    );
     process.on("SIGINT", ignoreInterrupt);
     progress.start();
     try {
@@ -282,19 +293,22 @@ export async function main(
       process.off("SIGINT", ignoreInterrupt);
     }
 
-    const outcome = blankOutcome(
-      agentOutcome(
-        readAgentTest(readJson(path.join(root, "reports", "results.json"))),
-        options.budgetUsd
+    const outcome = mapOutcomeText(
+      blankOutcome(
+        agentOutcome(
+          readAgentTest(readJson(path.join(root, "reports", "results.json"))),
+          options.budgetUsd
+        ),
+        [choice.key]
       ),
-      [choice.key]
+      display
     );
     const kept = {
       ...outcome,
       screenshots: keepScreenshots(outcome.screenshots),
     };
     if (options.report !== null) {
-      await writeHtmlReport(options.report, options, kept, root);
+      await writeHtmlReport(options.report, options, kept, root, display);
     }
     console.log(
       formatAgentSummary(kept, {

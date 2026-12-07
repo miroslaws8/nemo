@@ -37,8 +37,12 @@ function input(overrides: Partial<IAgentHtmlInput> = {}): IAgentHtmlInput {
     checkedAt: "2026-12-07 10:00 UTC",
     version: "0.4.0",
     steps: [
-      { title: "Scroll the whole <pricing> page", error: null },
-      { title: "Look at 01-check.png", error: "the <image> is too large" },
+      { title: "Scroll the whole <pricing> page", error: null, retried: false },
+      {
+        title: "Look at 01-check.png",
+        error: "the <image> is too large",
+        retried: true,
+      },
     ],
     screenshots: new Map([
       ["01-check.png", JPEG],
@@ -111,7 +115,7 @@ test("the steps, the checks, the notes, the report and every screenshot", () => 
   const html = agentHtml(input());
   assert.match(
     html,
-    /<ol><li>Scroll the whole &lt;pricing&gt; page<\/li><li>Look at 01-check\.png <span class="error">— the &lt;image&gt; is too large<\/span><\/li><\/ol>/
+    /<ol><li>Scroll the whole &lt;pricing&gt; page<\/li><li>Look at 01-check\.png<div class="step-error">this step failed: the &lt;image&gt; is too large — the agent retried<\/div><\/li><\/ol>/
   );
   assert.match(html, /✗ Is every price readable\? &lt;script&gt;/);
   assert.match(
