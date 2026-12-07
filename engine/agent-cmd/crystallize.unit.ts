@@ -40,12 +40,16 @@ function folder(): string {
 
 function options(
   overrides: Partial<IAgentCmdOptions> = {}
-): Pick<IAgentCmdOptions, "task" | "baseUrl" | "save" | "crystallizeFile"> {
+): Pick<
+  IAgentCmdOptions,
+  "task" | "baseUrl" | "save" | "crystallizeFile" | "crystallizeFolder"
+> {
   return {
     task: TASK,
     baseUrl: SITE,
     save: null,
     crystallizeFile: null,
+    crystallizeFolder: null,
     ...overrides,
   };
 }
@@ -149,6 +153,29 @@ describe("nemo agent --crystallize", () => {
       ),
       note: null,
     });
+  });
+
+  test("a folder given (nemo mcp's call folder) takes it, whatever project is around", () => {
+    const root = folder();
+    fs.writeFileSync(
+      path.join(root, "nemo.config.yaml"),
+      `environments:\n  demo:\n    base_url: ${SITE}\ntiers:\n  ai: { agent: true }\n`
+    );
+    const call = path.join(root, "calls", "1-agent-1");
+    fs.mkdirSync(call, { recursive: true });
+    assert.deepEqual(
+      crystallizedDestination(options({ crystallizeFolder: call }), call, {
+        NEMO_ROOT: root,
+      }),
+      {
+        file: path.join(
+          call,
+          CRYSTALLIZED_FOLDER,
+          "open-the-mobile-menu-and-go-to-the-pricing-page.test.yaml"
+        ),
+        note: null,
+      }
+    );
   });
 
   test("the project it runs in takes it when it has the tier ai and the site; else says why", () => {

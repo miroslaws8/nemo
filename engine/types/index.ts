@@ -1428,6 +1428,9 @@ export interface IAgentCmdOptions {
   // --crystallize: turn what the agent did into a YAML test, verified; and the file it names.
   crystallize: boolean;
   crystallizeFile: string | null;
+  // nemo mcp: the call's folder, where the test goes (its nemo-crystallized/), whatever project
+  // is around; null: the command line's rules.
+  crystallizeFolder: string | null;
 }
 
 /** A model provider nemo agent runs Hermes with (engine/agent-cmd/models.ts): a row, never an `if`. */

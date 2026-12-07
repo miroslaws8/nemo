@@ -34,6 +34,7 @@ const OPTIONS: IAgentCmdOptions = {
   keep: false,
   crystallize: false,
   crystallizeFile: null,
+  crystallizeFolder: null,
 };
 
 function input(overrides: Partial<IAgentCmdOptions> = {}): IAgentProjectInput {

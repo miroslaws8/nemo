@@ -89,6 +89,9 @@ const agentOptionsSchema = z.strictObject({
     )
     .nullable()
     .default(null),
+  // nemo mcp: the call's folder, the test goes into its nemo-crystallized/ (no project is looked
+  // for); null: the command line's rules.
+  crystallizeFolder: z.string().min(1).nullable().default(null),
 });
 
 /** The arguments read, or why they cannot be. */

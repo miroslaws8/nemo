@@ -189,6 +189,7 @@ export const agentTool = defineMcpTool({
       return errorResult("device or desktop: a phone, or the desktop screen");
     }
     const budgetUsd = Math.min(args.budget_usd, remaining);
+    const outputDir = context.outputDir();
     const read = readAgentOptions({
       url: args.url,
       path: args.path ?? null,
@@ -204,6 +205,9 @@ export const agentTool = defineMcpTool({
       keep: false,
       crystallize: args.crystallize,
       crystallizeFile: null,
+      // The call's own folder: never the project the server's environment (NEMO_ROOT) or a
+      // folder above it names.
+      crystallizeFolder: outputDir,
     });
     if (!read.ok) {
       return errorResult(argumentWords(read.error, OPTION_ARGUMENTS));
@@ -211,7 +215,7 @@ export const agentTool = defineMcpTool({
     const run = await deps.runners.agent(read.options, {
       signal: context.signal,
       progress: context.progress,
-      outputDir: context.outputDir(),
+      outputDir,
     });
     // What it spent counts, a cancelled or failed call's too.
     spend.record(run.spentUsd);

@@ -107,6 +107,25 @@ const BUSY_TEXT =
   "nemo is busy: another check, agent or test run has been going for 10 minutes. Try again when it is done.";
 
 /** The MCP server with the registry's tools (or `tools`, for a test). */
+/**
+ * `folder`, made for this user only (0700), or refused: one another user made (a shared /tmp) is
+ * never written in.
+ */
+export function privateFolder(folder: string): string {
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const stat = fs.lstatSync(folder);
+  const uid = process.getuid?.() ?? null;
+  if (!stat.isDirectory() || (uid !== null && stat.uid !== uid)) {
+    throw new Error(
+      `${folder} is not a folder of this user's: nemo mcp keeps its reports elsewhere`
+    );
+  }
+  if ((stat.mode & 0o077) !== 0) {
+    fs.chmodSync(folder, 0o700);
+  }
+  return folder;
+}
+
 export function createMcpServer(
   deps: IMcpServerDeps,
   tools: readonly IMcpTool[] = MCP_TOOLS
@@ -123,10 +142,11 @@ export function createMcpServer(
     calls += 1;
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const folder = path.join(
-      deps.outputRoot,
+      privateFolder(deps.outputRoot),
       `${stamp}-${tool.name.replace(/^nemo_/, "")}-${calls}`
     );
-    fs.mkdirSync(folder, { recursive: true });
+    // Reports hold what the site showed: for the server's user only.
+    fs.mkdirSync(folder, { mode: 0o700 });
     return folder;
   };
 

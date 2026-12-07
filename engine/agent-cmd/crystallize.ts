@@ -21,7 +21,8 @@ import { AGENT_TIER } from "./project";
 // engine's own step, engine/crystallize/); this places the test it made. --crystallize <file>
 // writes that file; --save <dir> puts it in that project's tests/agent/; else the project the
 // command runs in, when it has the tier `ai` and an environment on the same site; else
-// ./nemo-crystallized/. Never over a file that is there.
+// ./nemo-crystallized/. nemo mcp names its call's folder: its nemo-crystallized/, whatever project
+// is around. Never over a file that is there.
 
 /** Where a test goes when there is no project to put it in. */
 export const CRYSTALLIZED_FOLDER = "nemo-crystallized";
@@ -78,7 +79,7 @@ function projectRefusal(root: string, baseUrl: string): string | null {
 export function crystallizedDestination(
   options: Pick<
     IAgentCmdOptions,
-    "task" | "baseUrl" | "save" | "crystallizeFile"
+    "task" | "baseUrl" | "save" | "crystallizeFile" | "crystallizeFolder"
   >,
   cwd: string,
   env: NodeJS.ProcessEnv
@@ -92,6 +93,14 @@ export function crystallizedDestination(
       : { file, note: null };
   }
   const name = `${slugOf(options.task)}.test.yaml`;
+  if (options.crystallizeFolder !== null) {
+    return {
+      file: freshFile(
+        path.join(options.crystallizeFolder, CRYSTALLIZED_FOLDER, name)
+      ),
+      note: null,
+    };
+  }
   if (options.save !== null) {
     return {
       file: freshFile(path.resolve(cwd, options.save, TESTS_SUBFOLDER, name)),
@@ -124,7 +133,7 @@ export function placeCrystallized(
   note: ICrystallizedNote | null,
   options: Pick<
     IAgentCmdOptions,
-    "task" | "baseUrl" | "save" | "crystallizeFile"
+    "task" | "baseUrl" | "save" | "crystallizeFile" | "crystallizeFolder"
   >,
   cwd: string,
   env: NodeJS.ProcessEnv,

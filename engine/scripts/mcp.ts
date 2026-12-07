@@ -16,9 +16,16 @@ import { runWhenMain } from "./cli-options";
 const BAD_INPUT_EXIT_CODE = 2;
 const EXIT_GRACE_MS = 3_000;
 
-/** Where each call's reports go: a folder per call inside (kept, for the coding agent to open). */
+/**
+ * Where each call's reports go: a folder per call inside (kept, for the coding agent to open),
+ * the user's own (on a shared machine's /tmp, another's is never used).
+ */
 export function mcpOutputRoot(): string {
-  return path.join(os.tmpdir(), "nemo-mcp");
+  const uid = process.getuid?.();
+  return path.join(
+    os.tmpdir(),
+    uid === undefined ? "nemo-mcp" : `nemo-mcp-${uid}`
+  );
 }
 
 // Anything the engine prints while it runs in this process goes to stderr, never to stdout.

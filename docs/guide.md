@@ -320,7 +320,9 @@ one in full. Chromium must be there once: `npx nemo-qa install-browsers`.
 
 Every tool is the command's own code: `nemo_check` and `nemo_agent` run what `nemo check` and
 `nemo agent` run (their read-only projects, in a temporary folder), and their reports go into a
-folder per call under the system's temporary folder (`nemo-mcp/`), which the answers name.
+folder per call under the system's temporary folder (`nemo-mcp-<uid>/`, the user's own: 0700),
+which the answers name; `nemo_agent`'s crystallized test goes into that call's folder too
+(`nemo-crystallized/`), never into a project the server's environment or a folder above names.
 `nemo_test`, `nemo_list_tests` and `nemo_validate` read the project in a process of their own
 each time, so a test the coding agent just edited is the one that runs.
 

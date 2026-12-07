@@ -678,6 +678,11 @@ test("nemo_agent: crystallize asks the run for it and returns the test's file an
   assert.equal(result.isError, undefined);
   assert.equal(calls.agent[0]?.crystallize, true);
   assert.equal(calls.agent[0]?.crystallizeFile, null);
+  // Into the call's own folder, whatever project the server's environment or a folder above
+  // names; that folder for its caller only.
+  const into = calls.agent[0]?.crystallizeFolder ?? "";
+  assert.match(path.basename(into), /-agent-\d+$/);
+  assert.equal(fs.statSync(into).mode & 0o777, 0o700);
   const text = textOf(result);
   assert.match(text, /Crystallized: .*verified: passed/);
   assert.match(text, /suite: The agent on example\.com/);
