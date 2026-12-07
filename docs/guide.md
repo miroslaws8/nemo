@@ -908,7 +908,7 @@ It needs your project: `QA_CONSOLE_PROJECT` is `/project` in the image, and with
 it, with the project in it:
 
 ```dockerfile
-FROM ghcr.io/miroslaws8/nemo-console:0.1.0
+FROM ghcr.io/miroslaws8/nemo-console:0.2.0
 COPY . /project
 ```
 
