@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.miroslaws8/nemo",
+  "title": "nemo",
+  "description": "Check web apps in a real browser: broken pages, phone layouts, an AI agent, your YAML tests.",
+  "repository": {
+    "url": "https://github.com/miroslaws8/nemo",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/miroslaws8/nemo#readme",
+  "version": "0.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "nemo-qa",
+      "version": "0.3.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "OPENAI_API_KEY",
+          "description": "OpenAI key for nemo_agent (the AI agent). Not needed by nemo_check or the tests' tools.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "ANTHROPIC_API_KEY",
+          "description": "Anthropic key for nemo_agent, used when OPENAI_API_KEY is not set.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

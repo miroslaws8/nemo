@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 // pnpm release <version> [--dry]: one version for both packages. It sets `version` in package.json
-// (nemo-qa) and console/server/package.json (nemo-qa-console), the Dockerfile's NEMO_VERSION and
-// the nemo-qa the GitHub Action runs by default (check/action.yml), then reads them back and
+// (nemo-qa) and console/server/package.json (nemo-qa-console), the Dockerfile's NEMO_VERSION, the
+// nemo-qa the GitHub Action runs by default (check/action.yml) and server.json's (the MCP
+// Registry's entry: its version and its nemo-qa package's), then reads them back and
 // checks they agree. The console's dependency on nemo-qa stays `link:../..` here (its
 // lockfile and this repository's own installs need it); `pnpm pack:packages` writes the exact version into
 // the tarball, which is what is published. examples/demo keeps its links. --dry prints the
@@ -26,6 +27,16 @@ const ACTION_VERSION_COMMENT = "# nemo-qa's version: pnpm release sets it";
 const ACTION_VERSION_PATTERN =
   /^( +default: )"([^"\n]+)" # nemo-qa's version: pnpm release sets it$/m;
 const CONSOLE_DEPENDENCY = "nemo-qa";
+// The MCP Registry's entry (`nemo mcp`): its version and its npm package's follow the release.
+const SERVER_JSON = "server.json";
+const ENGINE_PACKAGE = "nemo-qa";
+const serverJsonSchema = z.object({
+  version: z.string(),
+  packages: z
+    .array(z.object({ identifier: z.string(), version: z.string() }))
+    .default([]),
+});
+const packageObjectSchema = z.record(z.string(), z.unknown());
 
 // A manifest is rewritten from its own parsed object, so its keys keep their order.
 const manifestObjectSchema = z.record(z.string(), z.unknown());
@@ -88,6 +99,52 @@ function actionChange(version: string): IChange {
   };
 }
 
+function serverJsonChange(version: string): IChange {
+  const raw = manifestObjectSchema.parse(
+    JSON.parse(fs.readFileSync(path.join(ROOT, SERVER_JSON), "utf8"))
+  );
+  const current = serverJsonSchema.parse(raw);
+  const packages = z
+    .array(packageObjectSchema)
+    .default([])
+    .parse(raw.packages)
+    .map((entry) =>
+      entry.identifier === ENGINE_PACKAGE ? { ...entry, version } : entry
+    );
+  return {
+    file: SERVER_JSON,
+    from: current.version,
+    to: version,
+    text: `${JSON.stringify({ ...raw, version, packages }, null, 2)}\n`,
+  };
+}
+
+// server.json's version and its nemo-qa package's, at `version`.
+function serverJsonProblems(root: string, version: string): string[] {
+  const file = path.join(root, SERVER_JSON);
+  if (!fs.existsSync(file)) {
+    return [`${SERVER_JSON} is missing (the MCP Registry's entry)`];
+  }
+  const entry = serverJsonSchema.parse(
+    JSON.parse(fs.readFileSync(file, "utf8"))
+  );
+  const engine = entry.packages.find(
+    (candidate) => candidate.identifier === ENGINE_PACKAGE
+  );
+  return [
+    ...(entry.version === version
+      ? []
+      : [`${SERVER_JSON}: ${entry.version}, not ${version}`]),
+    ...(engine === undefined
+      ? [`${SERVER_JSON}: no ${ENGINE_PACKAGE} package`]
+      : engine.version === version
+      ? []
+      : [
+          `${SERVER_JSON}: ${ENGINE_PACKAGE} package ${engine.version}, not ${version}`,
+        ]),
+  ];
+}
+
 function readManifest(
   root: string,
   file: string
@@ -131,7 +188,7 @@ function manifestProblems(
 
 /**
  * What disagrees with `version` in the files under `root` as they are now: both manifests, the
- * Dockerfile and the action's default nemo-qa at that version, and the console's dependency on
+ * Dockerfile, the action's default nemo-qa and server.json at that version, and the console's dependency on
  * nemo-qa a link (the exact version is pnpm pack:packages's to write).
  */
 export function versionProblems(root: string, version: string): string[] {
@@ -155,7 +212,7 @@ export function versionProblems(root: string, version: string): string[] {
   } else if (action !== version) {
     problems.push(`${ACTION}: ${action}, not ${version}`);
   }
-  return problems;
+  return [...problems, ...serverJsonProblems(root, version)];
 }
 
 function main(argv: string[]): number {
@@ -169,6 +226,7 @@ function main(argv: string[]): number {
     ...MANIFESTS.map((file) => manifestChange(file, version)),
     dockerfileChange(version),
     actionChange(version),
+    serverJsonChange(version),
   ];
   const notLinked = MANIFESTS.flatMap(
     (file) => linkProblem(file, readManifest(ROOT, file)) ?? []

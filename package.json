@@ -8,6 +8,7 @@
     "url": "git+https://github.com/miroslaws8/nemo.git"
   },
   "homepage": "https://github.com/miroslaws8/nemo#readme",
+  "mcpName": "io.github.miroslaws8/nemo",
   "bin": {
     "nemo": "dist/engine/cli.js"
   },
