@@ -19,6 +19,7 @@ import { renderScaffold, scaffoldPath } from "../scaffolds";
 import { buildSkillFiles, findBrokenSkillTemplates } from "../skills";
 import { loadTemplates } from "../templates";
 import { parseYamlText } from "../yaml-document";
+import type { IValidation } from "../types";
 import { runWhenMain } from "./cli-options";
 
 // Offline checks for a pull request: no browser, no network, no credentials.
@@ -97,9 +98,9 @@ function findBrokenScaffolds(): string[] {
 }
 
 // The project's editor schemas are written when missing or stale: never a failure.
-function writeSchemas(): string[] {
+function writeSchemas(log: (line: string) => void): string[] {
   if (ensureSchemas(projectRoot())) {
-    console.log(`Wrote ${SCHEMA_FOLDER}`);
+    log(`Wrote ${SCHEMA_FOLDER}`);
   }
   return [];
 }
@@ -231,16 +232,21 @@ function runCheck(check: () => string[]): string[] {
   }
 }
 
-export async function main(): Promise<number> {
+/** Every offline check of the project (`nemo validate`, nemo mcp's nemo_validate). */
+export function validateProject(
+  log: (line: string) => void = () => undefined
+): IValidation {
+  const lines: string[] = [];
   const problems = runCheck(() => {
     for (const line of summarizeRuns()) {
-      console.log(line);
+      lines.push(line);
+      log(line);
     }
     return [];
   });
   problems.push(
     ...runCheck(findBrokenScaffolds),
-    ...runCheck(writeSchemas),
+    ...runCheck(() => writeSchemas(log)),
     ...runCheck(findStaleRepositorySchemas),
     ...runCheck(findStaleSkills),
     ...runCheck(findBrokenSkillTemplates),
@@ -248,10 +254,14 @@ export async function main(): Promise<number> {
     ...runCheck(findPlaywrightVersionProblems),
     ...runCheck(findHermesCommitProblems)
   );
+  // A broken template surfaces in several checks; report it once.
+  return { lines, problems: [...new Set(problems)] };
+}
 
+export async function main(): Promise<number> {
+  const { problems } = validateProject((line) => console.log(line));
   if (problems.length > 0) {
-    // A broken template surfaces in several checks; report it once.
-    for (const problem of new Set(problems)) {
+    for (const problem of problems) {
       console.error(`✗ ${problem}`);
     }
     return 1;

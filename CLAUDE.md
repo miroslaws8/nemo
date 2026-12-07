@@ -98,15 +98,15 @@ pnpm console:check                                 # server types (Nest) + web a
 pnpm console:build                                 # nemo-qa-console → console/server/dist and public/
 pnpm pack:packages                                 # both tarballs → packed/ (build both first)
 bash ci/pack-smoke.sh                              # build, pack, check the tarballs, install them in a new project and run it (and the console as npx runs it)
-pnpm release <version> [--dry]                     # both versions, the Dockerfile's NEMO_VERSION, the action's nemo-qa
+pnpm release <version> [--dry]                     # both versions, the Dockerfile's NEMO_VERSION, the action's nemo-qa, server.json
 pnpm console:docker                                # server console in Docker (packed tarballs, the demo as /project) → http://127.0.0.1:7359
 # The console image: the Dockerfile at the root, published as ghcr.io/miroslaws8/nemo-console
 # (console/deploy: a team's image FROM it, and reference manifests for Kubernetes)
 ```
 
-In a project (a user's, or `examples/demo`): `npx nemo init | check | install-browsers | env add | test |
+In a project (a user's, or `examples/demo`): `npx nemo init | check | agent | mcp | install-browsers | env add | test |
 validate | new | author | sweep | schema | skills | ui | report | console | ci …` (`nemo help`). Every command but
-`init`, `check`, `agent`, `install-browsers`, `report --dir`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
+`init`, `check`, `agent`, `mcp`, `install-browsers`, `report --dir`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
 `nemo check <url>` (`engine/check/`, `engine/scripts/check.ts`) runs nemo on any site with no config: discovery
 (a pure function over the start page's links, `discovery.ts`, plus a thin Playwright part, `browse.ts`) picks
 the pages, `project.ts` generates a project (one environment `site`, a profile per device: a profile's
@@ -129,6 +129,22 @@ inline `agent` step, `read_only`, never a flag for writes) run quietly; the pare
 PASS, 1 FAIL, 2 bad input/no key/no Hermes/start page, 3 not run, not finished, unsure or over `--budget`).
 Its providers are rows (`models.ts`: `OPENAI_API_KEY` → `QA_AI_OPENAI_KEY` in the run's environment only);
 its Hermes is the first of `hermes.ts`'s rows, else installed into the cache (`installHermes`).
+Both are callable functions (`runCheck`, `runAgent`: options, an `IRunIo` with the log, the spawner, the
+folder they write in and an AbortSignal); `main` keeps only the terminal's parts (--save, --keep, --open).
+`nemo mcp` (`engine/mcp/`, `engine/scripts/mcp.ts`; docs/guide.md → nemo mcp) serves them to coding agents
+over stdio with `@modelcontextprotocol/sdk` (exact version): a tool registry (`registry.ts`, one file per
+tool in `tools/`, `defineMcpTool`; inputs and outputs zod, the MCP schemas generated from them) of
+`nemo_check`, `nemo_agent`, `nemo_test`, `nemo_list_tests`, `nemo_validate`. stdout carries only the
+protocol: the entry sends `console.*` to stderr and every child runs piped (`spawn.ts`, its own process
+group, stopped on cancel: SIGINT, then SIGKILL). What the tools run is `IMcpRunners` (`runners.ts`;
+fakes in `server.unit.ts`, never a browser or a model there): check and agent in the server's process,
+the project's commands in a process per call (`nemo test` with `E2E_SUMMARY_JSON`, whose reporter
+`reporters/summary-reporter.ts` writes each failure's YAML file:line; `project-worker.ts` for list,
+validate and the run's target), since the engine caches a project per process. Heavy calls queue
+(`queue.ts`), `nemo_agent` spends at most `--max-spend` per process (`spend.ts`), `nemo_test` refuses a
+guarded or prod environment without `allow_prod`, and `blankResult` blanks every key, token or password
+of the server's environment out of every answer. `server.json` (repository only) is the MCP Registry's
+entry, `mcpName` in package.json its proof; `pnpm release` sets its versions.
 
 Packages: pnpm 10 (`npm install -g pnpm@latest-10`, no `packageManager`
 field) for this repository. Four projects, each with its own `pnpm-lock.yaml`: the root

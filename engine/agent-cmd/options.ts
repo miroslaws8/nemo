@@ -146,7 +146,7 @@ export function parseAgentOptions(
       error: "--device or --desktop: a phone, or the desktop screen",
     };
   }
-  const parsed = agentOptionsSchema.safeParse({
+  return readAgentOptions({
     url: positional[0],
     path: values.get("--path") ?? null,
     task: positional[1],
@@ -161,6 +161,13 @@ export function parseAgentOptions(
     save: values.get("--save") ?? null,
     keep: flags.has("--keep"),
   });
+}
+
+/** Options given as values (nemo mcp's nemo_agent), checked like the command line's. */
+export function readAgentOptions(
+  input: z.input<typeof agentOptionsSchema>
+): IAgentOptionsResult {
+  const parsed = agentOptionsSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,

@@ -68,6 +68,13 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
       run: async (argv) =>
         (await import("../scripts/agent.ts")).main(argv, spawner),
     },
+    mcp: {
+      summary:
+        "mcp [--max-spend 2.00]: an MCP server on stdio for coding agents (check, agent, the project's tests)",
+      // Its project, when a tool needs one, is the folder it starts in or the tool's `project`.
+      needsProject: false,
+      run: async (argv) => (await import("../scripts/mcp.ts")).main(argv),
+    },
     "install-browsers": {
       summary:
         "install-browsers [--with-deps]: Chromium of the Playwright nemo-qa runs",

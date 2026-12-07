@@ -23,6 +23,8 @@ import type {
   targetSchema,
   TEMPLATE_PARAM_TYPES,
 } from "../schema";
+import type { testListSchema } from "../mcp/project";
+import type { runSummarySchema } from "../reporters/run-summary";
 import type { skillFileSchema } from "../skill-schema";
 import type { INLINE_SAFETIES } from "../inline-agent";
 import type { aiCheckNoteSchema } from "../ai/check-note";
@@ -1478,3 +1480,255 @@ export interface IAgentHtmlInput {
   // The command that ran it, for the footer.
   command: string;
 }
+
+// What runs nemo check and nemo agent: the CLI on a terminal, or nemo mcp for a coding agent.
+
+/** Where a run writes, says what it does and is stopped: the terminal, or an MCP tool call. */
+export interface IRunIo {
+  // A progress line (the terminal's stdout; an MCP progress notification).
+  log: (line: string) => void;
+  // A warning or an error in words (the terminal's stderr).
+  warn: (line: string) => void;
+  // Starts Playwright (and whatever else the run needs).
+  spawner: ISpawner;
+  // The folder its reports go into; the paths it shows are relative to it.
+  cwd: string;
+  // Aborted: the run stops after the process it waits for (the spawner stops that one).
+  signal: AbortSignal | null;
+}
+
+/** What one run of nemo check made (engine/scripts/check.ts runCheck). */
+export interface ICheckRun {
+  exitCode: number;
+  report: ICheckReport;
+  results: ICheckResult[];
+  // The folder with each device's HTML report (nemo-check-report/ in io.cwd).
+  reportFolder: string;
+  // The one-file HTML report (--report), absolute; null: none was asked for.
+  reportFile: string | null;
+  // The generated project's files (--save writes them), and its folder when --keep kept it.
+  files: Record<string, string>;
+  keptProject: string | null;
+}
+
+/** What one run of nemo agent made (engine/scripts/agent.ts runAgent). */
+export interface IAgentRun {
+  exitCode: number;
+  // How it ended; null: it never started (no key, no Hermes), and `error` says why.
+  outcome: IAgentOutcome | null;
+  error: string | null;
+  // The one-file HTML report (--report), absolute; null: none.
+  reportFile: string | null;
+  // The generated project's files, the Hermes and the model it ran with (--save writes them).
+  files: Record<string, string>;
+  hermes: string | null;
+  choice: IAgentModelChoice | null;
+  keptProject: string | null;
+}
+
+/** What `nemo validate` found (engine/scripts/validate.ts): the runs each profile makes, the problems. */
+export interface IValidation {
+  lines: string[];
+  // Each once, most with the file:line they are about.
+  problems: string[];
+}
+
+/** A step of a test's last result, as the summary reporter reads it (engine/reporters/run-summary.ts). */
+export interface ISummaryStep {
+  title: string;
+  // Where it comes from: the YAML file and line for the engine's steps; null: not known.
+  file: string | null;
+  line: number | null;
+  // Its error's message; null: it did not fail.
+  error: string | null;
+  steps: ISummaryStep[];
+}
+
+/** A test as the summary reporter reads it: its last result. */
+export interface ISummaryTest {
+  project: string;
+  // Its YAML file (the `file` annotation); null: not a YAML test.
+  file: string | null;
+  suite: string;
+  title: string;
+  outcome: "skipped" | "expected" | "unexpected" | "flaky";
+  // The last result's first error; null: none.
+  error: string | null;
+  steps: ISummaryStep[];
+}
+
+/** What a run of the tests comes to (E2E_SUMMARY_JSON; nemo mcp's nemo_test). */
+export type IRunSummary = z.infer<typeof runSummarySchema>;
+
+// nemo mcp (engine/mcp/): nemo as an MCP server for coding agents.
+
+/** One tool call's cancellation and its progress (MCP progress notifications, when asked for). */
+export interface IMcpCallContext {
+  signal: AbortSignal;
+  progress: (message: string) => void;
+}
+
+/** What nemo_test runs: the project's tests on one environment and profile. */
+export interface IMcpTestInput {
+  root: string;
+  environment: string;
+  profile: string;
+  grep: string | null;
+}
+
+/** A run's environment and profile as the project's config resolves them (nemo_test's check). */
+export interface IMcpRunTarget {
+  environment: string;
+  profile: string;
+  baseUrl: string;
+  tiers: string[];
+  // Guarded, or named prod: a coding agent runs it only with allow_prod.
+  guarded: boolean;
+}
+
+/** What one nemo_test run made. */
+export interface IMcpTestRun {
+  exitCode: number;
+  // null: the run ended before its reporter wrote (a config that does not load).
+  summary: IRunSummary | null;
+  // The HTML report's index.html; null: none was written.
+  htmlReport: string | null;
+  // The run's last lines of output, for a run with no summary.
+  outputTail: string;
+}
+
+/** The project's suites and tests (nemo_list_tests). */
+export type IMcpTestList = z.infer<typeof testListSchema>;
+
+/** What the tools run: the engine's code (engine/mcp/runners.ts), or fakes in the unit tests. */
+export interface IMcpRunners {
+  check: (
+    options: ICheckOptions,
+    context: IMcpRunContext
+  ) => Promise<ICheckRun>;
+  agent: (
+    options: IAgentCmdOptions,
+    context: IMcpRunContext
+  ) => Promise<IAgentRun>;
+  target: (
+    root: string,
+    environment: string | null,
+    profile: string | null,
+    context: IMcpCallContext
+  ) => Promise<IMcpRunTarget>;
+  test: (input: IMcpTestInput, context: IMcpRunContext) => Promise<IMcpTestRun>;
+  listTests: (root: string, context: IMcpCallContext) => Promise<IMcpTestList>;
+  validate: (root: string, context: IMcpCallContext) => Promise<IValidation>;
+  // Screenshots (name → PNG file) as JPEG data URIs at most 900 px wide (check/screenshots.ts).
+  images: (files: ReadonlyMap<string, string>) => Promise<Map<string, string>>;
+}
+
+/** A run's context: the call's, plus the folder its reports go into. */
+export interface IMcpRunContext extends IMcpCallContext {
+  outputDir: string;
+}
+
+/** What the server is made of: injected, so the unit tests use fake runners and a short queue. */
+export interface IMcpServerDeps {
+  runners: IMcpRunners;
+  // The server's environment: the model keys nemo_agent needs (and blanks out of what it says).
+  env: NodeJS.ProcessEnv;
+  // The folder the server was started in: the project when a call names none.
+  cwd: string;
+  // Where each call's reports go (a folder per call inside).
+  outputRoot: string;
+  // What nemo_agent may spend in this process, in total.
+  maxSpendUsd: number;
+  // How long a heavy call waits for the one before it before it says busy.
+  queueWaitMs: number;
+  version: string;
+  // Where the server's log lines go (stderr; nowhere in the unit tests).
+  log: (line: string) => void;
+}
+
+/** What a tool answers (the SDK's CallToolResult). */
+export interface IMcpToolResult {
+  [key: string]: unknown;
+  content: (
+    | { type: "text"; text: string }
+    | { type: "image"; data: string; mimeType: string }
+  )[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+}
+
+/** What a tool's run gets: the call, the server's parts, and its own folder for reports. */
+export interface IMcpToolContext extends IMcpCallContext {
+  deps: IMcpServerDeps;
+  spend: IMcpSpend;
+  // A new folder for this call's reports.
+  outputDir: () => string;
+}
+
+/** What nemo_agent may still spend (engine/mcp/spend.ts). */
+export interface IMcpSpend {
+  remainingUsd: () => number;
+  spentUsd: () => number;
+  record: (usd: number) => void;
+}
+
+/** A tool as its file defines it: typed arguments (engine/mcp/define-tool.ts). */
+export interface IMcpToolDefinition<TArgs> {
+  name: string;
+  title: string;
+  // For a coding agent: when to use it, what it costs, what it returns.
+  description: string;
+  input: z.ZodType<TArgs>;
+  output: z.ZodType;
+  // One heavy call at a time (check, agent, test): the others wait in the queue.
+  heavy: boolean;
+  annotations: IMcpToolAnnotations;
+  run: (args: TArgs, context: IMcpToolContext) => Promise<IMcpToolResult>;
+}
+
+/** The MCP hints a client shows or acts on (the spec's ToolAnnotations). */
+export interface IMcpToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
+/** A tool as the registry holds it. */
+export interface IMcpTool {
+  name: string;
+  title: string;
+  description: string;
+  input: z.ZodType;
+  output: z.ZodType;
+  heavy: boolean;
+  annotations: IMcpToolAnnotations;
+  run: (args: unknown, context: IMcpToolContext) => Promise<IMcpToolResult>;
+}
+
+/** What a process nemo mcp started printed on stdout, and how it ended (engine/mcp/spawn.ts). */
+export interface ICapturedRun {
+  code: number;
+  stdout: string;
+}
+
+/** One heavy call at a time (engine/mcp/queue.ts). */
+export interface IMcpQueue {
+  // Runs `call` when the calls before it are done; busy() when that takes too long.
+  run: (
+    call: () => Promise<IMcpToolResult>,
+    signal: AbortSignal,
+    busy: () => IMcpToolResult
+  ) => Promise<IMcpToolResult>;
+}
+
+/** `nemo mcp`'s options (engine/mcp/options.ts). */
+export interface IMcpOptions {
+  // What nemo_agent may spend in this server process, in total.
+  maxSpendUsd: number;
+}
+
+/** `nemo mcp`'s arguments read, or why they cannot be. */
+export type IMcpOptionsResult =
+  | { ok: true; options: IMcpOptions }
+  | { ok: false; error: string };

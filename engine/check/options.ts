@@ -165,7 +165,7 @@ export function parseCheckOptions(
   const devices: ICheckDevice[] = CHECK_DEVICES.filter(
     (device) => !flags.has(SKIP_FLAGS[device])
   );
-  const parsed = checkOptionsSchema.safeParse({
+  return readCheckOptions({
     url: positional[0],
     pages: values.get("--pages") ?? DEFAULT_CHECK_PAGES,
     phoneDevice: values.get("--device") ?? DEFAULT_PHONE_DEVICE,
@@ -181,6 +181,13 @@ export function parseCheckOptions(
     keep: flags.has("--keep"),
     open: flags.has("--open"),
   });
+}
+
+/** Options given as values (nemo mcp's nemo_check), checked like the command line's. */
+export function readCheckOptions(
+  input: z.input<typeof checkOptionsSchema>
+): ICheckOptionsResult {
+  const parsed = checkOptionsSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,

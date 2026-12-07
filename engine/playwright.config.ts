@@ -109,6 +109,14 @@ if (paths.junitReport !== null) {
 if (paths.events !== null) {
   reporters.push([engineFile("reporters", "live-reporter")]);
 }
+// E2E_SUMMARY_JSON (nemo mcp's nemo_test): the counts and each failure's YAML file:line, as JSON.
+const summaryFile = process.env.E2E_SUMMARY_JSON?.trim() ?? "";
+if (summaryFile !== "") {
+  reporters.push([
+    engineFile("reporters", "summary-reporter"),
+    { outputFile: summaryFile },
+  ]);
+}
 
 export default defineConfig({
   testDir: ENGINE_DIRECTORY,

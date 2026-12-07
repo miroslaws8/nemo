@@ -25,9 +25,11 @@ import type {
   ICheckReport,
   ICheckReportContext,
   ICheckResult,
+  ICheckRun,
   ICheckSite,
   IInitResult,
   IProcessCommand,
+  IRunIo,
   ISpawner,
 } from "../types";
 
@@ -140,16 +142,15 @@ async function runDevice(
   site: ICheckSite,
   device: ICheckDevice,
   options: ICheckOptions,
-  spawner: ISpawner
+  io: IRunIo
 ): Promise<ICheckResult[]> {
-  console.log(
-    checkProgressLine(device, site.pages.length, options.phoneDevice)
-  );
+  io.log(checkProgressLine(device, site.pages.length, options.phoneDevice));
   const reports = path.join(root, "reports");
   fs.rmSync(reports, { recursive: true, force: true });
-  await spawner(
+  await io.spawner(
     checkRunCommand(root, device, process.env, options.report !== null)
   );
+  io.signal?.throwIfAborted();
   const results = readCheckResults(
     device,
     site.pages,
@@ -186,27 +187,29 @@ async function writeHtmlReport(
     screenshots: await compressScreenshots(files),
   });
   writeOutputFile(file, html);
-  console.log(
-    `One-file report: ${path.relative(process.cwd(), path.resolve(file))}`
-  );
 }
 
 // --json, --markdown, --badge and --badge-svg: the report as JSON, as the comment's Markdown and
 // as a badge, where they were asked for.
-function writeOutputs(options: ICheckOptions, report: ICheckReport): void {
+function writeOutputs(
+  options: ICheckOptions,
+  report: ICheckReport,
+  cwd: string
+): void {
+  const at = (file: string): string => path.resolve(cwd, file);
   if (options.json !== null) {
-    writeOutputFile(options.json, `${JSON.stringify(report, null, 2)}\n`);
+    writeOutputFile(at(options.json), `${JSON.stringify(report, null, 2)}\n`);
   }
   if (options.markdown !== null) {
-    writeOutputFile(options.markdown, checkMarkdown(report));
+    writeOutputFile(at(options.markdown), checkMarkdown(report));
   }
   if (options.badge !== null || options.badgeSvg !== null) {
     const badge = checkBadge(report);
     if (options.badge !== null) {
-      writeOutputFile(options.badge, `${JSON.stringify(badge)}\n`);
+      writeOutputFile(at(options.badge), `${JSON.stringify(badge)}\n`);
     }
     if (options.badgeSvg !== null) {
-      writeOutputFile(options.badgeSvg, badgeSvg(badge));
+      writeOutputFile(at(options.badgeSvg), badgeSvg(badge));
     }
   }
 }
@@ -229,19 +232,24 @@ function printSaved(folder: string, result: IInitResult): void {
   );
 }
 
-export async function main(argv: string[], spawner: ISpawner): Promise<number> {
-  const read = parseCheckOptions(argv);
-  if (!read.ok) {
-    console.error(`${read.error}\n\n${CHECK_USAGE}`);
-    return BAD_INPUT_EXIT_CODE;
-  }
-  const options = read.options;
+/**
+ * One check of `options` (the CLI's, or nemo mcp's): discovery, the generated project's runs,
+ * the reports. It writes into io.cwd and says what it does through io; --save, --keep and --open
+ * stay the CLI's (main).
+ */
+export async function runCheck(
+  options: ICheckOptions,
+  io: IRunIo
+): Promise<ICheckRun> {
   const ai = options.ai ? checkAiSettings(process.env) : null;
   if (options.ai && ai === null) {
-    console.warn(
+    io.warn(
       "--ai: no QA_AI_OPENAI_KEY or QA_AI_ANTHROPIC_KEY is set, so no AI questions are asked."
     );
   }
+  const reportFile =
+    options.report === null ? null : path.resolve(io.cwd, options.report);
+  const reportFolder = path.resolve(io.cwd, CHECK_REPORT_FOLDER);
 
   const context: ICheckReportContext = {
     version: packageVersion(),
@@ -253,20 +261,29 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
 
   let site: ICheckSite;
   try {
-    console.log(`Finding the pages of ${options.url} …`);
+    io.log(`Finding the pages of ${options.url} …`);
     site = await discoverSite(options.url, options.pages);
   } catch (error) {
     if (error instanceof StartPageError) {
-      console.error(error.message);
+      io.warn(error.message);
       const failed = failedCheckReport(context, error.message);
-      writeOutputs(options, failed);
-      if (options.report !== null) {
-        await writeHtmlReport(options.report, failed, []);
+      writeOutputs(options, failed, io.cwd);
+      if (reportFile !== null) {
+        await writeHtmlReport(reportFile, failed, []);
       }
-      return BAD_INPUT_EXIT_CODE;
+      return {
+        exitCode: BAD_INPUT_EXIT_CODE,
+        report: failed,
+        results: [],
+        reportFolder,
+        reportFile,
+        files: {},
+        keptProject: null,
+      };
     }
     throw error;
   }
+  io.signal?.throwIfAborted();
 
   const files = checkProjectFiles({
     site,
@@ -275,60 +292,96 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
     ai,
   });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-check-"));
-  writeFiles(root, files);
+  try {
+    writeFiles(root, files);
 
-  const results: ICheckResult[] = [];
-  for (const device of options.devices) {
-    results.push(...(await runDevice(root, site, device, options, spawner)));
-  }
+    const results: ICheckResult[] = [];
+    for (const device of options.devices) {
+      results.push(...(await runDevice(root, site, device, options, io)));
+    }
 
-  // The reports stay in the folder the check ran in; the project goes unless --keep.
-  const reportFolder = path.resolve(CHECK_REPORT_FOLDER);
-  fs.rmSync(reportFolder, { recursive: true, force: true });
-  const madeReports = path.join(root, CHECK_REPORT_FOLDER);
-  if (fs.existsSync(madeReports)) {
-    fs.cpSync(madeReports, reportFolder, { recursive: true });
-  }
-  const reportDirectories = options.devices
-    .map((device) => path.join(reportFolder, device))
-    .filter((folder) => fs.existsSync(folder));
-  const relative = (folder: string): string =>
-    path.relative(process.cwd(), folder) || ".";
-  const report = checkReport(
-    context,
-    site,
-    results,
-    reportDirectories.map(relative)
-  );
-  writeOutputs(options, report);
-  console.log(
-    formatSummary(
+    // The reports stay in the folder the check ran in; the project goes unless --keep.
+    fs.rmSync(reportFolder, { recursive: true, force: true });
+    const madeReports = path.join(root, CHECK_REPORT_FOLDER);
+    if (fs.existsSync(madeReports)) {
+      fs.cpSync(madeReports, reportFolder, { recursive: true });
+    }
+    const reportDirectories = options.devices
+      .map((device) => path.join(reportFolder, device))
+      .filter((folder) => fs.existsSync(folder));
+    const relative = (folder: string): string =>
+      path.relative(io.cwd, folder) || ".";
+    const report = checkReport(
+      context,
       site,
       results,
-      reportDirectories.map(
-        (folder) => `npx nemo-qa report --dir ${relative(folder)}`
-      )
-    ).join("\n")
-  );
-  if (options.report !== null) {
-    await writeHtmlReport(options.report, report, results);
+      reportDirectories.map(relative)
+    );
+    writeOutputs(options, report, io.cwd);
+    io.log(
+      formatSummary(
+        site,
+        results,
+        reportDirectories.map(
+          (folder) => `npx nemo-qa report --dir ${relative(folder)}`
+        )
+      ).join("\n")
+    );
+    if (reportFile !== null) {
+      await writeHtmlReport(reportFile, report, results);
+      io.log(`One-file report: ${relative(reportFile)}`);
+    }
+    const problems = results.filter((result) => result.outcome !== "passed");
+    return {
+      exitCode: problems.length === 0 ? 0 : PROBLEMS_EXIT_CODE,
+      report,
+      results,
+      reportFolder,
+      reportFile,
+      files,
+      keptProject: options.keep ? root : null,
+    };
+  } finally {
+    if (!options.keep) {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+}
+
+export async function main(argv: string[], spawner: ISpawner): Promise<number> {
+  const read = parseCheckOptions(argv);
+  if (!read.ok) {
+    console.error(`${read.error}\n\n${CHECK_USAGE}`);
+    return BAD_INPUT_EXIT_CODE;
+  }
+  const options = read.options;
+  const run = await runCheck(options, {
+    log: (line) => console.log(line),
+    warn: (line) => console.error(line),
+    spawner,
+    cwd: process.cwd(),
+    signal: null,
+  });
+  if (run.report.error !== null) {
+    return run.exitCode;
   }
 
   if (options.save !== null) {
     const folder = path.resolve(options.save);
-    printSaved(folder, writeGeneratedProject(folder, files, packageVersion()));
+    printSaved(
+      folder,
+      writeGeneratedProject(folder, run.files, packageVersion())
+    );
   }
-  if (options.keep) {
-    console.log(`\nThe generated project: ${root}`);
-  } else {
-    fs.rmSync(root, { recursive: true, force: true });
+  if (run.keptProject !== null) {
+    console.log(`\nThe generated project: ${run.keptProject}`);
   }
 
-  const problems = results.filter((result) => result.outcome !== "passed");
   if (options.open) {
     // The report of the first device with a problem, else the first one.
-    const device = problems[0]?.device ?? options.devices[0] ?? FIRST_DEVICE;
-    const folder = path.join(reportFolder, device);
+    const problem = run.results.find((result) => result.outcome !== "passed");
+    const device = problem?.device ?? options.devices[0] ?? FIRST_DEVICE;
+    const folder = path.join(run.reportFolder, device);
     if (fs.existsSync(folder)) {
       await spawner({
         program: process.execPath,
@@ -338,5 +391,5 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
       });
     }
   }
-  return problems.length === 0 ? 0 : PROBLEMS_EXIT_CODE;
+  return run.exitCode;
 }

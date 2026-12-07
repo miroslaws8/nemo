@@ -38,10 +38,12 @@ import type {
   IAgentCmdOptions,
   IAgentModelChoice,
   IAgentOutcome,
+  IAgentRun,
   IAgentScreenshot,
   IHermesProbes,
   IInitResult,
   IProcessCommand,
+  IRunIo,
   ISpawner,
 } from "../types";
 
@@ -118,8 +120,11 @@ function readJson(file: string): unknown {
 
 // The screenshots moved out of the temporary project into ./nemo-agent-report (replaced each
 // run); a folder that cannot be written (a read-only cwd) is said, and the run goes on.
-function keepScreenshots(shots: IAgentScreenshot[]): IAgentScreenshot[] {
-  const folder = path.resolve(AGENT_REPORT_FOLDER);
+function keepScreenshots(
+  shots: IAgentScreenshot[],
+  io: IRunIo
+): IAgentScreenshot[] {
+  const folder = path.resolve(io.cwd, AGENT_REPORT_FOLDER);
   try {
     fs.rmSync(folder, { recursive: true, force: true });
     if (shots.length === 0) {
@@ -135,15 +140,13 @@ function keepScreenshots(shots: IAgentScreenshot[]): IAgentScreenshot[] {
       return [{ name: shot.name, file: kept }];
     });
   } catch (error) {
-    console.warn(
-      `Could not keep the screenshots in ${folder}: ${messageOf(error)}`
-    );
+    io.warn(`Could not keep the screenshots in ${folder}: ${messageOf(error)}`);
     return [];
   }
 }
 
-function relative(file: string): string {
-  return path.relative(process.cwd(), file) || ".";
+function relative(file: string, cwd: string = process.cwd()): string {
+  return path.relative(cwd, file) || ".";
 }
 
 async function writeHtmlReport(
@@ -203,8 +206,9 @@ function hermesBinary(
   env: NodeJS.ProcessEnv,
   probes: IHermesProbes,
   options: IAgentCmdOptions,
-  choice: IAgentModelChoice
-): string | null {
+  choice: IAgentModelChoice,
+  io: IRunIo
+): { binary: string } | { error: string } {
   const alternatives = (): string =>
     hermesAlternatives({
       version: packageVersion(),
@@ -214,20 +218,132 @@ function hermesBinary(
     });
   const resolved = resolveHermes(env, probes);
   if (resolved.kind === "found") {
-    return resolved.binary;
+    return { binary: resolved.binary };
   }
   if (resolved.kind === "unavailable") {
-    console.error(`${resolved.reason}.\n${alternatives()}`);
-    return null;
+    return { error: `${resolved.reason}.\n${alternatives()}` };
   }
-  console.error(
+  io.warn(
     `Hermes Agent is not installed: installing it once into ${resolved.home} (it needs git, curl and Python 3.11+, and takes about two minutes; its progress follows)…`
   );
   try {
-    return installHermes(env);
+    return { binary: installHermes(env) };
   } catch (error) {
-    console.error(`${messageOf(error)}.\n${alternatives()}`);
-    return null;
+    return { error: `${messageOf(error)}.\n${alternatives()}` };
+  }
+}
+
+function notStarted(error: string): IAgentRun {
+  return {
+    exitCode: BAD_INPUT_EXIT_CODE,
+    outcome: null,
+    error,
+    reportFile: null,
+    files: {},
+    hermes: null,
+    choice: null,
+    keptProject: null,
+  };
+}
+
+/**
+ * One run of the agent with `options` (the CLI's, or nemo mcp's): the model and Hermes, the
+ * generated project's run, its outcome with the key blanked out, the screenshots and the report,
+ * written into io.cwd. --save and --keep's message stay the CLI's (main).
+ */
+export async function runAgent(
+  options: IAgentCmdOptions,
+  io: IRunIo,
+  env: NodeJS.ProcessEnv = process.env,
+  probes: IHermesProbes = MACHINE_PROBES
+): Promise<IAgentRun> {
+  const choice = chooseAgentModel(env, options.model);
+  if (typeof choice === "string") {
+    return notStarted(choice);
+  }
+  const hermes = hermesBinary(env, probes, options, choice, io);
+  if ("error" in hermes) {
+    return notStarted(hermes.error);
+  }
+
+  const files = agentProjectFiles({
+    options,
+    provider: choice.provider,
+    model: choice.model,
+    usdPerMillion: choice.usdPerMillion,
+  });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-agent-"));
+  try {
+    writeFiles(root, files);
+    io.log(
+      `nemo agent: ${new URL(
+        options.path,
+        options.baseUrl
+      ).toString()} on ${deviceWords(options.device)}, ${
+        choice.model
+      }, at most $${options.budgetUsd.toFixed(2)}`
+    );
+    io.log("Opening the page and starting the agent…");
+    // The temporary project's and the home's paths, short in everything it shows.
+    const display = (text: string): string =>
+      shortPaths(text, { project: root, home: os.homedir() });
+    const progress = new AgentProgress(
+      root,
+      (line) => io.log(line),
+      display,
+      process.stdout.isTTY === true
+    );
+    progress.start();
+    try {
+      await io.spawner(
+        agentRunCommand(root, agentRunEnvironment(env, choice, hermes.binary))
+      );
+    } finally {
+      progress.stop();
+    }
+    io.signal?.throwIfAborted();
+
+    const outcome = mapOutcomeText(
+      blankOutcome(
+        agentOutcome(
+          readAgentTest(readJson(path.join(root, "reports", "results.json"))),
+          options.budgetUsd
+        ),
+        [choice.key]
+      ),
+      display
+    );
+    const kept = {
+      ...outcome,
+      screenshots: keepScreenshots(outcome.screenshots, io),
+    };
+    const reportFile =
+      options.report === null ? null : path.resolve(io.cwd, options.report);
+    if (reportFile !== null) {
+      await writeHtmlReport(reportFile, options, kept, root, display);
+    }
+    io.log(
+      formatAgentSummary(kept, {
+        screenshots: kept.screenshots.map((shot) =>
+          relative(shot.file, io.cwd)
+        ),
+        report: reportFile === null ? null : relative(reportFile, io.cwd),
+      }).join("\n")
+    );
+    return {
+      exitCode: AGENT_EXIT_CODES[kept.verdict],
+      outcome: kept,
+      error: null,
+      reportFile,
+      files,
+      hermes: hermes.binary,
+      choice,
+      keptProject: options.keep ? root : null,
+    };
+  } finally {
+    if (!options.keep) {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   }
 }
 
@@ -243,97 +359,41 @@ export async function main(
     return BAD_INPUT_EXIT_CODE;
   }
   const options = read.options;
-  const choice = chooseAgentModel(env, options.model);
-  if (typeof choice === "string") {
-    console.error(choice);
-    return BAD_INPUT_EXIT_CODE;
-  }
-  const hermes = hermesBinary(env, probes, options, choice);
-  if (hermes === null) {
-    return BAD_INPUT_EXIT_CODE;
-  }
-
-  const files = agentProjectFiles({
-    options,
-    provider: choice.provider,
-    model: choice.model,
-    usdPerMillion: choice.usdPerMillion,
-  });
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-agent-"));
   // Ctrl-C reaches Playwright too, which stops the agent; this process then tidies up.
   const ignoreInterrupt = (): void => undefined;
+  process.on("SIGINT", ignoreInterrupt);
+  let run: IAgentRun;
   try {
-    writeFiles(root, files);
-    console.log(
-      `nemo agent: ${new URL(
-        options.path,
-        options.baseUrl
-      ).toString()} on ${deviceWords(options.device)}, ${
-        choice.model
-      }, at most $${options.budgetUsd.toFixed(2)}`
+    run = await runAgent(
+      options,
+      {
+        log: (line) => console.log(line),
+        warn: (line) => console.error(line),
+        spawner,
+        cwd: process.cwd(),
+        signal: null,
+      },
+      env,
+      probes
     );
-    console.log("Opening the page and starting the agent…");
-    // The temporary project's and the home's paths, short in everything it shows.
-    const display = (text: string): string =>
-      shortPaths(text, { project: root, home: os.homedir() });
-    const progress = new AgentProgress(
-      root,
-      (line) => console.log(line),
-      display,
-      process.stdout.isTTY === true
-    );
-    process.on("SIGINT", ignoreInterrupt);
-    progress.start();
-    try {
-      await spawner(
-        agentRunCommand(root, agentRunEnvironment(env, choice, hermes))
-      );
-    } finally {
-      progress.stop();
-      process.off("SIGINT", ignoreInterrupt);
-    }
-
-    const outcome = mapOutcomeText(
-      blankOutcome(
-        agentOutcome(
-          readAgentTest(readJson(path.join(root, "reports", "results.json"))),
-          options.budgetUsd
-        ),
-        [choice.key]
-      ),
-      display
-    );
-    const kept = {
-      ...outcome,
-      screenshots: keepScreenshots(outcome.screenshots),
-    };
-    if (options.report !== null) {
-      await writeHtmlReport(options.report, options, kept, root, display);
-    }
-    console.log(
-      formatAgentSummary(kept, {
-        screenshots: kept.screenshots.map((shot) => relative(shot.file)),
-        report:
-          options.report === null
-            ? null
-            : relative(path.resolve(options.report)),
-      }).join("\n")
-    );
-    if (options.save !== null) {
-      const folder = path.resolve(options.save);
-      printSaved(
-        folder,
-        writeGeneratedProject(folder, files, packageVersion()),
-        choice,
-        hermes
-      );
-    }
-    return AGENT_EXIT_CODES[kept.verdict];
   } finally {
-    if (options.keep) {
-      console.log(`\nThe generated project: ${root}`);
-    } else {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    process.off("SIGINT", ignoreInterrupt);
   }
+  if (run.error !== null) {
+    console.error(run.error);
+    return run.exitCode;
+  }
+  if (options.save !== null && run.choice !== null && run.hermes !== null) {
+    const folder = path.resolve(options.save);
+    printSaved(
+      folder,
+      writeGeneratedProject(folder, run.files, packageVersion()),
+      run.choice,
+      run.hermes
+    );
+  }
+  if (run.keptProject !== null) {
+    console.log(`\nThe generated project: ${run.keptProject}`);
+  }
+  return run.exitCode;
 }
