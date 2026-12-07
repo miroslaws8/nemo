@@ -168,6 +168,7 @@ browser with an OpenAI or Anthropic model, marks what is wrong on its screenshot
 it spent. On its own it is an agent check; as a step (`agent: qa-landing-mobile`, or
 `agent: { do, fail_if, checks }` written in the test) it works in the test's signed-in browser,
 and the engine blocks every write of a read-only one ([Agent steps](docs/guide.md#agent-steps)).
+With `crystallize: true` what it did becomes a plain YAML test, verified by a run of its own.
 
 </td>
 </tr>
@@ -282,6 +283,13 @@ it spent (a few cents; `--budget` caps it, $0.50 by default) and its screenshots
 agent.html` puts them into one file to send anyone. The first run installs Hermes into
 `~/.cache/nemo-hermes` (it needs git, curl and Python 3.11+; nemo's Docker image has Hermes
 already). Every option: [nemo agent](docs/guide.md#nemo-agent-the-ai-agent-on-any-site).
+
+**The agent explores, the tests guard.** Add `--crystallize` and nemo turns what the agent did
+and verified into an ordinary YAML test: the clicks and typing the page saw, the texts and URL it
+confirmed as assertions, its yes-answered checks as `ai_check`. It keeps the test only if a plain
+run of it passes, then writes it into your project (or `./nemo-crystallized/`), never over a test.
+From then on it runs on every deploy with no agent: deterministic, and free but for a cheap judge
+call per `ai_check` ([Crystallized tests](docs/guide.md#crystallized-tests-the-agent-explores-the-tests-guard)).
 
 ### Use it from your coding agent
 

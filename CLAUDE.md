@@ -131,6 +131,9 @@ Its providers are rows (`models.ts`: `OPENAI_API_KEY` → `QA_AI_OPENAI_KEY` in 
 its Hermes is the first of `hermes.ts`'s rows, else installed into the cache (`installHermes`).
 Both are callable functions (`runCheck`, `runAgent`: options, an `IRunIo` with the log, the spawner, the
 folder they write in and an AbortSignal); `main` keeps only the terminal's parts (--save, --keep, --open).
+`--crystallize` sets the generated step's `crystallize: true`; `agent-cmd/crystallize.ts` places the
+test it made (the named file, `--save`'s project, the cwd's project with tier `ai` on that site, else
+`./nemo-crystallized/`), never over a file.
 `nemo mcp` (`engine/mcp/`, `engine/scripts/mcp.ts`; docs/guide.md → nemo mcp) serves them to coding agents
 over stdio with `@modelcontextprotocol/sdk` (exact version): a tool registry (`registry.ts`, one file per
 tool in `tools/`, `defineMcpTool`; inputs and outputs zod, the MCP schemas generated from them) of
@@ -221,6 +224,19 @@ commit's packages do not install, never reads it as a missing feature. It reads 
   skill's safety): a blocked write is an `ai review` note, never only the prompt; the guard comes
   off when the step ends, thrown or not. The step is never `observesOnly` and never replayed; one that cannot run passes with a `not_run` note and `ai review`. Its result is
   the `agent` note (`agentNoteSchema`), shown on the step's row.
+- Crystallizing (`engine/crystallize/`, docs/guide.md → Crystallized tests): an `agent` step with
+  `crystallize: true` records what the agent does from the page's side (`capture.ts`: the
+  recorder's `readElementFacts`, `locatorCandidates` and `findsOnlyMarked`, never a fork and never
+  Hermes's words; no second path for Hermes), only while Hermes runs (off when the step ends, thrown
+  or not). Once the agent passed, `prepare.ts` simplifies it and grounds the assertions against the
+  final page; `yaml.spec.ts` then runs `step.ts` once the test's steps passed (it runs steps, which
+  the agent step cannot import): a fresh context of the same browser, the agent's write guard,
+  dropping a failing assertion at most `MAX_DROPS` times, an `ai_check` not judged pass counting as
+  failing. Never a red test, never over a test (a proposal `<test>.crystallized.yaml`, the run's
+  folder in a console; `nemo agent` places a new file, `writeNew`), a password's value never read,
+  secrets (`secretValues`) never written; nothing in it changes the step's outcome. What came of it
+  is the `crystallized` annotation (`engine/crystallize/note.ts`, zod only: the web app bundles it),
+  shown on the step's row with "Keep as a test" (the test editor, saved through the store).
 - Unit tests are `engine/**/*.unit.ts`, `console/server/**/*.unit.mts`, `scripts/**/*.unit.mts` and `check/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
 
 ## Engine code (TypeScript)

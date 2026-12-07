@@ -264,6 +264,7 @@ engine's (60 turns, 15 minutes and a minute's grace).
 | `--report file.html` | ONE self-contained HTML file: the task, the URL, the device, the model, the verdict and the spend, the steps, the checks, the notes, the agent's report and every screenshot (JPEG, at most 900px wide, embedded; no request leaves the file) |
 | `--save dir` | also writes the project it made into `dir`, as `nemo check --save` does (never overwrites a file): the agent's test as `tests/ai/agent.test.yaml` |
 | `--keep` | keeps the temporary project and prints where it is |
+| `--crystallize [file.test.yaml]` | once the agent passes, turns what it did into a YAML test, verified by a plain run ([Crystallized tests](#crystallized-tests-the-agent-explores-the-tests-guard)): into the file named (never over one that is there), else `--save`'s `tests/agent/`, else the project you run it in (when it has the tier `ai` and an environment on that site), else `./nemo-crystallized/` |
 
 **The model and its key.** With `OPENAI_API_KEY` (or `QA_AI_OPENAI_KEY`) it runs `gpt-6-luna`,
 else with `ANTHROPIC_API_KEY` (or `QA_AI_ANTHROPIC_KEY`) `claude-haiku-5-5`; OpenAI when both are
@@ -311,7 +312,7 @@ one in full. Chromium must be there once: `npx nemo-qa install-browsers`.
 | Tool | Inputs | What it returns |
 |---|---|---|
 | `nemo_check` | `url`, `pages` (10, at most 50), `phone` (true), `desktop` (true), `device` (`Pixel 7`) | `nemo check`'s outcome as Markdown (the table and what is wrong, as the pull request comment has it), the same as JSON in the structured content (the `--json` report, its report folders absolute, plus `htmlReport`), and the path of the one-file HTML report with every page's screenshot. No key, no cost |
-| `nemo_agent` | `url`, `task`, `path`, `device` (`Pixel 7`) or `desktop` (false), `fail_if` ([]), `checks` ([]), `budget_usd` (0.50) | the verdict (`pass`, `fail`, `review`: not sure, did not finish or over the budget; `error`: the start page failed) and why, each check's answer, the notes, the spend, the HTML report's path, what the server may still spend, and up to 3 of the agent's screenshots as images (JPEG, at most 900 px wide), the marked ones first |
+| `nemo_agent` | `url`, `task`, `path`, `device` (`Pixel 7`) or `desktop` (false), `fail_if` ([]), `checks` ([]), `budget_usd` (0.50), `crystallize` (false) | the verdict (`pass`, `fail`, `review`: not sure, did not finish or over the budget; `error`: the start page failed) and why, each check's answer, the notes, the spend, the HTML report's path, what the server may still spend, and up to 3 of the agent's screenshots as images (JPEG, at most 900 px wide), the marked ones first; with `crystallize`, the [crystallized test](#crystallized-tests-the-agent-explores-the-tests-guard)'s YAML and its file in the call's folder (`nemo-crystallized/`), or why there is none |
 | `nemo_test` | `grep`, `env`, `profile`, `project`, `allow_prod` (false) | passed, failed, flaky and skipped; each failed test with the YAML `file:line` of the step that failed (a template's, when it failed inside one), the step and its error, shortened; the HTML report's path |
 | `nemo_list_tests` | `project` | the suites and tests with their tier and tags, the environments (guarded ones marked) and the profiles: what `grep`, `env` and `profile` can be |
 | `nemo_validate` | `project` | `nemo validate`: valid or not, each problem with the `file:line` it is about, and what each environment and profile runs |
@@ -1235,6 +1236,7 @@ tester would, with the skill's checks, screenshots and report.
     checks:                   # yes/no questions it answers on a screenshot it takes (optional)
       - Is every price readable, with nothing cut off?
     safety: read_only         # the default; records_activity needs side_effects, as in a skill
+    crystallize: true         # once it passes: a YAML test of what it did, verified (optional)
 ```
 
 The demo's `tests/agent-landing.test.yaml` is the example of a skill by name: `goto: /`, then
@@ -1383,6 +1385,92 @@ E2E_ENV=demo E2E_PROFILE=post-deploy QA_HERMES=<path to hermes> \
 
 One run of the demo took about three minutes, the home's first preparation included, saved 5
 screenshots and cost about 8 cents on GPT-6 Luna.
+
+## Crystallized tests: the agent explores, the tests guard
+
+An agent run costs a few cents and is never quite the same twice; a YAML test is free and
+deterministic, but someone has to write it. Crystallizing joins them: after the agent passed, nemo
+turns what it did and verified into an ordinary YAML test, and keeps it only if a plain run of it
+passes. From then on that test runs on every deploy with no agent; the agent goes back only where
+it fails, or to new ground.
+
+```bash
+npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing page, check prices are readable" --crystallize
+# … the agent's run, as without it …
+# PASS: nothing in fail_if happened
+# Crystallized: nemo-crystallized/open-the-mobile-menu-and-go-to-the-pricing-page-check.test.yaml (2 steps, 3 checks), verified: passed
+```
+
+- **`nemo agent … --crystallize [file]`** writes the test where [the option](#nemo-agent-the-ai-agent-on-any-site)
+  says: a file of its own, never over one that is there (a default name gets `-2`, `-3`…; a file
+  you name that is there is refused).
+- **An `agent` step with `crystallize: true`** (a skill by name or written in the test) writes a
+  proposal next to its test, `<test>.crystallized.yaml` (`tests/ai/landing.crystallized.yaml`
+  beside `tests/ai/landing.test.yaml`; in a console's run, the run's folder): it never edits the
+  test, and a `.crystallized.yaml` is not a test file, so it does not run until you save it as one.
+  What came of it is the test's `crystallized` annotation.
+- **`nemo_agent` with `crystallize: true`** ([nemo mcp](#nemo-mcp-nemo-for-your-coding-agent))
+  returns the test's YAML and its file, for the coding agent to add to the project.
+- **The console:** an agent step that crystallized says so on its row, and **Keep as a test** opens
+  the verified test in the test editor (its path beside the test it came from), saved through the
+  test store like [Write with AI](#writing-a-test-with-ai): never over a test that is there.
+
+**What the test is made of.**
+
+1. *What the agent did, as the page saw it.* While Hermes works, the engine watches the test's
+   page, not Hermes's words: a listener in the page reads each clicked element and each field
+   typed in at that moment with the [recorder](#test-store)'s own code, and the locator is chosen
+   by its rules (test id, role and name, label, placeholder, text; CSS last), within its landmark
+   (`in: banner`, `in: navigation`…) so a link the header and the footer both have is found once.
+   Navigations come from the browser. Clicks, typing (one `fill` per field) and Enter, Tab and Escape become
+   `click`, `fill` and `press`; scrolls and screenshots are not steps. A password field's value is
+   never read, and a value holding a key, token or password of the environment is left out.
+2. *Simplified.* A navigation right after a click is the click's doing; going to where the page
+   already is (untouched since it loaded), a page left untouched, and a dead end (a click that led
+   away and straight back) are dropped; typing in one field is one `fill`.
+3. *What it verified, as assertions, best first.* A text the agent quoted that the final page
+   shows exactly once becomes `expect_visible`, the final path it named `expect_url`, and on a
+   phone, when sideways scrolling was a `fail_if` or a check, `expect_fits_width` (each checked
+   against the final page first). Each check it answered yes becomes an `ai_check` (one cheap
+   judge call per run). Its `fail_if`: errors, 404 and 5xx are the error check every test ends
+   with; what is left is one `ai_check` ("Is the page free of these problems: …?").
+4. *Verified.* Once the test's own steps passed, the crystallized test (its steps before the agent
+   step, then these) runs as a plain test in a fresh context of the same browser: the same
+   environment and device, under the same write guard (crystallizing adds no writes: a step that
+   writes keeps nothing). A failing assertion is dropped and it runs again, at most twice; a
+   failing step that is not an assertion, or a third failure, keeps nothing, and the summary says
+   why. An `ai_check` not judged pass is dropped like a failing one: AI never turns a red test
+   green. Never a red test.
+5. *Where it came from.* Its header says it was crystallized from an agent run, on which date, by
+   which model, the task, the agent's verdict and what was dropped; its tags add `crystallized`.
+
+```yaml
+# Crystallized by nemo 0.3.0 from an agent run on 2026-12-07, model gpt-6-luna.
+# Task: open the mobile menu and go to the pricing page, check prices are readable
+# The agent's verdict: PASS
+# Verified: a plain run of this test passed.
+# It replays what the agent did, with no agent: deterministic, and free but for its 1 ai_check
+#  step (one judge call each).
+suite: The agent on edplay.ai
+tier: ai
+tags: [agent, crystallized]
+tests:
+  - name: open the mobile menu and go to the pricing page, check prices are readable
+    steps:
+      - goto: /
+      - click: { button: Open menu, in: banner }
+      - click: { role: link, name: Pricing, in: navigation }
+      - expect_url: { contains: /pricing }
+      - expect_fits_width: true
+      - ai_check: "Is the page free of these problems: something a user would see as broken; …?"
+```
+
+**What it does not crystallize (yet).** An agent check (Hermes's own browser, not the test's: the
+engine cannot watch it); an agent step inside a template, in a test with `each` rows, or after
+another agent step (its verification would run the agent again); an agent that did not pass, or a
+test that failed after it. Each says why in its `crystallized` note (and on the console's row).
+What the verification's `ai_check` steps spend counts in the run's budget and in `nemo agent`'s
+spend.
 
 ## Writing a test with AI
 
