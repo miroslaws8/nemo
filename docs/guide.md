@@ -1416,9 +1416,12 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
   you name that is there is refused). With `--save`, the saved project's agent test does not
   crystallize again on each run.
 - **An `agent` step with `crystallize: true`** (a skill by name or written in the test) writes a
-  proposal next to its test, `<test>.crystallized.yaml` (`tests/ai/landing.crystallized.yaml`
-  beside `tests/ai/landing.test.yaml`; in a console's run, the run's folder): it never edits the
-  test, and a `.crystallized.yaml` is not a test file, so it does not run until you save it as one.
+  proposal next to its test, one per test and agent step: `<file>.<test>.crystallized.yaml`
+  (`tests/ai/landing.opens-the-menu.crystallized.yaml` beside `tests/ai/landing.test.yaml` for its
+  test "Opens the menu"; in a console's run, the run's folder). It never edits the test, never
+  writes over a file that is there (a proposal you edited stays; the next one gets `-2`) nor
+  through a link, and a `.crystallized.yaml` is not a test file, so it does not run until you save
+  it as one.
   What came of it is the test's `crystallized` annotation. A console hands a stored test with one
   only to a commit whose `nemo-qa` knows it (`crystallize` in its console protocol); an older
   branch's run leaves it out, with a note on the run.

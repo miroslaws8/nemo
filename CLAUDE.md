@@ -232,8 +232,9 @@ commit's packages do not install, never reads it as a missing feature. It reads 
   final page; `yaml.spec.ts` then runs `step.ts` once the test's steps passed (it runs steps, which
   the agent step cannot import): a fresh context of the same browser, the agent's write guard,
   dropping a failing assertion at most `MAX_DROPS` times, an `ai_check` not judged pass counting as
-  failing. Never a red test, never over a test (a proposal `<test>.crystallized.yaml`, the run's
-  folder in a console; `nemo agent` places a new file, `writeNew`), a password's value never read,
+  failing. Never a red test, never over a file (a proposal `<file>.<test>.crystallized.yaml` per
+  test and agent step, the run's folder in a console, `writeProposal`; `nemo agent` places a new
+  file, `writeNew`: both `wx`, never through a link), a password's value never read,
   secrets (`secretValues`) never written; nothing in it changes the step's outcome. What came of it
   is the `crystallized` annotation (`engine/crystallize/note.ts`, zod only: the web app bundles it),
   shown on the step's row with "Keep as a test" (the test editor, saved through the store). A

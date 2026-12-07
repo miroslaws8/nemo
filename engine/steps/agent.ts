@@ -93,7 +93,7 @@ const objectArgsSchema = z
       .boolean()
       .optional()
       .describe(
-        "Once the agent passes, turn what it did and verified into a plain YAML test, kept only if a run of its own passes: a proposal next to this test (<test>.crystallized.yaml), never over it."
+        "Once the agent passes, turn what it did and verified into a plain YAML test, kept only if a run of its own passes: a proposal next to this test (<file>.<test>.crystallized.yaml), never over a file there."
       ),
     ...INLINE_AGENT_FIELDS,
   })

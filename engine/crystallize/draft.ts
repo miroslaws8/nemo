@@ -206,10 +206,49 @@ export function draftYaml(
   )}`;
 }
 
-/** Where an agent step's proposal goes: next to its test (`<test>.crystallized.yaml`). */
-export function proposalPath(testFile: string): string {
+const SLUG_LENGTH = 60;
+
+// A test's title as a file name's part: "Opens the menu" → "opens-the-menu".
+function slugOfTitle(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, SLUG_LENGTH)
+    .replace(/-+$/g, "");
+  return slug === "" ? "test" : slug;
+}
+
+/**
+ * Where an agent step's proposal goes: next to its test, one per test and agent step
+ * (`<file>.<test>.crystallized.yaml`; the n-th agent step's, past the first, `-agent-<n>`).
+ */
+export function proposalPath(
+  testFile: string,
+  testTitle: string,
+  agentStep: number
+): string {
   const base = testFile.replace(/\.test\.ya?ml$/, "").replace(/\.ya?ml$/, "");
-  return `${base}${PROPOSAL_SUFFIX}`;
+  const step = agentStep > 1 ? `-agent-${agentStep}` : "";
+  return `${base}.${slugOfTitle(testTitle)}${step}${PROPOSAL_SUFFIX}`;
+}
+
+const MAX_PROPOSAL_TRIES = 100;
+
+/**
+ * Writes a proposal as a new file: `file`, else the next free name beside it (`-2`, `-3`…). Never
+ * over a file there (one the person edited stays), never through a link (`wx` creates the file
+ * itself, or fails). Returns the file written.
+ */
+export function writeProposal(file: string, text: string): string {
+  for (let tries = 0; tries < MAX_PROPOSAL_TRIES; tries += 1) {
+    const candidate = freshFile(file);
+    if (writeNew(candidate, text)) {
+      return candidate;
+    }
+  }
+  throw new Error(`no free name beside ${file}`);
 }
 
 /**
@@ -217,7 +256,16 @@ export function proposalPath(testFile: string): string {
  * that is there.
  */
 export function freshFile(file: string): string {
-  if (!fs.existsSync(file)) {
+  // A link is there too, even one that leads nowhere.
+  const taken = (candidate: string): boolean => {
+    try {
+      fs.lstatSync(candidate);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!taken(file)) {
     return file;
   }
   const folder = path.dirname(file);
@@ -227,7 +275,7 @@ export function freshFile(file: string): string {
   const extension = match?.[2] ?? "";
   for (let number = 2; ; number += 1) {
     const candidate = path.join(folder, `${stem}-${number}${extension}`);
-    if (!fs.existsSync(candidate)) {
+    if (!taken(candidate)) {
       return candidate;
     }
   }

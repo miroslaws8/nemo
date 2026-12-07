@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { devices, test, type Browser, type TestInfo } from "@playwright/test";
 import { stringify } from "yaml";
@@ -27,6 +26,7 @@ import {
   draftYaml,
   failedStepWhy,
   proposalPath,
+  writeProposal,
 } from "./draft";
 import { STORED_LABEL, takeQueued, testFilePath } from "./prepare";
 import { holdsSecret } from "./simplify";
@@ -43,14 +43,23 @@ import { verifyDraft } from "./verify";
 const ACTION_TIMEOUT_MS = 15_000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
 
-// Where the proposal goes: the run's folder when there is one (the console), else next to the test.
-function proposalFile(label: string, agentStep: number): string {
+// Where the proposal goes: the run's folder when there is one (the console), else next to the
+// test; one per test and agent step.
+function proposalFile(
+  label: string,
+  testTitle: string,
+  agentStep: number
+): string {
   const runDir = runPaths().runDir;
   if (runDir !== null) {
-    const name = proposalPath(path.basename(label.replace(STORED_LABEL, "$1")));
-    return path.join(runDir, "crystallized", `${agentStep}-${name}`);
+    const name = proposalPath(
+      path.basename(label.replace(STORED_LABEL, "$1")),
+      testTitle,
+      agentStep
+    );
+    return path.join(runDir, "crystallized", name);
   }
-  return testFilePath(proposalPath(label));
+  return testFilePath(proposalPath(label, testTitle, agentStep));
 }
 
 // The ai_check notes a verification run added, in order: the first not judged pass, by its index
@@ -270,9 +279,10 @@ async function crystallizeOne(
       refuse("it would hold a key, token or password");
       return;
     }
-    const file = proposalFile(label, input.agentStep);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, yaml);
+    const file = writeProposal(
+      proposalFile(label, testInfo.title, input.agentStep),
+      yaml
+    );
     await testInfo
       .attach(`crystallized-${input.agentStep}.yaml`, {
         body: yaml,

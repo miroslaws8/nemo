@@ -24,6 +24,7 @@ import {
   provenanceHeader,
   sourceOfStep,
   writeNew,
+  writeProposal,
 } from "./draft";
 import {
   finalPageOf,
@@ -594,10 +595,47 @@ describe("the crystallized file", () => {
         freshFile(file),
         path.join(folder, "tests", "agent", "pricing-2.test.yaml")
       );
-      assert.equal(
-        proposalPath("tests/ai/agent.test.yaml"),
-        "tests/ai/agent.crystallized.yaml"
-      );
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test("a proposal per test and agent step, next to its test; never over a file there, never through a link", () => {
+    assert.equal(
+      proposalPath("tests/ai/agent.test.yaml", "Opens the menu", 1),
+      "tests/ai/agent.opens-the-menu.crystallized.yaml"
+    );
+    assert.equal(
+      proposalPath("tests/ai/agent.test.yaml", "Opens the menu", 3),
+      "tests/ai/agent.opens-the-menu-agent-3.crystallized.yaml"
+    );
+    assert.notEqual(
+      proposalPath("tests/ai/agent.test.yaml", "Reads the prices", 1),
+      proposalPath("tests/ai/agent.test.yaml", "Opens the menu", 1)
+    );
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "nemo-crystal-"));
+    try {
+      const file = path.join(folder, "agent.menu.crystallized.yaml");
+      assert.equal(writeProposal(file, "first"), file);
+      // One the person edited since stays as it is: the next goes beside it.
+      fs.writeFileSync(file, "edited");
+      const second = writeProposal(file, "second");
+      assert.equal(second, path.join(folder, "agent.menu.crystallized-2.yaml"));
+      assert.equal(fs.readFileSync(file, "utf8"), "edited");
+      assert.equal(fs.readFileSync(second, "utf8"), "second");
+      // A link where the proposal goes is never written through.
+      const target = path.join(folder, "elsewhere.txt");
+      fs.writeFileSync(target, "kept");
+      const linked = path.join(folder, "agent.linked.crystallized.yaml");
+      fs.symlinkSync(target, linked);
+      const written = writeProposal(linked, "proposal");
+      assert.notEqual(written, linked);
+      assert.equal(fs.readFileSync(target, "utf8"), "kept");
+      assert.equal(fs.readFileSync(written, "utf8"), "proposal");
+      const dangling = path.join(folder, "agent.dangling.crystallized.yaml");
+      fs.symlinkSync(path.join(folder, "nowhere.txt"), dangling);
+      assert.notEqual(writeProposal(dangling, "proposal"), dangling);
+      assert.equal(fs.existsSync(path.join(folder, "nowhere.txt")), false);
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
     }
