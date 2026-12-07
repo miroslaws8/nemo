@@ -11,6 +11,7 @@ and AI agents that check your app like a tester, alone or as a step of a test.</
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
   <a href="https://github.com/miroslaws8/nemo/actions/workflows/validate.yml"><img src="https://github.com/miroslaws8/nemo/actions/workflows/validate.yml/badge.svg" alt="Validate" /></a>
   <a href="https://www.npmjs.com/package/nemo-qa"><img src="https://img.shields.io/npm/v/nemo-qa?label=nemo-qa&logo=npm" alt="nemo-qa on npm" /></a>
+  <a href="https://www.npmjs.com/package/nemo-qa"><img src="https://img.shields.io/npm/dm/nemo-qa?label=downloads&logo=npm" alt="nemo-qa downloads a month" /></a>
   <img src="https://img.shields.io/github/package-json/dependency-version/miroslaws8/nemo/@playwright/test?label=Playwright&logo=playwright&color=2EAD33" alt="Playwright version" />
   <img src="https://img.shields.io/badge/node-22%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22 or newer" />
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome" /></a>
@@ -195,6 +196,23 @@ check, or inside a test as an agent step; CI installs it only for a run whose te
 ## Quick start
 
 > **Requirements:** Node.js 22 or newer, and npm, pnpm or yarn.
+
+### Try it on your site
+
+```bash
+npx nemo-qa install-browsers                 # Chromium, once per machine
+npx nemo-qa check https://your-site.com      # its pages on a desktop and on a phone, no config
+```
+
+`nemo check` opens your site, takes the start page and the pages its navigation links to (10 in
+all; `--pages 20` for more), and checks each one on a desktop screen and on an emulated Pixel 7:
+error pages, errors in the console, 4xx/5xx answers of your site's own requests and, on the phone,
+anything that scrolls sideways. It only opens pages: no clicks, no forms, two at a time. You get
+a line per page and device, and an HTML report in `./nemo-check-report/`.
+`--save ./qa` keeps the project it made, to run again with `npx nemo test` and grow into a real
+suite. Every option: [nemo check](docs/guide.md#nemo-check-any-site-no-config).
+
+### A project of your own
 
 ```bash
 mkdir qa && cd qa

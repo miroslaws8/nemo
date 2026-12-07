@@ -8,6 +8,21 @@ You need about 10 minutes. Steps 1–5 need no accounts and no keys.
 
 The rest of the documentation is [the guide](guide.md): read it once this page works.
 
+> **Only want to see what nemo finds on your site?** With Node.js 22 (step 1), one command, no
+> project and no config:
+>
+> ```bash
+> npx nemo-qa install-browsers              # Chromium, once per machine
+> npx nemo-qa check https://your-site.com
+> ```
+>
+> It checks the start page and the pages it links to (10 in all) on a desktop screen and on a
+> phone, and prints a line per page: `✓`, or `✗` with the first problem (an error page, a console
+> error, a failed request of your site, a page wider than the phone). The HTML report is in
+> `./nemo-check-report/` (`npx nemo-qa report --dir nemo-check-report/phone`). `--save ./qa`
+> keeps the project it made: `cd qa && npm install && npx nemo test` runs it again, and from
+> there the steps below apply. More: [the guide → nemo check](guide.md#nemo-check-any-site-no-config).
+
 ---
 
 ## 1. Install Node.js (once per machine)

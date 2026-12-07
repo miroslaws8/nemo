@@ -22,7 +22,8 @@ Node.js 22 or newer. Your tests live in a **project**: a folder with `nemo.confi
 with only `e2e.config.yaml` is read too, so an older checkout can migrate), anywhere — a
 repository of its own, or a folder such as `qa/` in the app's repository. `nemo` finds it from
 the current folder upward, so it works from any folder inside it; `NEMO_ROOT` names it
-explicitly. Run anywhere else, every command but `init`, `help` and `--version` says
+explicitly. Run anywhere else, every command but `init`, `check`, `install-browsers`,
+`report --dir`, `help` and `--version` says
 `no nemo.config.yaml here or above (<folder>): run \`npx nemo init\`` and exits 1.
 
 ```bash
@@ -62,6 +63,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | Command | What it does |
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
+| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
@@ -72,7 +74,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | `nemo schema` | writes the editor's JSON Schemas into `.nemo/schema/` |
 | `nemo skills` | writes each Hermes skill's `SKILL.md` from its `skill.yaml` |
 | `nemo ui [--env e] [--profile p]` | Playwright's UI mode for one environment |
-| `nemo report` | opens the last run's HTML report |
+| `nemo report [--dir folder]` | opens the last run's HTML report; `--dir` the one in a folder (`nemo check`'s), in or out of a project |
 | `nemo console [--port p] [--check]` | the [QA Console](#qa-console) for this project |
 | `nemo record` | a recording session for the QA console (the console starts it: NDJSON on stdin) |
 | `nemo ci <command>` | what CI runs (below) |
@@ -96,6 +98,65 @@ login and no data; `device: Pixel 7`), with its tests, a template, data and the 
 `qa-landing-mobile`. `npx nemo init --example` copies it into your folder; `npx nemo test` then
 runs it with no `.env`. In nemo's repository it uses the working tree's packages (`link:../..`),
 and `pnpm demo` builds them and runs it.
+
+### nemo check: any site, no config
+
+```bash
+npx nemo-qa install-browsers                  # Chromium, once per machine
+npx nemo-qa check https://your-site.com       # anywhere: no project, no config, no .env
+```
+
+`nemo check <url>` runs nemo on any site in one command. It opens the start page in Chromium on a
+desktop screen and takes the links of the same site (`www.` and the bare domain are one site),
+the navigation's first (`nav`, `header`, `footer`, `[role=navigation]`), then the rest in the
+page's order. Hashes and queries are dropped and each path counts once; files (`.pdf`, `.zip`,
+images…), `mailto:`, `tel:`, `javascript:`, sign-out paths and `/api/` paths are skipped. It goes
+no deeper than the start page: the start page plus up to `--pages - 1` more (10 in all by default,
+at most 50). A page that redirects to another origin is listed as not checked.
+
+It then writes a nemo project for those pages into a temporary folder and runs it through the
+engine like `nemo test`, desktop first, then phone (`--device`, default `Pixel 7`). Each page is
+one test that only opens it (`goto`); on the phone it also checks that nothing scrolls sideways
+(`expect_fits_width`). Every test ends with the error check, here with the monitor's
+`console_errors` and `site_errors` on: an error page or message, errors in the console and
+uncaught exceptions, and 4xx/5xx answers of the site's own origin. It is read-only (no clicks, no
+typing, no forms), loads two pages at a time, retries nothing and keeps Playwright's own User-Agent.
+Run inside a project, it ignores the project.
+
+```
+nemo check: https://example.com
+  ✓ desktop  /
+  ✗ desktop  /blog     404 GET /assets/hero.webp (+1 more)
+  ✓ phone    /
+  ✗ phone    /pricing  The page is 96px wider than the window (412px), so it scrolls sideways. …
+
+2 problems: 2 of 4 checks passed (2 pages).
+Report: npx nemo-qa report --dir nemo-check-report/desktop
+        npx nemo-qa report --dir nemo-check-report/phone
+```
+
+It prints a line per page and device (`✓`, or `✗` with the first problem in plain words), the
+counts, and how to open the HTML reports, one per device, which it leaves in
+`./nemo-check-report/` (replaced on the next check); `--open` opens one (the first device with a
+problem) when it is done. The exit code is 0 with no problems, 1 with problems, 2 for bad input
+(not a web address, a start page that does not load, no Chromium).
+
+| Option | What it does |
+|---|---|
+| `--pages n` | how many pages, the start page included (default 10, 1–50) |
+| `--device "iPhone 15"` | the phone the phone run emulates (a Playwright device name; default `Pixel 7`) |
+| `--no-phone`, `--no-desktop` | leave a run out |
+| `--ai` | also asks the AI judge whether anything on each page looks broken (`ai_check`), with `QA_AI_OPENAI_KEY` or `QA_AI_ANTHROPIC_KEY` set; without either it says so and asks nothing |
+| `--save dir` | also writes the project it made into `dir`, like `nemo init` (never overwrites a file; adds `nemo.plugins.ts`, `.gitignore`, `.env.example`, `.vscode`, and a `package.json` naming `nemo-qa` of its own version, not installed) |
+| `--keep` | keeps the temporary project and prints where it is |
+| `--open` | opens the HTML report at the end |
+
+The saved project has one environment, `site` (the origin the start page landed on, no
+`credentials`), a read-only tier and a profile per device: `desktop` runs tier `smoke`
+(`tests/desktop.test.yaml`), and `phone` runs tier `phone` (`tests/phone.test.yaml`, which adds
+`expect_fits_width`) with the profile's `device`. `cd dir && npm install && npx nemo test` runs
+the desktop profile (the default), and `E2E_PROFILE=phone npx nemo test` the phone. From there it
+is a project like any other: add tests, an environment with an account, CI.
 
 ## CI (GitHub Actions)
 
@@ -900,11 +961,11 @@ project with only `e2e.config.yaml`, the name before the packages, is read the s
 |---|---|
 | `environments` | `base_url`, `api_url`, `credentials` prefix (left out: a public site, tested signed out — no login, no setups, no `track`); `login` how the login project signs in (`path` where it starts, `submit` its button's name, `done` the path the app lands on once signed in); `api_token_cookie` the session cookie whose token the API takes as a Bearer header; `device` a Playwright device its tests run as (`Pixel 7`, `iPhone 15`: screen, user agent, touch); `tests` its own folder under `tests/` (the others leave that folder out); optional `allowed_tiers` to keep tiers off an environment, `guarded: true` to ask for a confirmation before interactive runs (`nemo ui`, the console), `branch` the server console tests it from (default `develop`), `local_only: true` for one only a developer's machine reaches (the app on localhost: the server console neither shows nor runs it), `login_origin` the origin of its sign-in page (the console's agent checks put the QA account into Hermes's vault for it), `agent_checks` the Hermes skills CI has the console run there after a deploy and on a schedule, `skill_channel` / `test_channel` which version of a stored skill or test it runs (`latest`, the default, or `prod`: the one an operator promoted), `ai: false` no AI there, `author_writes: true` where `nemo author` may send forms ([Writing a test with AI](#writing-a-test-with-ai)) |
 | `tiers` | per tier: `workers`, `retries`, `needs` (tiers that must pass first), `read_only`, `agent` (its tests may use [agent steps](#agent-steps)) |
-| `profiles` | which tiers one run includes, `global_timeout`, `ai: false` (no AI in its runs) |
+| `profiles` | which tiers one run includes, `global_timeout`, `device` (a Playwright device its runs use in place of the environment's: one site on a desktop and on a phone), `ai: false` (no AI in its runs) |
 | `default_profile` | the profile of a bare run |
 | `safety` | `data_prefix` (the title prefix of everything the tests create), `protected_titles` (never deleted) |
 | `cleanup` | `on_pass` / `on_fail` / `on_interrupt`: `delete` or `keep` the data a test created |
-| `error_monitor` | `auto_check` (end every test with the error check), `ignore` (regexes of known, accepted errors) |
+| `error_monitor` | `auto_check` (end every test with the error check), `ignore` (regexes of known, accepted errors); off unless set: `console_errors` (errors in the page's console and uncaught exceptions also count), `site_errors` (every 4xx/5xx answer of `base_url`'s origin counts, not only the API's 5xx/401/403) |
 | `sweeper` | `older_than`, `max_deletes` for `nemo sweep` |
 | `ai` | the models AI features use (`models`) and their roles: `judge`, `author`, `agent`, with `budget_usd_per_run` ([AI](#ai)) |
 
@@ -1257,7 +1318,8 @@ at its YAML line.
 
 **Error check.** Every test ends with it (`error_monitor.auto_check`); it fails the test on a
 403/404 page, an error message on the page, an error toast or alert, an API 5xx/401/403 response,
-or the app leaving for the login page. Accept a known error with a regex in
+or the app leaving for the login page; with `error_monitor.console_errors` also console errors and
+uncaught exceptions, with `site_errors` every 4xx/5xx of the site's own origin. Accept a known error with a regex in
 `error_monitor.ignore` instead of switching the check off.
 
 **API rate limit.** The API answers 429 past 300 requests a minute per user, and every test boots
