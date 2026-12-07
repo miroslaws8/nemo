@@ -4,8 +4,11 @@
 
 <h1>nemo</h1>
 
-<p><strong>End-to-end QA for web apps: tests in YAML, a live console for the team,<br />
-and AI agents that check your app like a tester, alone or as a step of a test.</strong></p>
+<p><strong>End-to-end tests for web apps, written in YAML and run by Playwright.<br />
+Record them by clicking through your live site, let an AI agent test your app like a human
+tester, and run it all from a console your team shares.</strong></p>
+
+<p>Try it on your own site, no config: <code>npx nemo-qa check https://your-site.com</code></p>
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
@@ -34,12 +37,19 @@ and AI agents that check your app like a tester, alone or as a step of a test.</
 
 <br />
 
-nemo runs end-to-end tests against your **deployed** environments (staging, prod, a public
-site on a phone). You write tests in **YAML**, and **Playwright Test** runs them. The
-**console** lets the team start runs, watch them live, then stop, retry and clean up, and write
-tests without git: from blocks, by clicking through the site while it records, or with AI. In **agent checks**, an LLM agent goes through the app like a tester and
-reports PASS / FAIL with marked-up screenshots; an **agent step** hands it the page in the middle
-of a YAML test, in the test's own signed-in browser.
+nemo tests web apps where they are **deployed** (staging, prod, a public site on a phone). A test
+is a short **YAML** file, not code, and **Playwright Test** runs it. Write it by hand, build it
+from blocks, or **record** it: click through the live site in the console and each click becomes
+a step. An **AI agent** goes through your app the way a human tester would, on its own or as a
+step in the middle of a test, and reports PASS / FAIL with the problems marked on its screenshots.
+The **console** is where the team starts runs, watches them live, retries, cleans up and writes
+tests without git. Before you write anything, `npx nemo-qa check https://your-site.com` opens
+your pages on a desktop and on a phone and lists what is broken: error pages, console errors,
+failed requests, pages that scroll sideways.
+
+<p align="center">
+  <img src="docs/assets/check.gif" alt="A terminal: npx nemo-qa check https://edplay.ai --pages 5 finds five pages, checks each on a desktop and on a phone, and reports no problems: 10 checks passed" width="860" />
+</p>
 
 Built at [Edplay](https://edplay.ai), where it tests Edplay's own apps, and shared as open source
 for everyone who tests web apps.
@@ -163,14 +173,41 @@ and the engine blocks every write of a read-only one ([Agent steps](docs/guide.m
 </picture>
 </details>
 
-<details>
+<details open>
 <summary><strong>See the test builder</strong>: a test recorded by tapping through the site on a phone</summary>
 <br />
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/test-builder-dark.webp" />
-  <img src="docs/assets/test-builder-light.webp" alt="The console's test editor on the Builder tab: Go to and Click blocks on the left, the live site on a phone recording on the right, its menu opened by the recorded tap" width="900" />
-</picture>
+<img src="docs/assets/record.gif" alt="The console's test editor: Record on the demo environment opens the live site on a phone beside the blocks; a tap on the menu becomes a Click on the button Open menu, a tap on a link becomes a Click on the link Workforce Intelligence" width="900" />
 </details>
+
+## How it compares
+
+As of December 2026, from each project's docs and repository:
+
+| | nemo | Playwright | Maestro | Midscene |
+|---|---|---|---|---|
+| Tests written in | YAML | code (TS, JS, Python, Java, .NET) | YAML flows | JS/TS SDK or YAML |
+| Web | yes | yes | beta, Chromium only | yes, plus Android, iOS, HarmonyOS, desktop |
+| Record by clicking | yes, in the console | yes (codegen) | yes (Maestro Studio: free, closed source) | no (unverified) |
+| AI writes a test from a description | yes, kept only if it passes a run | partly: generator agent, through your coding agent (since 1.56) | partly: through Maestro MCP and your coding agent | partly: through your coding agent (Skills) |
+| AI assertions on the page | yes, any model | none built in | partly: `assertWithAI`, experimental, needs Maestro Cloud | yes (`aiAssert`, any model) |
+| An AI agent tests the app | yes | partly: the planner explores and writes a plan, the healer fixes tests | no (unverified) | partly: `aiAct` goal-based flows |
+| Team console | self-hosted: live runs, retry, cleanup, roles, OAuth | no: HTML report and trace viewer (paid cloud: Azure Playwright Workspaces) | paid cloud (Maestro Cloud) | no: an HTML report per run |
+| License | Apache-2.0 | Apache-2.0 | Apache-2.0 (CLI) | MIT |
+
+[Shortest](https://github.com/antiwork/shortest) (tests as plain-English strings, run on
+Playwright) is left out: its last release on npm was 0.4.9, on 2025-04-01.
+
+Where nemo is weaker: it is a new project with no community yet, and it tests the web only, in
+Playwright's browsers (a phone is an emulated device, not a native app). Its AI features need a
+model key, and agent checks need Hermes Agent installed.
+
+<sub>Sources: Playwright [test agents](https://playwright.dev/docs/test-agents) and
+[release notes](https://playwright.dev/docs/release-notes) · Maestro
+[web support](https://docs.maestro.dev/platform-support/web-desktop-browser) and
+[assertWithAI](https://docs.maestro.dev/api-reference/commands/assertwithai) · Midscene
+[repository](https://github.com/web-infra-dev/midscene) and
+[YAML scripts](https://midscenejs.com/automate-with-scripts-in-yaml) ·
+[Shortest](https://github.com/antiwork/shortest).</sub>
 
 ## How it works
 
