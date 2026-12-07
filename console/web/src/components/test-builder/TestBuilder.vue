@@ -6,12 +6,7 @@ import {
   finishRecording,
   recordingPlace,
 } from "@shared/recorded-steps";
-import {
-  addTest,
-  replaceRaw,
-  setHeader,
-  setStepField,
-} from "@shared/test-blocks";
+import { addTest, setStepField } from "@shared/test-blocks";
 import type {
   IRecordedChange,
   IRecordingMessage,
@@ -20,39 +15,43 @@ import type {
   IStepValue,
 } from "@shared/types";
 import { CircleDotIcon, PlusIcon } from "@lucide/vue";
-import { computed, provide, ref, useId } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+} from "vue";
 import DisabledReason from "@/components/DisabledReason.vue";
 import NoteBanner from "@/components/NoteBanner.vue";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { RECORDING_HIGHLIGHT, useRecording } from "@/composables/useRecording";
 import { newStepValue } from "@/composables/useTestBuilder";
 import type { ITestBuilder } from "@/composables/useTestBuilder";
 import { mayStartRuns } from "@/state/access";
 import { consoleConfig } from "@/state/config";
-import type { IPickedElement, IRecordingNote } from "@/types";
+import type { IPickedElement, IRecordingNote, IStepPlace } from "@/types";
+import AddStepBar from "./AddStepBar.vue";
+import AddStepMenu from "./AddStepMenu.vue";
 import BuilderTest from "./BuilderTest.vue";
 import CheckChoice from "./CheckChoice.vue";
-import RawBlock from "./RawBlock.vue";
 import RecordDialog from "./RecordDialog.vue";
 import RecorderScreen from "./RecorderScreen.vue";
-import StepPalette from "./StepPalette.vue";
+import TestSettings from "./TestSettings.vue";
 
-// The test file as blocks (the editor's Builder tab): the header (suite, tier, tags), the parts it
-// keeps as written, each test with its steps, and the palette that adds a step after the selected
-// one. A blank file, or a header with no tests, offers the palette alone: the first block makes
-// the first test. A file that is not YAML shows only where it is wrong.
+// The test file as blocks (the editor's Builder tab): the file's settings folded to one line, then
+// the steps in a column that scrolls on its own, each test's steps one line each, and at its foot
+// the add bar, always in view: Add a step (or `/`) opens the add menu, its chips add the steps used
+// most, and a step goes after the selected one ("+ step here" between steps: at that place). The
+// added step opens with what it does. ↑/↓ on a step's line move the selection, Enter opens it. A
+// blank file, or a header with no tests, starts with the add bar alone: the first step makes the
+// first test. A file that is not YAML shows only where it is wrong. While a recording goes, its
+// screen stands beside the steps (below them on a narrow screen); `recording` tells the page.
 
 const props = defineProps<{ builder: ITestBuilder }>();
-const ids = { suite: useId(), tier: useId(), tags: useId() };
+const emit = defineEmits<{ recording: [on: boolean] }>();
 
 const outline = computed(() => {
   const result = props.builder.outline.value;
@@ -62,19 +61,9 @@ const failure = computed(() => {
   const result = props.builder.outline.value;
   return result.state === "error" ? result : null;
 });
-const tiers = computed(() => {
-  const named = consoleConfig.value?.tiers.map((tier) => tier.name) ?? [];
-  const current = outline.value?.header.tier ?? "";
-  return current === "" || named.includes(current)
-    ? named
-    : [...named, current];
-});
 const fileRaw = computed(
   () =>
     outline.value?.raw.filter((part) => !part.key.startsWith("tests.")) ?? []
-);
-const headerProblems = computed(() =>
-  props.builder.problemsOf({ kind: "header" })
 );
 const paletteLabel = computed(() => {
   const selection = props.builder.selection.value;
@@ -84,34 +73,23 @@ const paletteLabel = computed(() => {
     ? "Add a step at the end of the test"
     : "Add a step after the selected one";
 });
-
-function inputText(event: Event): string {
-  return event.target instanceof HTMLInputElement ? event.target.value : "";
-}
-
-function setSuite(event: Event): void {
-  const suite = inputText(event).trim();
-  if (suite !== "" && suite !== outline.value?.header.suite) {
-    props.builder.edit((text) => setHeader(text, "suite", suite));
-  }
-}
-
-function setTier(tier: string): void {
-  if (tier !== outline.value?.header.tier) {
-    props.builder.edit((text) => setHeader(text, "tier", tier));
-  }
-}
-
-function setTags(event: Event): void {
-  const tags = inputText(event)
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== "");
-  const current = outline.value?.header.tags ?? [];
-  if (tags.join("\n") !== current.join("\n")) {
-    props.builder.edit((text) => setHeader(text, "tags", tags));
-  }
-}
+const stepCount = computed(
+  () =>
+    outline.value?.tests.reduce((sum, test) => sum + test.steps.length, 0) ?? 0
+);
+const countWords = computed(() => {
+  const tests = outline.value?.tests.length ?? 0;
+  const steps = `${stepCount.value} ${
+    stepCount.value === 1 ? "step" : "steps"
+  }`;
+  return tests > 1 ? `${tests} tests · ${steps}` : steps;
+});
+const showsSteps = computed(
+  () =>
+    outline.value !== null ||
+    failure.value === null ||
+    props.builder.canStart.value
+);
 
 function addNewTest(): void {
   const next = outline.value?.tests.length ?? 0;
@@ -120,9 +98,127 @@ function addNewTest(): void {
   }
 }
 
-function add(form: IStepForm): void {
-  props.builder.insertAfterSelection([newStepValue(form)]);
+// The add menu: where its step goes (undefined: after the selection).
+const menuOpen = ref(false);
+const menuPlace = ref<IStepPlace | undefined>(undefined);
+const list = ref<HTMLElement | null>(null);
+
+function openMenu(place?: IStepPlace): void {
+  menuPlace.value = place;
+  menuOpen.value = true;
 }
+
+function add(form: IStepForm, place?: IStepPlace): void {
+  if (props.builder.insertAfterSelection([newStepValue(form)], place)) {
+    props.builder.selection.value = {
+      ...props.builder.selection.value,
+      open: true,
+      help: true,
+    };
+  }
+}
+
+function addFromMenu(form: IStepForm): void {
+  add(form, menuPlace.value);
+  menuPlace.value = undefined;
+}
+
+// The selected step stays in view of the steps' own scroll.
+watch(
+  () => props.builder.selection.value,
+  async () => {
+    await nextTick();
+    list.value
+      ?.querySelector('[data-builder="step"][data-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }
+);
+
+// Every step in order, across the file's tests: what ↑/↓ walk.
+const stepOrder = computed(
+  () =>
+    outline.value?.tests.flatMap((test) =>
+      test.steps.map((step) => ({ test: test.index, step: step.index }))
+    ) ?? []
+);
+
+const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
+async function listKey(event: KeyboardEvent): Promise<void> {
+  const line = event.target;
+  if (
+    !(line instanceof HTMLElement) ||
+    line.dataset.builder !== "step-line" ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return;
+  }
+  const selection = props.builder.selection.value;
+  if (event.key === "Escape" && selection.open === true) {
+    event.preventDefault();
+    props.builder.selection.value = {
+      test: selection.test,
+      step: selection.step,
+    };
+    return;
+  }
+  const move = MOVES[event.key];
+  if (move === undefined) {
+    return;
+  }
+  event.preventDefault();
+  const order = stepOrder.value;
+  const current = order.findIndex(
+    (place) => place.test === selection.test && place.step === selection.step
+  );
+  const next = order[Math.min(Math.max(current + move, 0), order.length - 1)];
+  if (next === undefined) {
+    return;
+  }
+  props.builder.selection.value = { test: next.test, step: next.step };
+  await nextTick();
+  list.value
+    ?.querySelector<HTMLElement>(
+      `[data-builder="step"][data-test="${next.test}"][data-step="${next.step}"] [data-builder="step-line"]`
+    )
+    ?.focus();
+}
+
+// `/` opens the add menu, unless the key is someone's typing: in a field, in a dialog, or on the
+// recording's screen (which sends keys to the site).
+function typing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest(
+        'input, textarea, select, [role="dialog"], [data-builder="record-screen"]'
+      ) !== null)
+  );
+}
+
+function slash(event: KeyboardEvent): void {
+  if (
+    event.key !== "/" ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    menuOpen.value ||
+    !showsSteps.value ||
+    typing(event.target) ||
+    document.querySelector('[role="dialog"][data-state="open"]') !== null
+  ) {
+    return;
+  }
+  event.preventDefault();
+  openMenu();
+}
+
+onMounted(() => document.addEventListener("keydown", slash));
+onBeforeUnmount(() => document.removeEventListener("keydown", slash));
 
 // Recording (Builder → Record): the steps the person does on the live site go in after the selected
 // block; a recording ends with the error check every test needs.
@@ -143,6 +239,10 @@ const recordingOn = computed(
     recording.state.value === "starting" ||
     recording.state.value === "recording"
 );
+const screenShown = computed(
+  () => recordingOn.value && recording.started.value !== null
+);
+watch(screenShown, (shown) => emit("recording", shown), { immediate: true });
 const recordReason = computed((): string | null => {
   const info = consoleConfig.value?.recording;
   if (info === undefined || !info.available) {
@@ -294,14 +394,14 @@ function chooseCheck(step: IStepValue): void {
 <template>
   <div
     :class="
-      recordingOn && recording.started.value !== null
-        ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]'
+      screenShown
+        ? 'grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]'
         : ''
     "
   >
     <div
-      v-if="recordingOn && recording.started.value !== null"
-      class="order-first lg:order-last"
+      v-if="screenShown && recording.started.value !== null"
+      class="lg:order-last"
     >
       <div class="space-y-2 lg:sticky lg:top-4">
         <RecorderScreen
@@ -323,7 +423,7 @@ function chooseCheck(step: IStepValue): void {
         }}</NoteBanner>
       </div>
     </div>
-    <div class="space-y-4" data-builder="root">
+    <div class="order-first min-w-0 space-y-3" data-builder="root">
       <NoteBanner v-if="ending !== null" tone="flaky" alert
         >The recording ended: {{ ending }}</NoteBanner
       >
@@ -353,189 +453,129 @@ function chooseCheck(step: IStepValue): void {
         builder.editError.value
       }}</NoteBanner>
 
-      <template v-if="failure !== null">
-        <template v-if="builder.canStart.value">
-          <p class="text-sm text-muted-foreground">
-            This file has no tests yet. Add its first step; what is written
-            stays as it is.
-          </p>
-          <StepPalette
-            :forms="builder.catalog.palette"
-            :label="paletteLabel"
-            @add="add"
-          >
-            <DisabledReason v-slot="{ describedBy }" :reason="recordReason">
-              <Button
-                size="sm"
-                variant="ghost"
-                :disabled="recordReason !== null || recordingOn"
-                :aria-describedby="describedBy"
-                data-builder="record"
-                @click="recordOpen = true"
-              >
-                <CircleDotIcon aria-hidden="true" />
-                Record
-              </Button>
-            </DisabledReason>
-          </StepPalette>
+      <NoteBanner
+        v-if="!showsSteps && failure !== null"
+        tone="fail"
+        data-builder="error"
+      >
+        <template v-if="failure.line !== null">
+          The YAML has an error at line {{ failure.line }}: fix it in the YAML
+          tab.
+          <span class="text-muted-foreground">{{ failure.message }}</span>
         </template>
-        <NoteBanner v-else tone="fail" data-builder="error">
-          <template v-if="failure.line !== null">
-            The YAML has an error at line {{ failure.line }}: fix it in the YAML
-            tab.
-            <span class="text-muted-foreground">{{ failure.message }}</span>
-          </template>
-          <template v-else>
-            {{ failure.message
-            }}{{
-              failure.message.includes("YAML tab")
-                ? ""
-                : ": fix it in the YAML tab."
-            }}
-          </template>
-        </NoteBanner>
-      </template>
-
-      <template v-else-if="outline === null">
-        <p class="text-sm text-muted-foreground">
-          A new test starts with its first step.
-        </p>
-        <StepPalette
-          :forms="builder.catalog.palette"
-          :label="paletteLabel"
-          @add="add"
-        >
-          <DisabledReason v-slot="{ describedBy }" :reason="recordReason">
-            <Button
-              size="sm"
-              variant="ghost"
-              :disabled="recordReason !== null || recordingOn"
-              :aria-describedby="describedBy"
-              data-builder="record"
-              @click="recordOpen = true"
-            >
-              <CircleDotIcon aria-hidden="true" />
-              Record
-            </Button>
-          </DisabledReason>
-        </StepPalette>
-      </template>
+        <template v-else>
+          {{ failure.message
+          }}{{
+            failure.message.includes("YAML tab")
+              ? ""
+              : ": fix it in the YAML tab."
+          }}
+        </template>
+      </NoteBanner>
 
       <template v-else>
+        <TestSettings
+          v-if="outline !== null"
+          :builder="builder"
+          :header="outline.header"
+          :raw="fileRaw"
+        />
+
         <section
-          class="space-y-3 rounded-lg border p-3"
-          :class="headerProblems.length > 0 ? 'border-fail' : ''"
-          aria-label="Suite"
-          data-builder="header"
+          class="flex flex-col rounded-lg border bg-card"
+          aria-label="Steps"
+          data-builder="steps"
         >
-          <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
-            <div class="space-y-1">
-              <Label :for="ids.suite" class="text-xs text-muted-foreground"
-                >Suite</Label
+          <div class="flex items-center gap-2 border-b px-3 py-1.5">
+            <h2
+              class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+            >
+              Steps
+            </h2>
+            <span
+              v-if="outline !== null"
+              class="text-xs text-muted-foreground"
+              data-builder="step-count"
+              >{{ countWords }}</span
+            >
+            <div class="ml-auto flex items-center gap-1">
+              <Button
+                v-if="outline !== null"
+                size="xs"
+                variant="ghost"
+                data-builder="add-test"
+                @click="addNewTest"
               >
-              <Input
-                :id="ids.suite"
-                :key="`suite:${outline.header.suite}`"
-                :model-value="outline.header.suite"
-                data-field="suite"
-                @change="setSuite"
-              />
-            </div>
-            <div class="space-y-1">
-              <Label :for="ids.tier" class="text-xs text-muted-foreground"
-                >Tier</Label
-              >
-              <Select
-                :model-value="outline.header.tier"
-                @update:model-value="setTier(String($event))"
-              >
-                <SelectTrigger :id="ids.tier" class="w-40" data-field="tier">
-                  <SelectValue placeholder="A tier" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="tier in tiers" :key="tier" :value="tier">{{
-                    tier
-                  }}</SelectItem>
-                </SelectContent>
-              </Select>
+                <PlusIcon aria-hidden="true" />
+                Add a test
+              </Button>
+              <DisabledReason v-slot="{ describedBy }" :reason="recordReason">
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  :disabled="recordReason !== null || recordingOn"
+                  :aria-describedby="describedBy"
+                  data-builder="record"
+                  @click="recordOpen = true"
+                >
+                  <CircleDotIcon
+                    :class="recordingOn ? 'text-fail' : ''"
+                    aria-hidden="true"
+                  />
+                  {{ recordingOn ? "Recording" : "Record" }}
+                </Button>
+              </DisabledReason>
             </div>
           </div>
-          <div class="space-y-1">
-            <Label :for="ids.tags" class="text-xs text-muted-foreground"
-              >Tags (separated by commas)</Label
+          <div
+            ref="list"
+            class="max-h-[max(16rem,calc(100dvh-25rem))] min-h-24 space-y-3 overflow-y-auto overscroll-contain p-1.5"
+            data-builder="step-list"
+            @keydown="listKey"
+          >
+            <template v-if="outline !== null">
+              <BuilderTest
+                v-for="test in outline.tests"
+                :key="test.index"
+                :builder="builder"
+                :test="test"
+                :deletable="outline.tests.length > 1"
+                @insert="openMenu"
+              />
+              <p
+                v-if="outline.tests.length === 0"
+                class="p-2 text-sm text-muted-foreground"
+              >
+                No tests yet: add a step to make the first one.
+              </p>
+            </template>
+            <p
+              v-else-if="failure !== null"
+              class="p-2 text-sm text-muted-foreground"
             >
-            <Input
-              :id="ids.tags"
-              :key="`tags:${outline.header.tags.join(',')}`"
-              :model-value="outline.header.tags.join(', ')"
-              data-field="tags"
-              @change="setTags"
+              This file has no tests yet. Add its first step; what is written
+              stays as it is.
+            </p>
+            <p v-else class="p-2 text-sm text-muted-foreground">
+              A new test starts with its first step: add it below, or record it
+              on the site.
+            </p>
+          </div>
+          <div class="sticky bottom-0 z-10 rounded-b-lg border-t bg-card p-2">
+            <AddStepBar
+              :forms="builder.catalog.palette"
+              :label="paletteLabel"
+              @menu="openMenu()"
+              @add="(form) => add(form)"
             />
           </div>
-          <ul v-if="headerProblems.length > 0" class="space-y-0.5">
-            <li
-              v-for="(problem, index) in headerProblems"
-              :key="index"
-              class="text-xs"
-              :class="problem.severity === 'error' ? 'text-fail' : 'text-flaky'"
-            >
-              {{ problem.message }}
-            </li>
-          </ul>
-          <RawBlock
-            v-for="part in fileRaw"
-            :key="part.key"
-            :text="part.text"
-            :label="`The YAML of ${part.key}`"
-            @apply="
-              (raw) => builder.edit((text) => replaceRaw(text, part.key, raw))
-            "
-          />
         </section>
-
-        <BuilderTest
-          v-for="test in outline.tests"
-          :key="test.index"
-          :builder="builder"
-          :test="test"
-          :deletable="outline.tests.length > 1"
-        />
-        <p
-          v-if="outline.tests.length === 0"
-          class="text-sm text-muted-foreground"
-        >
-          No tests yet: add a step to make the first one.
-        </p>
-
-        <StepPalette
-          :forms="builder.catalog.palette"
-          :label="paletteLabel"
-          @add="add"
-        >
-          <Button
-            size="sm"
-            variant="ghost"
-            data-builder="add-test"
-            @click="addNewTest"
-          >
-            <PlusIcon aria-hidden="true" />
-            Add a test
-          </Button>
-          <DisabledReason v-slot="{ describedBy }" :reason="recordReason">
-            <Button
-              size="sm"
-              variant="ghost"
-              :disabled="recordReason !== null || recordingOn"
-              :aria-describedby="describedBy"
-              data-builder="record"
-              @click="recordOpen = true"
-            >
-              <CircleDotIcon aria-hidden="true" />
-              Record
-            </Button>
-          </DisabledReason>
-        </StepPalette>
       </template>
+      <AddStepMenu
+        v-model:open="menuOpen"
+        :forms="builder.catalog.palette"
+        @add="addFromMenu"
+      />
       <RecordDialog
         v-model:open="recordOpen"
         :start-path="startPath"

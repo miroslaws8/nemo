@@ -16,6 +16,7 @@ import {
   SquareIcon,
   TextCursorInputIcon,
 } from "@lucide/vue";
+import type { IStepTone } from "@shared/types";
 import type { Component } from "vue";
 
 /** The icon of a step's keyword in the test builder (`SquareIcon` for one with none here). */
@@ -40,3 +41,13 @@ export const STEP_ICONS: Record<string, Component> = {
 export function stepIcon(keyword: string | null): Component {
   return (keyword === null ? undefined : STEP_ICONS[keyword]) ?? SquareIcon;
 }
+
+/** A step's icon is tinted by its kind (step-catalog.ts STEP_GROUPS): what it does in the tone of a
+ * running step, a check in the tone of a pass, AI and test data neutral. */
+export const STEP_TONE_CLASSES: Record<IStepTone, string> = {
+  act: "text-run",
+  check: "text-pass",
+  ai: "text-foreground",
+  data: "text-muted-foreground",
+  other: "text-muted-foreground",
+};

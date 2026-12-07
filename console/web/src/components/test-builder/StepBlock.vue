@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { STEP_TITLES, TARGET_LOCATOR_KEYS } from "@shared/step-catalog";
+import {
+  STEP_INFO,
+  stepSummary,
+  stepTone,
+  TARGET_LOCATOR_KEYS,
+} from "@shared/step-catalog";
 import {
   duplicateStep,
   moveStep,
@@ -11,6 +16,8 @@ import type { IOutlineStep, IStepForm } from "@shared/types";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CircleAlertIcon,
+  CircleHelpIcon,
   CopyIcon,
   GripVerticalIcon,
   Trash2Icon,
@@ -21,13 +28,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RECORDING_HIGHLIGHT } from "@/composables/useRecording";
 import type { ITestBuilder } from "@/composables/useTestBuilder";
-import { stepIcon } from "@/lib/step-icons";
+import { STEP_TONE_CLASSES, stepIcon } from "@/lib/step-icons";
 import RawBlock from "./RawBlock.vue";
 import StepFields from "./StepFields.vue";
 
-// One step of a test as a block: its icon and title, the fields of its form (StepFields) or its
-// YAML as written (RawBlock, a step with no form), and Move up / Move down / Duplicate / Delete.
-// The handle drags it onto another step of the same test. Every change is an edit of the text
+// One step of a test as one line: its number, its icon, its short name and what it does in a few
+// words (`button "Open menu" · in the menu`), and on hover or selection What is this step / Move
+// up / Move down / Delete. Only the selected step opens (a click, or Enter on its line) to its form
+// (StepFields), or to its YAML as written when it has no form (RawBlock), with Duplicate and its
+// name. Its handle drags it onto another step of the same test. Every change is an edit of the text
 // through the builder; the block holds no state of its own.
 
 const props = defineProps<{
@@ -41,6 +50,7 @@ const props = defineProps<{
 }>();
 
 const DRAG_TYPE = "application/x-qa-step";
+const RAW_LABEL = "YAML block";
 const root = ref<HTMLElement | null>(null);
 const over = ref(false);
 const nameNonce = ref(0);
@@ -69,11 +79,22 @@ function hover(entering: boolean): void {
   }
 }
 
+const selection = computed(() => props.builder.selection.value);
 const selected = computed(
   () =>
-    props.builder.selection.value.test === props.test &&
-    props.builder.selection.value.step === props.step.index
+    selection.value.test === props.test &&
+    selection.value.step === props.step.index
 );
+const open = computed(() => selected.value && selection.value.open === true);
+// The line Tab lands on: the selected step's, or the first step's while its test has none selected.
+const tabbable = computed(
+  () =>
+    selected.value ||
+    (selection.value.step === null &&
+      selection.value.test === props.test &&
+      props.step.index === 0)
+);
+const help = computed(() => open.value && selection.value.help === true);
 const problems = computed(() =>
   props.builder.problemsOf({
     kind: "step",
@@ -81,28 +102,65 @@ const problems = computed(() =>
     step: props.step.index,
   })
 );
-const title = computed(
+const info = computed(() =>
+  props.step.keyword === null ? undefined : STEP_INFO[props.step.keyword]
+);
+// A step the builder knows by name says it even when its form cannot show it (a target with `in`,
+// a `when`); anything else with no form (a template call, `repeat`) is a YAML block.
+const known = computed(
   () =>
-    props.form?.title ??
-    (props.step.keyword === null
-      ? "A step"
-      : STEP_TITLES[props.step.keyword] ?? props.step.keyword)
+    info.value !== undefined ||
+    (props.form !== null && props.step.keyword !== null)
+);
+const kind = computed(() =>
+  known.value ? info.value?.short ?? props.step.keyword ?? RAW_LABEL : RAW_LABEL
+);
+const summary = computed(() =>
+  stepSummary(known.value ? props.step : { ...props.step, keyword: null })
+);
+const toneClass = computed(
+  () => STEP_TONE_CLASSES[stepTone(known.value ? props.step.keyword : null)]
 );
 const stepName = computed(() => props.step.modifiers.name ?? "");
+const lineLabel = computed(
+  () =>
+    `Step ${props.step.index + 1}: ${info.value?.title ?? kind.value}${
+      summary.value === "" ? "" : `, ${summary.value}`
+    }`
+);
 
-function select(): void {
+function choose(flags: { open: boolean; help: boolean }): void {
   props.builder.selection.value = {
     test: props.test,
     step: props.step.index,
+    ...flags,
   };
+}
+
+// Tab lands on the first step's line while no step is selected: that step becomes the selected one.
+function focused(): void {
+  if (selection.value.step === null) {
+    choose({ open: false, help: false });
+  }
+}
+
+function toggle(): void {
+  choose(
+    open.value ? { open: false, help: false } : { open: true, help: false }
+  );
+}
+
+function explain(): void {
+  choose({ open: true, help: !help.value });
 }
 
 function moveTo(from: number, to: number): void {
   if (to < 0 || to >= props.count || to === from) {
     return;
   }
+  const keep = { open: open.value, help: help.value };
   if (props.builder.edit((text) => moveStep(text, props.test, from, to))) {
-    props.builder.selection.value = { test: props.test, step: to };
+    props.builder.selection.value = { test: props.test, step: to, ...keep };
   }
 }
 
@@ -113,7 +171,7 @@ function duplicate(): void {
       duplicateStep(text, props.test, props.step.index)
     )
   ) {
-    props.builder.selection.value = { test: props.test, step: at };
+    props.builder.selection.value = { test: props.test, step: at, open: true };
   }
 }
 
@@ -194,12 +252,14 @@ function drop(event: DragEvent): void {
 <template>
   <li
     ref="root"
-    role="group"
-    :aria-label="`Step ${step.index + 1}: ${title}`"
-    class="space-y-2 rounded-md border bg-card p-3"
+    class="group/step rounded-md border"
     :class="[
-      problems.length > 0 ? 'border-fail' : selected ? 'border-ring' : '',
-      selected ? 'ring-ring/50 ring-2' : '',
+      problems.length > 0
+        ? 'border-fail'
+        : selected
+        ? 'border-ring/70'
+        : 'border-transparent',
+      selected ? 'bg-background shadow-xs' : '',
       over ? 'bg-muted' : '',
     ]"
     data-builder="step"
@@ -207,47 +267,101 @@ function drop(event: DragEvent): void {
     :data-step="step.index"
     :data-keyword="step.keyword ?? ''"
     :data-selected="selected"
-    @click="select"
-    @focusin="select"
+    :data-open="open"
     @mouseenter="hover(true)"
     @mouseleave="hover(false)"
     @dragover="allowDrop"
     @dragleave="over = false"
     @drop="drop"
   >
-    <div class="flex items-center gap-2">
+    <div
+      class="flex items-center gap-1 rounded-md pr-1"
+      :class="selected ? '' : 'hover:bg-muted'"
+    >
       <span
-        class="cursor-grab text-muted-foreground"
+        class="-mr-1.5 flex w-3.5 shrink-0 cursor-grab justify-center self-stretch text-muted-foreground opacity-0 transition-opacity group-hover/step:opacity-100"
         draggable="true"
         role="img"
         aria-label="Drag to move the step"
         data-builder="drag-handle"
         @dragstart="startDrag"
       >
-        <GripVerticalIcon class="size-4" aria-hidden="true" />
+        <GripVerticalIcon class="size-3.5 self-center" aria-hidden="true" />
       </span>
-      <component
-        :is="stepIcon(step.keyword)"
-        class="size-4 shrink-0 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
-        title
-      }}</span>
-      <span
-        v-if="form === null"
-        class="text-xs whitespace-nowrap text-muted-foreground"
-        >kept as written</span
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        :tabindex="tabbable ? 0 : -1"
+        :aria-expanded="open"
+        :aria-label="lineLabel"
+        data-builder="step-line"
+        @focus="focused"
+        @click="toggle"
       >
-      <div class="flex shrink-0 items-center">
+        <span
+          class="w-4 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+          aria-hidden="true"
+          >{{ step.index + 1 }}</span
+        >
+        <span
+          class="grid size-5 shrink-0 place-items-center rounded bg-muted"
+          aria-hidden="true"
+        >
+          <component
+            :is="stepIcon(step.keyword)"
+            class="size-3.5"
+            :class="toneClass"
+          />
+        </span>
+        <span
+          class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-2"
+        >
+          <span
+            class="truncate text-sm font-medium sm:w-32 sm:shrink-0"
+            data-builder="step-kind"
+            >{{ kind }}</span
+          >
+          <span
+            class="min-w-0 truncate font-mono text-xs text-muted-foreground"
+            data-builder="step-summary"
+            >{{ summary }}</span
+          >
+        </span>
+        <CircleAlertIcon
+          v-if="problems.length > 0"
+          class="size-3.5 shrink-0 text-fail"
+          aria-label="Has a problem"
+        />
+      </button>
+      <div
+        class="flex shrink-0 items-center transition-opacity"
+        :class="
+          selected
+            ? ''
+            : 'opacity-0 group-hover/step:opacity-100 focus-within:opacity-100'
+        "
+      >
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="What is this step?"
+          title="What is this step?"
+          :aria-pressed="help"
+          :tabindex="selected ? 0 : -1"
+          data-builder="help"
+          @click="explain"
+        >
+          <CircleHelpIcon aria-hidden="true" />
+        </Button>
         <Button
           variant="ghost"
           size="icon-xs"
           aria-label="Move up"
           title="Move up"
           :disabled="step.index === 0"
+          :tabindex="selected ? 0 : -1"
           data-builder="move-up"
-          @click.stop="moveTo(step.index, step.index - 1)"
+          @click="moveTo(step.index, step.index - 1)"
         >
           <ArrowUpIcon aria-hidden="true" />
         </Button>
@@ -257,65 +371,108 @@ function drop(event: DragEvent): void {
           aria-label="Move down"
           title="Move down"
           :disabled="step.index === count - 1"
+          :tabindex="selected ? 0 : -1"
           data-builder="move-down"
-          @click.stop="moveTo(step.index, step.index + 1)"
+          @click="moveTo(step.index, step.index + 1)"
         >
           <ArrowDownIcon aria-hidden="true" />
         </Button>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Duplicate"
-          title="Duplicate"
-          data-builder="duplicate"
-          @click.stop="duplicate"
-        >
-          <CopyIcon aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
           aria-label="Delete"
           title="Delete"
+          :tabindex="selected ? 0 : -1"
           data-builder="delete"
-          @click.stop="remove"
+          @click="remove"
         >
           <Trash2Icon aria-hidden="true" />
         </Button>
       </div>
     </div>
 
-    <template v-if="form !== null">
-      <StepFields
-        :form="form"
-        :args="step.args"
-        @field="setField"
-        @retarget="retarget"
-      />
-      <div class="flex items-center gap-2">
-        <Label
-          :for="`step-name-${test}-${step.index}`"
-          class="text-xs text-muted-foreground"
-          >Step name <span class="text-faint">(optional)</span></Label
-        >
-        <Input
-          :id="`step-name-${test}-${step.index}`"
-          :key="`name:${stepName}:${nameNonce}`"
-          :model-value="stepName"
-          class="flex-1"
-          data-field="name"
-          @change="commitName"
-        />
+    <div
+      v-if="open"
+      class="space-y-3 px-2 pt-1 pb-3 sm:pl-[3.25rem]"
+      data-builder="step-form"
+    >
+      <div
+        v-if="help"
+        class="space-y-1 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+        data-builder="step-help"
+      >
+        <p>
+          <span class="font-medium text-foreground">{{
+            info?.title ?? kind
+          }}</span
+          >.
+          {{
+            info?.about ??
+            (form === null
+              ? "The builder has no form for this step: change its YAML here, kept as written."
+              : "A step the console has no words for yet: docs/guide.md → Steps says what it does.")
+          }}
+        </p>
+        <p v-if="info !== undefined" class="font-mono">{{ info.example }}</p>
       </div>
-    </template>
-    <RawBlock
-      v-else
-      :text="step.text"
-      :label="`The YAML of step ${step.index + 1}`"
-      @apply="applyRaw"
-    />
+      <template v-if="form !== null">
+        <StepFields
+          :form="form"
+          :args="step.args"
+          @field="setField"
+          @retarget="retarget"
+        />
+        <div class="flex flex-wrap items-center gap-2">
+          <Label
+            :for="`step-name-${test}-${step.index}`"
+            class="text-xs text-muted-foreground"
+            >Step name <span class="text-faint">(optional)</span></Label
+          >
+          <Input
+            :id="`step-name-${test}-${step.index}`"
+            :key="`name:${stepName}:${nameNonce}`"
+            :model-value="stepName"
+            class="h-8 min-w-40 flex-1"
+            data-field="name"
+            @change="commitName"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            data-builder="duplicate"
+            @click="duplicate"
+          >
+            <CopyIcon aria-hidden="true" />
+            Duplicate
+          </Button>
+        </div>
+      </template>
+      <template v-else>
+        <p class="text-xs text-muted-foreground">
+          Kept as written: the builder has no form for it.
+        </p>
+        <RawBlock
+          :text="step.text"
+          :label="`The YAML of step ${step.index + 1}`"
+          @apply="applyRaw"
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          data-builder="duplicate"
+          @click="duplicate"
+        >
+          <CopyIcon aria-hidden="true" />
+          Duplicate
+        </Button>
+      </template>
+    </div>
 
-    <ul v-if="problems.length > 0" class="space-y-0.5" data-builder="problems">
+    <ul
+      v-if="problems.length > 0"
+      class="space-y-0.5 px-2 pb-2 sm:pl-[3.25rem]"
+      data-builder="problems"
+    >
       <li
         v-for="(problem, index) in problems"
         :key="index"

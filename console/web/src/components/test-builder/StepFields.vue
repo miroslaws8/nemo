@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STEP_INFO } from "@shared/step-catalog";
 import type { IStepField, IStepForm } from "@shared/types";
 import { ref, useId } from "vue";
 import { Input } from "@/components/ui/input";
@@ -134,7 +135,7 @@ function pickedOf(field: IStepField): string {
 
 function labelOf(field: IStepField): string {
   return field.key === "value" && props.form.shape === "scalar"
-    ? props.form.title
+    ? STEP_INFO[props.form.keyword]?.field ?? props.form.title
     : field.key.replace(/_/g, " ");
 }
 </script>

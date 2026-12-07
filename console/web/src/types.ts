@@ -378,10 +378,21 @@ export interface IPreviewFailure {
   fingerprint: string;
 }
 
-/** The block the test builder has selected: a test, and one of its steps (null: the test). */
+/** The block the test builder has selected: a test, and one of its steps (null: the test). Only
+ * the selected step shows its form (`open`), and its help when asked (`help`): both go with the
+ * selection, so a new selection starts closed. */
 export interface IBuilderSelection {
   test: number;
   step: number | null;
+  open?: boolean;
+  help?: boolean;
+}
+
+/** Where the builder puts a new step: before the step at `at` of test `test` (`at` may be the
+ * test's length: at its end). */
+export interface IStepPlace {
+  test: number;
+  at: number;
 }
 
 /** An element clicked in Check mode while recording: what CheckChoice asks about. */

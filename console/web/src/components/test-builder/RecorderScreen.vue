@@ -235,26 +235,29 @@ function askAi(): void {
       <Button
         size="sm"
         variant="outline"
+        title="Check the page has no errors"
         data-builder="record-no-errors"
         @click="emit('noErrors')"
-        >No errors on the page</Button
+        >No errors</Button
       >
       <Button
         size="sm"
         variant="outline"
+        title="Check nothing scrolls sideways"
         data-builder="record-fits-width"
         @click="emit('fitsWidth')"
-        >Fits the screen width</Button
+        >Fits the width</Button
       >
       <Button
         size="sm"
         variant="outline"
         :aria-expanded="asking"
+        title="AI agent: explore the page and report problems"
         data-builder="record-ai"
         @click="asking = !asking"
       >
         <SparklesIcon aria-hidden="true" />
-        AI: look for what is broken
+        AI agent: look for problems
       </Button>
       <Button
         size="sm"

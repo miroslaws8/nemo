@@ -25,7 +25,7 @@ import testFileSchema from "../../../../schema/test-file.schema.json";
 import { messageOf } from "@/lib/api";
 import { suiteOf } from "@/lib/paths";
 import { consoleConfig } from "@/state/config";
-import type { IBuilderSelection } from "@/types";
+import type { IBuilderSelection, IStepPlace } from "@/types";
 
 // The state behind the test builder (components/test-builder/): the editor's text read as blocks,
 // the selected block, and every edit as one function over the text (console/shared/test-blocks.ts).
@@ -136,7 +136,9 @@ export function useTestBuilder(
   // The check's problems that belong to no block (no line, or a line outside every block).
   unplaced: ComputedRef<ITestProblem[]>;
   edit(change: (current: string) => string): boolean;
-  insertAfterSelection(steps: IStepValue[]): void;
+  // Steps go in after the selected step (or at the end of the selected test), or at `place`:
+  // before the step at that index of that test. True when they went in.
+  insertAfterSelection(steps: IStepValue[], place?: IStepPlace): boolean;
 } {
   const outline = computed(() => readOutline(text.value));
   const selection = ref<IBuilderSelection>({ test: 0, step: null });
@@ -183,10 +185,13 @@ export function useTestBuilder(
     }
   }
 
-  function insertAfterSelection(steps: IStepValue[]): void {
+  function insertAfterSelection(
+    steps: IStepValue[],
+    place?: IStepPlace
+  ): boolean {
     const [first, ...rest] = steps;
     if (first === undefined) {
-      return;
+      return false;
     }
     const result = outline.value;
     if (result.state === "empty") {
@@ -203,7 +208,7 @@ export function useTestBuilder(
       if (made) {
         selection.value = { test: 0, step: steps.length - 1 };
       }
-      return;
+      return made;
     }
     if (result.state === "error") {
       const made = edit((current) => {
@@ -216,16 +221,20 @@ export function useTestBuilder(
       if (made) {
         selection.value = { test: 0, step: steps.length - 1 };
       }
-      return;
+      return made;
     }
     const tests = result.outline.tests;
     const hasTest = tests.length > 0;
-    const test = Math.min(selection.value.test, Math.max(tests.length - 1, 0));
+    const test = Math.min(
+      place?.test ?? selection.value.test,
+      Math.max(tests.length - 1, 0)
+    );
     const length = tests[test]?.steps.length ?? 0;
+    const after = place === undefined ? selection.value.step : place.at - 1;
     const at =
-      selection.value.step === null || !hasTest
+      !hasTest || (place === undefined && after === null)
         ? length
-        : Math.min(selection.value.step + 1, length);
+        : Math.min(Math.max((after ?? -1) + 1, 0), length);
     const made = edit((current) =>
       withTier(
         insertSteps(
@@ -240,6 +249,7 @@ export function useTestBuilder(
     if (made) {
       selection.value = { test, step: at + steps.length - 1 };
     }
+    return made;
   }
 
   return {

@@ -3,11 +3,17 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { LOCATOR_KEYS } from "../../engine/schema.ts";
 import { steps } from "../../engine/steps/index.ts";
+import { parse } from "yaml";
 import {
   buildCatalog,
   formFor,
+  groupForms,
   isFragile,
+  MORE_GROUP,
+  STEP_GROUPS,
+  STEP_INFO,
   STEP_TITLES,
+  stepSummary,
   targetWords,
   TARGET_LOCATOR_KEYS,
 } from "../shared/step-catalog.ts";
@@ -34,10 +40,10 @@ describe("buildCatalog", () => {
   });
 
   it("titles the steps", () => {
-    assert.equal(STEP_TITLES.fill, "Type into");
+    assert.equal(STEP_TITLES.fill, "Type into a field");
     assert.equal(
       catalog.palette.find((f) => f.keyword === "fill")?.title,
-      "Type into"
+      "Type into a field"
     );
   });
 
@@ -260,5 +266,135 @@ describe("isFragile and targetWords", () => {
 
   it("re-exports the words of the engine", () => {
     assert.equal(targetWords({ text: "Hi" }), 'the text "Hi"');
+  });
+});
+
+describe("STEP_INFO", () => {
+  it("says every step of the engine in words, and no other", () => {
+    assert.deepEqual(
+      Object.keys(STEP_INFO).sort(),
+      steps()
+        .map((step) => step.keyword)
+        .sort()
+    );
+  });
+
+  it("gives examples the engine takes", () => {
+    for (const step of steps()) {
+      const example: unknown = parse(STEP_INFO[step.keyword].example);
+      assert.ok(typeof example === "object" && example !== null, step.keyword);
+      const args: unknown = Object.entries(example)[0]?.[1];
+      const result = step.schema.safeParse(args);
+      // A track's kind is the app's own (its gateways): only the kind may be what fails.
+      const onlyKind =
+        step.keyword === "track" &&
+        !result.success &&
+        result.error.issues.every((issue) => issue.path.join(".") === "kind");
+      assert.ok(result.success || onlyKind, step.keyword);
+    }
+  });
+
+  it("names every step in the console's help", () => {
+    const help = readFileSync("docs/console-help.md", "utf8");
+    for (const info of Object.values(STEP_INFO)) {
+      assert.ok(help.includes(`**${info.title}**`), info.title);
+    }
+  });
+});
+
+describe("groupForms", () => {
+  it("puts every step of the palette in one group, in the menu's order", () => {
+    const groups = groupForms(catalog.palette);
+    assert.deepEqual(
+      groups.map((group) => group.name),
+      STEP_GROUPS.map((group) => group.name)
+    );
+    assert.deepEqual(
+      groups.flatMap((group) => group.forms.map((form) => form.keyword)).sort(),
+      catalog.palette.map((form) => form.keyword).sort()
+    );
+  });
+
+  it("puts a step no group names under More", () => {
+    const groups = groupForms([
+      ...catalog.palette,
+      {
+        keyword: "hover",
+        title: "hover",
+        shape: "object",
+        fields: [],
+        target: true,
+      },
+    ]);
+    assert.deepEqual(groups.at(-1)?.name, MORE_GROUP);
+    assert.deepEqual(
+      groups.at(-1)?.forms.map((form) => form.keyword),
+      ["hover"]
+    );
+  });
+});
+
+describe("stepSummary", () => {
+  function summary(keyword: string | null, args: unknown, text = ""): string {
+    return stepSummary({ keyword, args, modifiers: {}, text });
+  }
+
+  it("says the element and what stands beside it", () => {
+    assert.equal(
+      summary("click", { role: "link", name: "Pricing", in: "menu" }),
+      'link "Pricing" · in the menu'
+    );
+    assert.equal(
+      summary("click", { button: "Open menu" }),
+      'button "Open menu"'
+    );
+    assert.equal(
+      summary("fill", { label: "Email", value: "qa@example.com" }),
+      'field "Email" · "qa@example.com"'
+    );
+  });
+
+  it("says what a check checks", () => {
+    assert.equal(
+      summary("expect", { button: "Save", enabled: false, count: 1 }),
+      'button "Save" · disabled · 1 of them'
+    );
+    assert.equal(
+      summary("expect_url", { contains: "/pricing" }),
+      "contains /pricing"
+    );
+    assert.equal(
+      summary("ai_check", { question: "Readable?", blocking: false }),
+      "Readable?"
+    );
+    assert.equal(
+      summary("agent", { do: ["Open the menu", "Scroll"] }),
+      "Open the menu; Scroll"
+    );
+  });
+
+  it("prefers the step's name, adds its condition, and says a raw step's first line", () => {
+    assert.equal(
+      stepSummary({
+        keyword: "goto",
+        args: "/",
+        modifiers: { name: "Home" },
+        text: "",
+      }),
+      "Home"
+    );
+    assert.equal(
+      stepSummary({
+        keyword: "expect_fits_width",
+        args: true,
+        modifiers: { unless: "section.plain" },
+        text: "",
+      }),
+      "nothing wider than the screen · unless section.plain"
+    );
+    assert.equal(
+      summary(null, null, "open_menu_link: Pricing\nmore: 1"),
+      "open_menu_link: Pricing"
+    );
   });
 });

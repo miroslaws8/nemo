@@ -52,6 +52,8 @@ const saveError = ref<string | null>(null);
 const writingWithAi = ref(false);
 const skillsShown = ref(false);
 const tab = ref<"builder" | "yaml">("builder");
+// A recording's screen stands beside the steps: the page takes more of the width meanwhile.
+const recording = ref(false);
 const draftNote = ref<{ tone: "pass" | "flaky"; text: string } | null>(null);
 
 // A test an agent run crystallized ("Keep as a test" on its step): the editor opens on it, once.
@@ -236,7 +238,10 @@ onBeforeRouteLeave(
     {{ path === null ? "New test" : "New version" }}
   </PageBar>
 
-  <div class="mx-auto w-full max-w-4xl space-y-5 px-4 py-6">
+  <div
+    class="mx-auto w-full space-y-5 px-4 py-6"
+    :class="recording && tab === 'builder' ? 'max-w-6xl' : 'max-w-4xl'"
+  >
     <PermissionNote :permission="editing" />
 
     <div class="space-y-2">
@@ -292,7 +297,7 @@ onBeforeRouteLeave(
           <TabsTrigger value="yaml">YAML</TabsTrigger>
         </TabsList>
         <TabsContent value="builder" class="mt-3">
-          <TestBuilder :builder="builder" />
+          <TestBuilder :builder="builder" @recording="recording = $event" />
         </TabsContent>
         <TabsContent value="yaml" class="mt-3 space-y-2">
           <Label :for="ids.text">The test (YAML)</Label>
