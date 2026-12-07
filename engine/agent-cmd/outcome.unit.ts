@@ -356,3 +356,35 @@ test("the summary: the verdict and why, the checks, the notes, the spend, the fi
   assert.equal(spendText(0.001), "under $0.01");
   assert.equal(spendText(0.126), "about $0.13");
 });
+
+test("an agent that did not finish: the summary quotes what it said (a refused key, say)", () => {
+  const outcome = outcomeOf(
+    report("unexpected", {
+      ...NOTE,
+      outcome: "failed",
+      reason: "Hermes ended with exit code 1 (its log has why)",
+      report:
+        "custom rejected your API key, so the model can't be reached.\n\nProvider said: HTTP 401",
+      checks: [],
+      usage: null,
+    })
+  );
+  assert.equal(outcome.verdict, "review");
+  const lines = formatAgentSummary(outcome, { screenshots: [], report: null });
+  assert.deepEqual(lines.slice(0, 7), [
+    "",
+    "NOT SURE: the agent did not finish: Hermes ended with exit code 1 (its log has why)",
+    "",
+    "The agent said:",
+    "  custom rejected your API key, so the model can't be reached.",
+    "  ",
+    "  Provider said: HTTP 401",
+  ]);
+  // A PASS or a FAIL says why in its own line: the report is not repeated.
+  assert.ok(
+    !formatAgentSummary(outcomeOf(report("expected", NOTE)), {
+      screenshots: [],
+      report: null,
+    }).includes("The agent said:")
+  );
+});

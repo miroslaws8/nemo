@@ -19,6 +19,16 @@ const CHECK_MARKS: Record<NonNullable<IStepAi["verdict"]> | "none", string> = {
   none: "?",
 };
 
+// When the agent gave no verdict (it did not finish), what it said is the best clue why: an API key
+// the provider refused, a page it could not reach. Hermes's own log goes with the temporary project.
+const SAYS_WHY: Record<IAgentVerdict, boolean> = {
+  pass: false,
+  fail: false,
+  error: false,
+  review: true,
+};
+const SAID_LENGTH = 600;
+
 /** A check's verdict as one line: its mark, the question and the agent's reason. */
 export function checkLine(check: IStepAi): string {
   const mark = CHECK_MARKS[check.verdict ?? "none"];
@@ -42,6 +52,16 @@ export function formatAgentSummary(
   }
   if (outcome.notes.length > 0) {
     lines.push("", "Notes:", ...outcome.notes.map((note) => `  - ${note}`));
+  }
+  const said = outcome.report?.trim() ?? "";
+  if (SAYS_WHY[outcome.verdict] && said !== "") {
+    const shortened =
+      said.length > SAID_LENGTH ? `${said.slice(0, SAID_LENGTH - 1)}…` : said;
+    lines.push(
+      "",
+      "The agent said:",
+      ...shortened.split("\n").map((line) => `  ${line}`)
+    );
   }
   lines.push("");
   if (outcome.spendUsd !== null) {
