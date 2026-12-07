@@ -14,7 +14,6 @@ import PermissionNote from "@/components/PermissionNote.vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import TestBuilder from "@/components/test-builder/TestBuilder.vue";
 import {
@@ -239,46 +238,54 @@ onBeforeRouteLeave(
   </PageBar>
 
   <div
-    class="mx-auto w-full space-y-5 px-4 py-6"
+    class="mx-auto w-full space-y-4 px-4 pt-5"
     :class="recording && tab === 'builder' ? 'max-w-6xl' : 'max-w-4xl'"
+    style="--builder-bar-offset: 3.5rem"
   >
     <PermissionNote :permission="editing" />
 
-    <div class="space-y-2">
-      <Label :for="ids.path">Path under tests/</Label>
-      <Input
-        :id="ids.path"
-        v-model="pathText"
-        class="font-mono"
-        placeholder="staging/pricing.test.yaml"
-        :disabled="path !== null"
-      />
-      <p class="text-xs text-muted-foreground">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div class="flex min-w-72 flex-1 items-center gap-2">
+        <Label
+          :for="ids.path"
+          class="shrink-0 font-mono text-xs text-muted-foreground"
+          title="The first folder decides where it runs: an environment's own folder (demo/), or any other for the environments without one."
+          >tests/</Label
+        >
+        <Input
+          :id="ids.path"
+          v-model="pathText"
+          class="h-8 font-mono text-sm"
+          placeholder="staging/pricing.test.yaml"
+          :disabled="path !== null"
+          aria-describedby="path-help"
+        />
+      </div>
+      <div v-if="path === null" class="flex flex-wrap items-center gap-1.5">
+        <span class="text-xs text-muted-foreground">Start from</span>
+        <Button
+          v-for="scaffold in scaffolds ?? []"
+          :key="scaffold.tier"
+          size="xs"
+          variant="outline"
+          @click="startFrom(scaffold.yaml)"
+        >
+          {{ scaffold.tier }}
+        </Button>
+        <Button
+          size="xs"
+          :variant="writingWithAi ? 'secondary' : 'outline'"
+          :aria-expanded="writingWithAi"
+          @click="writingWithAi = !writingWithAi"
+        >
+          <SparklesIcon aria-hidden="true" />
+          Write with AI
+        </Button>
+      </div>
+      <p id="path-help" class="sr-only">
         The first folder decides where it runs: an environment's own folder
         (demo/), or any other for the environments without one.
       </p>
-    </div>
-
-    <div v-if="path === null" class="flex flex-wrap items-center gap-2">
-      <span class="text-sm text-muted-foreground">Start from</span>
-      <Button
-        v-for="scaffold in scaffolds ?? []"
-        :key="scaffold.tier"
-        size="sm"
-        variant="outline"
-        @click="startFrom(scaffold.yaml)"
-      >
-        {{ scaffold.tier }}
-      </Button>
-      <Button
-        size="sm"
-        :variant="writingWithAi ? 'secondary' : 'outline'"
-        :aria-expanded="writingWithAi"
-        @click="writingWithAi = !writingWithAi"
-      >
-        <SparklesIcon aria-hidden="true" />
-        Write with AI
-      </Button>
     </div>
 
     <AuthorTestPanel
@@ -289,44 +296,9 @@ onBeforeRouteLeave(
     <NoteBanner v-if="draftNote !== null" :tone="draftNote.tone">{{
       draftNote.text
     }}</NoteBanner>
-
-    <div class="space-y-2">
-      <Tabs :model-value="tab" @update:model-value="chooseTab">
-        <TabsList>
-          <TabsTrigger value="builder">Builder</TabsTrigger>
-          <TabsTrigger value="yaml">YAML</TabsTrigger>
-        </TabsList>
-        <TabsContent value="builder" class="mt-3">
-          <TestBuilder :builder="builder" @recording="recording = $event" />
-        </TabsContent>
-        <TabsContent value="yaml" class="mt-3 space-y-2">
-          <Label :for="ids.text">The test (YAML)</Label>
-          <Textarea
-            :id="ids.text"
-            v-model="text"
-            class="min-h-96 font-mono text-xs"
-            spellcheck="false"
-          />
-        </TabsContent>
-      </Tabs>
-      <div class="space-y-1.5">
-        <Button
-          variant="ghost"
-          size="xs"
-          class="-mx-2 text-muted-foreground"
-          :aria-expanded="skillsShown"
-          @click="skillsShown = !skillsShown"
-        >
-          <ChevronRightIcon
-            class="transition-transform"
-            :class="skillsShown ? 'rotate-90' : ''"
-            aria-hidden="true"
-          />
-          Use an agent test (skill) by name
-        </Button>
-        <AgentStepSkills v-if="skillsShown" />
-      </div>
-    </div>
+    <NoteBanner v-if="saveError !== null" tone="fail">{{
+      saveError
+    }}</NoteBanner>
 
     <ul
       v-if="listedProblems.length > 0"
@@ -345,23 +317,80 @@ onBeforeRouteLeave(
         {{ problem.message }}
       </li>
     </ul>
-    <p
-      v-else-if="
-        problems.length === 0 &&
-        text.trim() !== '' &&
-        pathText.trim() !== '' &&
-        !checking
-      "
-      class="text-sm text-pass"
+
+    <TestBuilder
+      v-if="tab === 'builder'"
+      :builder="builder"
+      @recording="recording = $event"
+    />
+    <div v-else class="space-y-2">
+      <Label :for="ids.text">The test (YAML)</Label>
+      <Textarea
+        :id="ids.text"
+        v-model="text"
+        class="min-h-96 font-mono text-xs"
+        spellcheck="false"
+      />
+    </div>
+
+    <div class="space-y-1.5">
+      <Button
+        variant="ghost"
+        size="xs"
+        class="-mx-2 text-muted-foreground"
+        :aria-expanded="skillsShown"
+        @click="skillsShown = !skillsShown"
+      >
+        <ChevronRightIcon
+          class="transition-transform"
+          :class="skillsShown ? 'rotate-90' : ''"
+          aria-hidden="true"
+        />
+        Use an agent test (skill) by name
+      </Button>
+      <AgentStepSkills v-if="skillsShown" />
+    </div>
+
+    <!-- Always on screen, where the steps are added: how to edit it, what the check says, Try it, Save. -->
+    <div
+      class="sticky bottom-0 z-20 -mx-4 flex h-14 items-center gap-3 border-t bg-background px-4"
     >
-      The console's check finds nothing wrong. A run is the final word: Try it.
-    </p>
-
-    <NoteBanner v-if="saveError !== null" tone="fail">{{
-      saveError
-    }}</NoteBanner>
-
-    <div class="flex flex-wrap gap-2">
+      <div
+        class="flex shrink-0 items-center rounded-md border p-0.5"
+        role="group"
+        aria-label="How to edit the test"
+      >
+        <Button
+          size="xs"
+          :variant="tab === 'builder' ? 'secondary' : 'ghost'"
+          :aria-pressed="tab === 'builder'"
+          @click="chooseTab('builder')"
+          >Builder</Button
+        >
+        <Button
+          size="xs"
+          :variant="tab === 'yaml' ? 'secondary' : 'ghost'"
+          :aria-pressed="tab === 'yaml'"
+          @click="chooseTab('yaml')"
+          >YAML</Button
+        >
+      </div>
+      <p class="min-w-0 flex-1 truncate text-xs" aria-live="polite">
+        <span v-if="listedProblems.length > 0" class="text-fail"
+          >{{ listedProblems.length }}
+          {{ listedProblems.length === 1 ? "problem" : "problems" }}: see
+          above</span
+        >
+        <span v-else-if="pathText.trim() === ''" class="text-muted-foreground"
+          >Name its file (tests/…) to save it</span
+        >
+        <span
+          v-else-if="problems.length === 0 && text.trim() !== '' && !checking"
+          class="text-pass"
+          >The check finds nothing wrong. A run is the final word: Try it.</span
+        >
+      </p>
+      <Button variant="outline" @click="openNewRun()">Try it</Button>
       <Button :disabled="!canSave" @click="save">
         {{
           saving
@@ -371,7 +400,6 @@ onBeforeRouteLeave(
             : "Save a new version"
         }}
       </Button>
-      <Button variant="outline" @click="openNewRun()">Try it</Button>
     </div>
   </div>
 </template>

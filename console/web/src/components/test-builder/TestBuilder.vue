@@ -561,7 +561,9 @@ function chooseCheck(step: IStepValue): void {
               on the site.
             </p>
           </div>
-          <div class="sticky bottom-0 z-10 rounded-b-lg border-t bg-card p-2">
+          <div
+            class="sticky bottom-(--builder-bar-offset,0px) z-10 rounded-b-lg border-t bg-card p-2"
+          >
             <AddStepBar
               :forms="builder.catalog.palette"
               :label="paletteLabel"

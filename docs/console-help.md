@@ -338,7 +338,8 @@ start from a scaffold or blank, and write it. Or click **Write with AI**: say in
 to check, pick an environment that is not guarded and click **Write the test**. The AI walks it in
 the browser (the panel shows its step; **Open the run** shows it all), runs the test once, and puts
 the draft in the editor (and its path, if you gave none). The console checks it as you type and
-lists any problem with its line. **Save the test** keeps it.
+lists any problem with its line. **Save the test** keeps it: it and **Try it** are in the bar at
+the bottom, always on screen, beside **Builder** / **YAML** and what the check says.
 
 To have an AI agent look at the page in a test, write its part in a step
 (`- agent: { do: …, fail_if: …, checks: … }`, docs/guide.md → Agent steps), or name an agent test:
@@ -356,7 +357,8 @@ finds** checks it as you type and lists each problem at its field, or says **Rea
 
 ### Build a test from blocks
 
-The editor has two tabs. **YAML** is the file. **Builder** shows the same file as blocks. At the
+The editor has two views, switched in the bottom bar. **YAML** is the file. **Builder** shows the
+same file as blocks. At the
 top, **Test settings** is one line (the suite, the tier, the tags); click it to change them. Under
 the tier it says what each tier means: smoke only looks (it creates no data, so it is safe on
 prod), regression may create data (deleted after a passing run; a failing one keeps it to look
@@ -391,7 +393,7 @@ The steps, as the list names them:
   page.
 - More: a step the engine has that the list does not name yet.
 
-A change in one tab shows in the other, and a problem the console finds marks its step (or Test
+A change in one view shows in the other, and a problem the console finds marks its step (or Test
 settings) in red. What the builder has no form for (a template call, `repeat`, a step with
 `when`, `setup`, `each`…) shows as its YAML, kept as written: a step as one line (**YAML block**,
 or its name when the builder knows it) that opens to its text, a part of the file under Test
