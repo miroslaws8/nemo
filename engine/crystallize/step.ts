@@ -21,7 +21,13 @@ import type {
 } from "../types";
 import { parseYamlText } from "../yaml-document";
 import { note, notCrystallized } from "./annotate";
-import { draftDocument, draftYaml, proposalPath } from "./draft";
+import {
+  draftDocument,
+  draftSteps,
+  draftYaml,
+  failedStepWhy,
+  proposalPath,
+} from "./draft";
 import { STORED_LABEL, takeQueued, testFilePath } from "./prepare";
 import { holdsSecret } from "./simplify";
 import { verifyDraft } from "./verify";
@@ -77,11 +83,12 @@ function firstUnpassedCheck(
   return null;
 }
 
+function plainMessage(error: unknown): string {
+  return messageOf(error).replace(/\u001b\[[0-9;]*m/g, "");
+}
+
 function firstLine(error: unknown): string {
-  return messageOf(error)
-    .replace(/\u001b\[[0-9;]*m/g, "")
-    .split("\n")[0]
-    .trim();
+  return plainMessage(error).split("\n")[0].trim();
 }
 
 /**
@@ -108,6 +115,7 @@ async function runDraftOnce(
     return { passed: false, why: "the draft has no test", assertion: null };
   }
   const firstAssertion = draft.prelude.length + draft.actions.length;
+  const steps = draftSteps(draft);
   const before = testInfo.annotations.length;
   const fresh = await browser.newContext({
     viewport: DESKTOP_VIEWPORT,
@@ -143,7 +151,12 @@ async function runDraftOnce(
         } catch (error) {
           return {
             passed: false,
-            why: firstLine(error),
+            why: failedStepWhy(
+              index,
+              steps.length,
+              steps[index],
+              plainMessage(error)
+            ),
             assertion: index >= firstAssertion ? index - firstAssertion : null,
           };
         }
@@ -151,7 +164,13 @@ async function runDraftOnce(
       try {
         await assertNoErrors(page, monitor);
       } catch (error) {
-        return { passed: false, why: firstLine(error), assertion: null };
+        return {
+          passed: false,
+          why: `the error check after its ${
+            steps.length
+          } steps failed: ${firstLine(error)}`,
+          assertion: null,
+        };
       }
       return { passed: true };
     });
@@ -274,6 +293,7 @@ async function crystallizeOne(
       file,
       steps: outcome.draft.actions.length,
       checks: outcome.draft.assertions.length,
+      testSteps: draftSteps(outcome.draft).length,
       spendUsd: spent(),
       agentStep: input.agentStep,
     });

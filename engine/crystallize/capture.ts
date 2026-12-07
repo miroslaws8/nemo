@@ -67,11 +67,27 @@ const element = {
 
 // What the page reports: checked, as anything else from outside.
 const capturedSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("click"), ...element }),
+  z.object({
+    kind: z.literal("click"),
+    ...element,
+    note: z.string().max(500).nullable().default(null),
+  }),
   z.object({ kind: z.literal("fill"), ...element, value: z.string() }),
   z.object({
     kind: z.literal("press"),
     key: z.string(),
+    at: z.number(),
+    url: z.string(),
+  }),
+  z.object({
+    kind: z.literal("goto"),
+    url: z.string(),
+    note: z.string().max(500),
+    at: z.number(),
+  }),
+  z.object({
+    kind: z.literal("skip"),
+    note: z.string().max(500),
     at: z.number(),
     url: z.string(),
   }),
@@ -236,9 +252,135 @@ export const handleCaptureEvent = (
     return;
   }
   const control = origin.closest(state.options.controls);
-  const picked = control ?? origin;
+  let picked = control ?? origin;
   if (picked === document.body || picked === document.documentElement) {
     return;
+  }
+  // A click no person made (a script's: Hermes may click an element by code) on an element a
+  // person could not click now (covered, hidden, out of reach even scrolled into view): a test
+  // that replays it would time out. A person would click the same link where it can be reached
+  // (the open menu's, not the footer's under it); with none, the test goes to its page; another
+  // control is left out. Each is said. The page's scroll is put back after each look.
+  let note: string | null = null;
+  if (!event.isTrusted) {
+    const href = picked.localName === "a" ? picked.getAttribute("href") : null;
+    const ownText =
+      picked instanceof HTMLElement
+        ? picked.innerText.replace(/\s+/g, " ").trim()
+        : "";
+    const ownName =
+      (picked.getAttribute("aria-label") ?? "").trim() || ownText.slice(0, 60);
+    const explicitRole = (picked.getAttribute("role") ?? "")
+      .trim()
+      .split(/\s+/)[0];
+    let what = picked.localName;
+    if (href !== null) {
+      what = "link";
+    } else if (explicitRole !== undefined && explicitRole !== "") {
+      what = explicitRole;
+    } else if (
+      picked.localName === "button" ||
+      (picked instanceof HTMLInputElement &&
+        ["button", "submit", "reset", "image"].includes(picked.type))
+    ) {
+      what = "button";
+    }
+    const clicked = `the agent clicked the ${what}${
+      ownName === "" ? "" : ` "${ownName}"`
+    } by script where no one could (covered or out of reach)`;
+    const candidates: Element[] = [picked];
+    if (href !== null) {
+      const sameName: Element[] = [];
+      const others: Element[] = [];
+      for (const link of Array.from(document.querySelectorAll("a[href]"))) {
+        if (link === picked || link.getAttribute("href") !== href) {
+          continue;
+        }
+        const linkText =
+          link instanceof HTMLElement
+            ? link.innerText.replace(/\s+/g, " ").trim()
+            : "";
+        (linkText === ownText ? sameName : others).push(link);
+      }
+      candidates.push(...sameName, ...others);
+    }
+    let reachable: Element | null = null;
+    for (const candidate of candidates) {
+      // As the page is now, then scrolled into view (and put back).
+      for (const scrolling of [false, true]) {
+        const pageX = window.scrollX;
+        const pageY = window.scrollY;
+        const scrolled: [Element, number, number][] = [];
+        if (scrolling) {
+          for (
+            let ancestor = candidate.parentElement;
+            ancestor !== null;
+            ancestor = ancestor.parentElement
+          ) {
+            scrolled.push([ancestor, ancestor.scrollLeft, ancestor.scrollTop]);
+          }
+          candidate.scrollIntoView({
+            block: "center",
+            inline: "center",
+            behavior: "instant",
+          });
+        }
+        const box = candidate.getBoundingClientRect();
+        const centerX = box.left + box.width / 2;
+        const centerY = box.top + box.height / 2;
+        let hit = false;
+        if (
+          box.width > 0 &&
+          box.height > 0 &&
+          centerX >= 0 &&
+          centerY >= 0 &&
+          centerX < window.innerWidth &&
+          centerY < window.innerHeight
+        ) {
+          const top = document.elementFromPoint(centerX, centerY);
+          hit = top !== null && (top === candidate || candidate.contains(top));
+        }
+        if (scrolling) {
+          for (const [ancestor, left, scrollTop] of scrolled) {
+            ancestor.scrollLeft = left;
+            ancestor.scrollTop = scrollTop;
+          }
+          window.scrollTo({ left: pageX, top: pageY, behavior: "instant" });
+        }
+        if (hit) {
+          reachable = candidate;
+          break;
+        }
+      }
+      if (reachable !== null) {
+        break;
+      }
+    }
+    if (reachable === null) {
+      if (href !== null) {
+        send({
+          kind: "goto",
+          url:
+            picked instanceof HTMLAnchorElement
+              ? picked.href
+              : new URL(href, location.href).href,
+          note: `${clicked}: the test goes to its page`,
+          at: Date.now(),
+        });
+      } else {
+        send({
+          kind: "skip",
+          note: `left out: ${clicked}`,
+          at: Date.now(),
+          url: location.href,
+        });
+      }
+      return;
+    }
+    if (reachable !== picked) {
+      picked = reachable;
+      note = `${clicked}: the test clicks the same link where a person can`;
+    }
   }
   const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   picked.setAttribute(state.options.attribute, marker);
@@ -301,6 +443,7 @@ export const handleCaptureEvent = (
     role,
     name: name === null ? null : name.slice(0, 200),
     scope,
+    note,
     at: Date.now(),
     url: location.href,
   });
@@ -453,7 +596,11 @@ export async function startCapture(page: Page): Promise<IAgentCapture> {
       return;
     }
     const event = parsed.data;
-    if (event.kind === "press") {
+    if (
+      event.kind === "press" ||
+      event.kind === "goto" ||
+      event.kind === "skip"
+    ) {
       actions.push(event);
       return;
     }
@@ -465,7 +612,13 @@ export async function startCapture(page: Page): Promise<IAgentCapture> {
     );
     actions.push(
       event.kind === "click"
-        ? { kind: "click", ...chosen, at: event.at, url: event.url }
+        ? {
+            kind: "click",
+            ...chosen,
+            at: event.at,
+            url: event.url,
+            ...(event.note === null ? {} : { note: event.note }),
+          }
         : {
             kind: "fill",
             target: chosen.target,

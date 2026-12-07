@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { CameraIcon, ChevronRightIcon, GemIcon } from "@lucide/vue";
-import { asTestFile, keptTestPath } from "@shared/agent-step";
+import {
+  asTestFile,
+  crystallizedCounts,
+  keptTestPath,
+} from "@shared/agent-step";
 import type { IStepAgent } from "@shared/types";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -160,8 +164,8 @@ const shots = computed(() =>
           </Button>
         </DisabledReason>
         <span class="text-muted-foreground"
-          >Crystallized: {{ crystallized.steps }} steps,
-          {{ crystallized.checks }} checks, verified by a plain run{{
+          >Crystallized: {{ crystallizedCounts(crystallized) }}, verified by a
+          plain run{{
             crystallized.dropped.length === 0
               ? ""
               : ` (dropped ${crystallized.dropped.join("; ")})`

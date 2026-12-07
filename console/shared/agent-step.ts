@@ -1,6 +1,7 @@
 import {
   asTestFile,
   CRYSTALLIZED_NOTE,
+  crystallizedCounts,
   readCrystallizedNote,
 } from "../../engine/crystallize/note";
 import { AGENT_NOTE, agentNoteSchema } from "../../engine/hermes/agent-note";
@@ -14,8 +15,8 @@ import type { IAgentNote, IStepAgent, IStepState, ITestState } from "./types";
 
 /** The marker that gave a test the agent browser: nothing to show. */
 export { AGENT_STEP_ANNOTATION };
-/** A crystallizing agent step's note (shown on its step), and its test as a file of its own. */
-export { asTestFile, CRYSTALLIZED_NOTE };
+/** A crystallizing agent step's note (shown on its step), its test as a file of its own, its counts in words. */
+export { asTestFile, CRYSTALLIZED_NOTE, crystallizedCounts };
 
 // "<number> agent: <skill>[ <arguments>]" (engine/runner.ts); a skipped one left no note.
 const AGENT_STEP = /^\S+ agent: /;

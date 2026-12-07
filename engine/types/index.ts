@@ -1760,6 +1760,9 @@ export type ICapturedAction =
       fragile: boolean;
       at: number;
       url: string;
+      // Said in the test's header: the agent clicked another element by script, where no one
+      // could; this is the one a person can click.
+      note?: string;
     }
   | {
       kind: "fill";
@@ -1771,7 +1774,12 @@ export type ICapturedAction =
       url: string;
     }
   | { kind: "press"; key: string; at: number; url: string }
-  | { kind: "navigate"; url: string; at: number };
+  | { kind: "navigate"; url: string; at: number }
+  // A link the agent clicked by script where no one could, with no such link a person can reach:
+  // the test goes to its page instead.
+  | { kind: "goto"; url: string; note: string; at: number }
+  // Another control clicked by script where no one could: left out (the verification decides).
+  | { kind: "skip"; note: string; at: number; url: string };
 
 /** The capture's settings in the page: where it reports, and what it records. */
 export interface ICaptureOptions {

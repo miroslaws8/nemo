@@ -6,6 +6,7 @@ import { freshFile, writeNew } from "../crystallize/draft";
 import {
   asTestFile,
   CRYSTALLIZED_NOTE,
+  crystallizedCounts,
   readCrystallizedNote,
 } from "../crystallize/note";
 import { configPath, findProjectRoot } from "../paths";
@@ -115,9 +116,7 @@ export function crystallizedDestination(
 }
 
 function counted(note: ICrystallizedNote): string {
-  return `${note.steps} step${note.steps === 1 ? "" : "s"}, ${
-    note.checks
-  } check${note.checks === 1 ? "" : "s"}`;
+  return crystallizedCounts(note);
 }
 
 /** Places the crystallized test the run made (or says why there is none). */

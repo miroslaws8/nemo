@@ -86,6 +86,50 @@ export function draftSteps(draft: ICrystalDraft): unknown[] {
   ];
 }
 
+const WORDS_LENGTH = 120;
+
+/** A YAML step in words, on one line: `click {role: link, name: Pricing}`, `goto /pricing`. */
+export function stepWords(step: unknown): string {
+  const words = (value: unknown): string => {
+    if (Array.isArray(value)) {
+      return `[${value.map(words).join(", ")}]`;
+    }
+    if (isRecord(value)) {
+      return `{${Object.entries(value)
+        .map(([key, inner]) => `${key}: ${words(inner)}`)
+        .join(", ")}}`;
+    }
+    return String(value);
+  };
+  const text = isRecord(step)
+    ? Object.entries(step)
+        .map(([keyword, args]) =>
+          args === null || args === undefined
+            ? keyword
+            : `${keyword} ${words(args)}`
+        )
+        .join(" ")
+    : words(step);
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > WORDS_LENGTH
+    ? `${line.slice(0, WORDS_LENGTH - 1)}…`
+    : line;
+}
+
+/**
+ * Why a verification run failed at a step: its place in the test (`index` from 0, of `total`),
+ * the step in words, and the error's first line.
+ */
+export function failedStepWhy(
+  index: number,
+  total: number,
+  step: unknown,
+  error: string
+): string {
+  const first = error.split("\n")[0]?.trim() ?? "";
+  return `step ${index + 1} of ${total} (${stepWords(step)}) failed: ${first}`;
+}
+
 /** The draft as a test document (no header). */
 export function draftDocument(draft: ICrystalDraft): Record<string, unknown> {
   const tags = Array.isArray(draft.suite.tags)

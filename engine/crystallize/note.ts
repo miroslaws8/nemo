@@ -35,6 +35,9 @@ export const crystallizedNoteSchema = z.object({
   // How many steps it replays (the agent's), and how many checks (assertions) it ends with.
   steps: z.number().int().min(0),
   checks: z.number().int().min(0),
+  // How many steps the test has in all: its steps before the agent's, the agent's, the checks
+  // (absent from an older note).
+  testSteps: z.number().int().min(0).optional(),
   // What its verification runs spent on the AI judge (their ai_check steps), in US dollars.
   spendUsd: z.number().min(0),
   // The agent step it came from: the n-th agent step of the test (agent-<n>-… attachments).
@@ -53,4 +56,21 @@ export function readCrystallizedNote(
   } catch {
     return null;
   }
+}
+
+function counted(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** What a crystallized test holds, in words: "the test has 3 steps (1 from the agent), 1 check". */
+export function crystallizedCounts(
+  note: Pick<ICrystallizedNote, "steps" | "checks" | "testSteps">
+): string {
+  const checks = counted(note.checks, "check");
+  if (note.testSteps === undefined) {
+    return `${counted(note.steps, "step")} from the agent, ${checks}`;
+  }
+  return `the test has ${counted(note.testSteps, "step")} (${
+    note.steps === 0 ? "none" : note.steps
+  } from the agent), ${checks}`;
 }

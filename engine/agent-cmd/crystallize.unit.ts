@@ -59,6 +59,7 @@ const NOTE: ICrystallizedNote = {
   file: "/tmp/agent.crystallized.yaml",
   steps: 2,
   checks: 3,
+  testSteps: 6,
   spendUsd: 0.001,
   agentStep: 1,
 };
@@ -212,7 +213,7 @@ describe("nemo agent --crystallize", () => {
     );
     assert.match(
       first.summary,
-      /^Crystallized: .* \(2 steps, 3 checks\), verified: passed$/
+      /^Crystallized: .* \(the test has 6 steps \(2 from the agent\), 3 checks\), verified: passed$/
     );
   });
 

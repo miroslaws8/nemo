@@ -1398,7 +1398,7 @@ it fails, or to new ground.
 npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing page, check prices are readable" --crystallize
 # … the agent's run, as without it …
 # PASS: nothing in fail_if happened
-# Crystallized: nemo-crystallized/open-the-mobile-menu-and-go-to-the-pricing-page-check.test.yaml (2 steps, 3 checks), verified: passed
+# Crystallized: nemo-crystallized/open-the-mobile-menu-and-go-to-the-pricing-page-check.test.yaml (the test has 6 steps (2 from the agent), 3 checks), verified: passed
 ```
 
 - **`nemo agent … --crystallize [file]`** writes the test where [the option](#nemo-agent-the-ai-agent-on-any-site)
@@ -1428,9 +1428,15 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
    Navigations come from the browser. Clicks, typing (one `fill` per field) and Enter, Tab and Escape become
    `click`, `fill` and `press`; scrolls and screenshots are not steps. A password field's value is
    never read, and a value holding a key, token or password of the environment is left out.
+   Only clicks a person could make: an agent may click an element by script where no one could
+   (a footer link under an open menu). Such a click becomes the same link where a person can reach
+   it (the menu's), else a `goto` to its page; another control clicked that way is left out. Each
+   is said in the header's notes, and the verification decides.
 2. *Simplified.* A navigation right after a click is the click's doing; going to where the page
-   already is (untouched since it loaded), a page left untouched, and a dead end (a click that led
-   away and straight back) are dropped; typing in one field is one `fill`.
+   already is drops it, and what was done there since it loaded (the page starts afresh: an open
+   menu is closed); a page left untouched, and a dead end (a click that led away and straight
+   back, with what was done on that page before it) are dropped; typing in one field is one
+   `fill`.
 3. *What it verified, as assertions, best first.* A text the agent quoted that the final page
    shows exactly once becomes `expect_visible`, the final path it named `expect_url`, and on a
    phone, when sideways scrolling was a `fail_if` or a check, `expect_fits_width` (each checked
@@ -1442,7 +1448,8 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
    environment and device, under the same write guard (crystallizing adds no writes: a step that
    writes keeps nothing). A failing assertion is dropped and it runs again, at most twice; a
    failing step that is not an assertion, or a third failure, keeps nothing, and the summary says
-   why. An `ai_check` not judged pass is dropped like a failing one: AI never turns a red test
+   why, naming the step (`step 3 of 4 (click {role: link, name: Pricing, in: contentinfo}) failed:
+   …`). An `ai_check` not judged pass is dropped like a failing one: AI never turns a red test
    green. Never a red test.
 5. *Where it came from.* Its header says it was crystallized from an agent run, on which date, by
    which model, the task, the agent's verdict and what was dropped; its tags add `crystallized`.

@@ -2,10 +2,13 @@ import type { ICapturedAction, IRecordedStep, ISimplified } from "../types";
 
 // What the agent did, as steps a test replays (goto, click, fill, press), simplified:
 // - the first navigation right after a click or a key is what that action did, not a step;
-// - a navigation to where the page already is, untouched since it loaded, is dropped;
+// - a navigation to where the page already is is dropped, and so is what was done there since it
+//   loaded: the page starts afresh (an open menu is closed), as it did when the test got there;
 // - a page visited and left with nothing done there is dropped (goto A, goto B → goto B);
-// - a dead end is dropped: a click that led away, then straight back to where it was (a page
-//   acted on before it is loaded again instead, as the agent's was);
+// - a dead end is dropped: a click that led away, then straight back to where it was, with what
+//   was done there before it (the page it comes back to loads afresh);
+// - a link the agent clicked by script where no one could (capture.ts) is a goto to its page,
+//   another such control nothing; each is said;
 // - typing in the same field is one fill (the last value); a click on a field that is then
 //   filled is the fill's;
 // - a password field, a value holding a secret, and anything off the site are left out (said).
@@ -40,8 +43,9 @@ interface IStepRow {
   at: number;
   // The element a click or a fill acts on, as JSON (a fill's without its value).
   element: string | null;
-  // Whether the page had been acted on since it loaded, before this step.
-  dirtyBefore: boolean;
+  // Where the page it acts on was loaded: the number of rows before it then. A reload of that
+  // page drops the rows from there on (what was done there is gone with it).
+  loadedAt: number;
 }
 
 function pathOf(url: URL): string {
@@ -80,31 +84,76 @@ export function simplifyActions(
   };
   const start = onSite(startUrl);
   let current = start === null ? "" : pathOf(start);
-  // Acted on since it loaded: a reload of it is no longer a no-op.
-  let dirty = false;
+  let loadedAt = 0;
   let lastActionAt = Number.NEGATIVE_INFINITY;
   const push = (
     step: IRecordedStep,
     at: number,
     element: string | null
   ): void => {
-    rows.push({
-      step,
-      from: current,
-      to: current,
-      at,
-      element,
-      dirtyBefore: dirty,
-    });
+    rows.push({ step, from: current, to: current, at, element, loadedAt });
   };
   const arrive = (target: string): void => {
     current = target;
-    dirty = false;
+    loadedAt = rows.length;
+  };
+  // The page loads afresh where it is: what was done there since it loaded is gone.
+  const reload = (rowsBefore: number): void => {
+    rows.splice(rowsBefore);
+    loadedAt = rows.length;
+  };
+  // A navigation to `target` (a path on the site): the page's (`caused`: it may be the doing of
+  // the action just before it) or the test's own goto.
+  const navigate = (target: string, at: number, caused: boolean): void => {
+    const last = rows[rows.length - 1];
+    // The first navigation after a click or a key, soon after it: what it did.
+    if (
+      caused &&
+      isAction(last) &&
+      last.from === last.to &&
+      at - lastActionAt <= CAUSED_WITHIN_MS
+    ) {
+      last.to = target;
+      arrive(target);
+      return;
+    }
+    // Where the page is: nothing to do, but what was done there since it loaded is gone.
+    if (target === current) {
+      reload(loadedAt);
+      return;
+    }
+    // Straight back to where a click (or key) came from: a dead end, and the page it comes back
+    // to loads afresh.
+    if (
+      last !== undefined &&
+      (last.step.keyword === "click" || last.step.keyword === "press") &&
+      last.from !== last.to &&
+      last.from === target
+    ) {
+      rows.pop();
+      current = target;
+      reload(last.loadedAt);
+      return;
+    }
+    // A page visited with nothing done there.
+    if (last !== undefined && last.step.keyword === "goto") {
+      rows.pop();
+    }
+    if (rows.length === 0 && start !== null && target === pathOf(start)) {
+      arrive(target);
+      return;
+    }
+    push({ keyword: "goto", args: target }, at, null);
+    rows[rows.length - 1].to = target;
+    arrive(target);
   };
 
   const sorted = [...actions].sort((first, second) => first.at - second.at);
   for (const action of sorted) {
-    if (action.kind === "navigate") {
+    if (action.kind === "navigate" || action.kind === "goto") {
+      if (action.kind === "goto") {
+        notes.add(action.note);
+      }
       const url = onSite(action.url);
       if (url === null) {
         if (!action.url.startsWith("about:")) {
@@ -112,67 +161,32 @@ export function simplifyActions(
         }
         continue;
       }
-      const target = pathOf(url);
-      const last = rows[rows.length - 1];
-      // The first navigation after a click or a key, soon after it: what it did.
-      if (
-        isAction(last) &&
-        last.from === last.to &&
-        action.at - lastActionAt <= CAUSED_WITHIN_MS
-      ) {
-        last.to = target;
-        arrive(target);
-        continue;
-      }
-      // Where the page is, untouched since it loaded: nothing to do.
-      if (target === current && !dirty) {
-        continue;
-      }
-      // Straight back to where a click (or key) came from: a dead end. The page it comes back
-      // to loads afresh: a reload when it had been acted on, else nothing.
-      if (
-        last !== undefined &&
-        (last.step.keyword === "click" || last.step.keyword === "press") &&
-        last.from !== last.to &&
-        last.from === target
-      ) {
-        rows.pop();
-        current = target;
-        if (last.dirtyBefore) {
-          push({ keyword: "goto", args: target }, action.at, null);
-        }
-        arrive(target);
-        continue;
-      }
-      // A page visited with nothing done there.
-      if (last !== undefined && last.step.keyword === "goto") {
-        rows.pop();
-      }
-      if (rows.length === 0 && start !== null && target === pathOf(start)) {
-        arrive(target);
-        continue;
-      }
-      push({ keyword: "goto", args: target }, action.at, null);
-      rows[rows.length - 1].to = target;
-      arrive(target);
+      navigate(pathOf(url), action.at, action.kind === "navigate");
       continue;
     }
     if (onSite(action.url) === null) {
       continue;
     }
+    if (action.kind === "skip") {
+      notes.add(action.note);
+      // What it led to is no step's doing: a navigation after it is a goto of its own.
+      lastActionAt = Number.NEGATIVE_INFINITY;
+      continue;
+    }
     lastActionAt = action.at;
     if (action.kind === "press") {
       push({ keyword: "press", args: action.key }, action.at, null);
-      dirty = true;
       continue;
     }
     if (action.kind === "click") {
+      if (action.note !== undefined) {
+        notes.add(action.note);
+      }
       push(
         { keyword: "click", args: action.target },
         action.at,
         JSON.stringify(action.target)
       );
-      dirty = true;
       continue;
     }
     if (action.secret) {
@@ -207,7 +221,6 @@ export function simplifyActions(
       rows.pop();
     }
     push(fill, action.at, element);
-    dirty = true;
   }
   return { steps: rows.map((row) => row.step), notes: [...notes] };
 }

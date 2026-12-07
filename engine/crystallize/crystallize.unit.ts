@@ -11,11 +11,13 @@ import type {
   ICrystalDraft,
   IFinalPage,
   IProvenance,
+  ITarget,
   IVerifyRun,
 } from "../types";
 import { startCapture } from "./capture";
 import {
   draftYaml,
+  failedStepWhy,
   freshFile,
   proposalPath,
   provenanceHeader,
@@ -29,7 +31,11 @@ import {
   quotedTexts,
   uncoveredFailIf,
 } from "./ground";
-import { crystallizedNoteSchema, readCrystallizedNote } from "./note";
+import {
+  crystallizedCounts,
+  crystallizedNoteSchema,
+  readCrystallizedNote,
+} from "./note";
 import { holdsSecret, secretValues, simplifyActions } from "./simplify";
 import { MAX_DROPS, verifyDraft } from "./verify";
 
@@ -131,11 +137,99 @@ describe("simplifying what the agent did", () => {
       // A reload of a page acted on is kept: it closes the menu.
       { kind: "navigate", url: `${SITE}/`, at: at(30) },
     ];
+    // Each reload of the page starts it afresh: what was done there before it is gone with it.
+    assert.deepEqual(simplifyActions(actions, `${SITE}/`, SITE, []).steps, []);
+  });
+
+  test("a menu opened, a dead end, the menu opened again: one menu, one link, no stray goto", () => {
+    // The live run's sequence: the menu, its Pricing link, straight back home, the menu again,
+    // then Pricing (by script: the footer's, replaced by the menu's).
+    const menu: ITarget = { button: "Open menu", in: "banner" };
+    const pricing: ITarget = { role: "link", name: "Pricing", in: "dialog" };
+    const actions: ICapturedAction[] = [
+      {
+        kind: "click",
+        target: menu,
+        fragile: false,
+        at: at(5),
+        url: `${SITE}/`,
+      },
+      {
+        kind: "click",
+        target: pricing,
+        fragile: false,
+        at: at(10),
+        url: `${SITE}/`,
+      },
+      { kind: "navigate", url: `${SITE}/pricing`, at: at(11) },
+      { kind: "navigate", url: `${SITE}/`, at: at(40) },
+      {
+        kind: "click",
+        target: menu,
+        fragile: false,
+        at: at(50),
+        url: `${SITE}/`,
+      },
+      {
+        kind: "click",
+        target: pricing,
+        fragile: false,
+        at: at(55),
+        url: `${SITE}/`,
+      },
+      { kind: "navigate", url: `${SITE}/pricing`, at: at(56) },
+    ];
     assert.deepEqual(simplifyActions(actions, `${SITE}/`, SITE, []).steps, [
-      { keyword: "click", args: { button: "Open menu" } },
-      { keyword: "goto", args: "/" },
-      { keyword: "click", args: { button: "Open menu" } },
-      { keyword: "goto", args: "/" },
+      { keyword: "click", args: menu },
+      { keyword: "click", args: pricing },
+    ]);
+  });
+
+  test("a page reloaded after something was done there loses it: the reload is no step", () => {
+    const actions: ICapturedAction[] = [
+      {
+        kind: "click",
+        target: { role: "link", name: "Pricing" },
+        fragile: false,
+        at: at(1),
+        url: `${SITE}/`,
+      },
+      { kind: "navigate", url: `${SITE}/pricing`, at: at(2) },
+      {
+        kind: "click",
+        target: { button: "Yearly" },
+        fragile: false,
+        at: at(10),
+        url: `${SITE}/pricing`,
+      },
+      { kind: "navigate", url: `${SITE}/pricing`, at: at(30) },
+    ];
+    assert.deepEqual(simplifyActions(actions, `${SITE}/`, SITE, []).steps, [
+      { keyword: "click", args: { role: "link", name: "Pricing" } },
+    ]);
+  });
+
+  test("what a person could not click: a goto in its place, or nothing; each said", () => {
+    const actions: ICapturedAction[] = [
+      {
+        kind: "goto",
+        url: `${SITE}/pricing`,
+        note: "the agent clicked a link no one could reach (Pricing): the test goes to /pricing",
+        at: at(5),
+      },
+      { kind: "navigate", url: `${SITE}/pricing`, at: at(6) },
+      {
+        kind: "skip",
+        note: "left out: the agent clicked a control no one could reach (Buy)",
+        at: at(10),
+        url: `${SITE}/pricing`,
+      },
+    ];
+    const simplified = simplifyActions(actions, `${SITE}/`, SITE, []);
+    assert.deepEqual(simplified.steps, [{ keyword: "goto", args: "/pricing" }]);
+    assert.deepEqual(simplified.notes, [
+      "the agent clicked a link no one could reach (Pricing): the test goes to /pricing",
+      "left out: the agent clicked a control no one could reach (Buy)",
     ]);
   });
 
@@ -508,6 +602,55 @@ describe("the crystallized file", () => {
     }
   });
 
+  test("a failing step is named: its place, its keyword and target, the error's first line", () => {
+    assert.equal(
+      failedStepWhy(
+        2,
+        4,
+        { click: { role: "link", name: "Pricing", in: "contentinfo" } },
+        "locator.click: Timeout 15000ms exceeded.\nCall log: …"
+      ),
+      "step 3 of 4 (click {role: link, name: Pricing, in: contentinfo}) failed: locator.click: Timeout 15000ms exceeded."
+    );
+    assert.equal(
+      failedStepWhy(0, 1, { goto: "/pricing" }, "net::ERR_ABORTED"),
+      "step 1 of 1 (goto /pricing) failed: net::ERR_ABORTED"
+    );
+    const long = failedStepWhy(
+      0,
+      1,
+      { expect_visible: { text: "x".repeat(300) } },
+      "no"
+    );
+    assert.ok(long.length < 200, long);
+  });
+
+  test("the counts say the whole test and the agent's part", () => {
+    const base = {
+      outcome: "verified" as const,
+      why: "a plain run passed",
+      dropped: [],
+      notes: [],
+      yaml: "suite: S",
+      file: null,
+      spendUsd: 0,
+      agentStep: 1,
+    };
+    assert.equal(
+      crystallizedCounts({ ...base, steps: 0, checks: 1, testSteps: 3 }),
+      "the test has 3 steps (none from the agent), 1 check"
+    );
+    assert.equal(
+      crystallizedCounts({ ...base, steps: 2, checks: 2, testSteps: 5 }),
+      "the test has 5 steps (2 from the agent), 2 checks"
+    );
+    // An older note, without the test's own count.
+    assert.equal(
+      crystallizedCounts({ ...base, steps: 1, checks: 0 }),
+      "1 step from the agent, 0 checks"
+    );
+  });
+
   test("the note reads back; anything else is not one", () => {
     const note = {
       outcome: "verified",
@@ -579,7 +722,9 @@ describe("capturing what happens on the page", () => {
               value: action.value,
               secret: action.secret,
             }
-          : { kind: action.kind, target: action.target }
+          : action.kind === "click"
+          ? { kind: action.kind, target: action.target }
+          : { kind: action.kind }
       );
       assert.deepEqual(shown, [
         // Relabelled once clicked: still named as it was when the agent clicked it.
@@ -643,6 +788,149 @@ describe("capturing what happens on the page", () => {
       await context.close();
     }
   });
+  // A phone page with its menu open over everything (fixed, full screen), and a footer far below
+  // that has the same Pricing link: the agent's script clicks the footer's.
+  const COVERED = (menuLinks: string): string => `<html><body style="margin:0">
+    <header><button aria-label="Open menu" onclick="document.getElementById('menu').hidden=false">=</button></header>
+    <main style="height:5000px">Hi <button id="visible" onclick="this.textContent='Done'">Visible</button></main>
+    <footer><a href="/pricing?ref=footer">Pricing</a><button id="buy">Buy</button></footer>
+    <div id="menu" role="dialog" hidden style="position:fixed;inset:0;background:#fff;z-index:9">${menuLinks}</div>
+  </body></html>`;
+
+  async function coveredRun(
+    menuLinks: string,
+    act: (page: Page) => Promise<void>
+  ): Promise<{ actions: ICapturedAction[]; scrolled: number }> {
+    const context = await browser.newContext({
+      viewport: { width: 400, height: 800 },
+    });
+    try {
+      await context.route(`${SITE}/**`, (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: route.request().url().includes("/pricing")
+            ? "<html><body><h1>Pricing</h1></body></html>"
+            : COVERED(menuLinks),
+        })
+      );
+      const page = await context.newPage();
+      await page.goto(`${SITE}/`);
+      const capture = await startCapture(page);
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await act(page);
+      const scrolled = await page
+        .evaluate(() => window.scrollY)
+        .catch(() => -1);
+      await page.waitForTimeout(300);
+      return { actions: await capture.stop(), scrolled };
+    } finally {
+      await context.close();
+    }
+  }
+
+  const shownOf = (actions: ICapturedAction[]): unknown[] =>
+    actions.map((action) =>
+      action.kind === "click"
+        ? { click: action.target, note: action.note ?? null }
+        : action.kind === "navigate"
+        ? { navigate: new URL(action.url).pathname }
+        : action.kind === "goto"
+        ? { goto: action.url, note: action.note }
+        : action.kind === "skip"
+        ? { skip: action.note }
+        : action.kind
+    );
+
+  test("a link clicked by script where no one could (under the open menu): the menu's own link instead", async () => {
+    const { actions } = await coveredRun(
+      `<a href="/pricing?ref=footer">Pricing</a>`,
+      async (page) => {
+        await page.evaluate(() => {
+          const footer = document.querySelector("footer a");
+          if (footer instanceof HTMLElement) {
+            footer.click();
+          }
+        });
+        await page.waitForURL(/\/pricing/);
+      }
+    );
+    const shown = shownOf(actions);
+    assert.deepEqual(shown.slice(0, 2), [
+      { click: { button: "Open menu", in: "banner" }, note: null },
+      {
+        click: { role: "link", name: "Pricing", in: "dialog" },
+        note: 'the agent clicked the link "Pricing" by script where no one could (covered or out of reach): the test clicks the same link where a person can',
+      },
+    ]);
+    assert.deepEqual(shown[2], { navigate: "/pricing" });
+  });
+
+  test("no such link a person could reach: a goto to its page, said; another control: left out, said", async () => {
+    const { actions, scrolled } = await coveredRun(
+      `<a href="/about">About</a>`,
+      async (page) => {
+        await page.evaluate(() => {
+          for (const selector of ["footer button", "main button"]) {
+            const control = document.querySelector(selector);
+            if (control instanceof HTMLElement) {
+              control.click();
+            }
+          }
+        });
+        await page.evaluate(() => {
+          const footer = document.querySelector("footer a");
+          if (footer instanceof HTMLElement) {
+            footer.click();
+          }
+        });
+        await page.waitForURL(/\/pricing/);
+      }
+    );
+    // Its look below the fold put the page back where it was.
+    assert.equal(scrolled, 0);
+    assert.deepEqual(shownOf(actions), [
+      { click: { button: "Open menu", in: "banner" }, note: null },
+      {
+        skip: 'left out: the agent clicked the button "Buy" by script where no one could (covered or out of reach)',
+      },
+      // Behind the open menu too: a person could not have clicked it either.
+      {
+        skip: 'left out: the agent clicked the button "Visible" by script where no one could (covered or out of reach)',
+      },
+      {
+        goto: `${SITE}/pricing?ref=footer`,
+        note: 'the agent clicked the link "Pricing" by script where no one could (covered or out of reach): the test goes to its page',
+      },
+      { navigate: "/pricing" },
+    ]);
+  });
+
+  test("a control clicked by script that a person could click too is recorded as it is", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 400, height: 800 },
+    });
+    try {
+      await context.route(`${SITE}/**`, (route) =>
+        route.fulfill({ contentType: "text/html", body: COVERED("") })
+      );
+      const page = await context.newPage();
+      await page.goto(`${SITE}/`);
+      const capture = await startCapture(page);
+      await page.evaluate(() => {
+        const control = document.querySelector("main button");
+        if (control instanceof HTMLElement) {
+          control.click();
+        }
+      });
+      const actions = await capture.stop();
+      assert.deepEqual(shownOf(actions), [
+        { click: { button: "Visible", in: "main" }, note: null },
+      ]);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a link the page has twice (header and footer) is told apart by its landmark", async () => {
     const context = await browser.newContext();
     try {
