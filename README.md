@@ -5,8 +5,8 @@
 <h1>nemo</h1>
 
 <p><strong>End-to-end tests for web apps, written in YAML and run by Playwright.<br />
-Record them by clicking through your live site, let an AI agent test your app like a human
-tester, and run it all from a console your team shares.</strong></p>
+Let an AI agent test your app like a human tester, record tests by clicking through your live
+site, and run it all from a console your team shares.</strong></p>
 
 <p>Try it on your own site, no config: <code>npx nemo-qa check https://your-site.com</code></p>
 
@@ -28,10 +28,7 @@ tester, and run it all from a console your team shares.</strong></p>
   <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-run-dark.webp" />
-  <img src="docs/assets/console-run-light.webp" alt="The nemo console: a run of nine smoke tests, all passed, with the slowest tests and steps" width="900" />
-</picture>
+<img src="docs/assets/agent.gif" alt="An agent check in the nemo console, the waiting sped up: New run, Agent check, qa-landing-mobile on the demo environment with GPT-6 Luna; the agent's steps and its screenshots of edplay.ai on a phone arrive one by one; it passes, having spent about $0.01, and its screenshot opens large with the Log in link marked as a tap target only 23 px tall" width="900" />
 
 </div>
 
@@ -175,6 +172,15 @@ and the engine blocks every write of a read-only one ([Agent steps](docs/guide.m
 </td>
 </tr>
 </table>
+
+<details>
+<summary><strong>See a run</strong>: nine smoke tests in the console, with the slowest tests and steps</summary>
+<br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-run-dark.webp" />
+  <img src="docs/assets/console-run-light.webp" alt="The nemo console: a run of nine smoke tests, all passed, with the slowest tests and steps" width="900" />
+</picture>
+</details>
 
 <details>
 <summary><strong>See an agent check</strong>: the agent marked a tap target that is too small on a phone</summary>
