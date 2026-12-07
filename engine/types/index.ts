@@ -1779,6 +1779,7 @@ export interface ICaptureOptions {
   stateKey: string;
   attribute: string;
   controls: string;
+  landmarks: string;
   keys: string[];
   typingMs: number;
   facts: IPageFactsSettings;

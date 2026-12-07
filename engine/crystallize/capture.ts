@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Frame, Page } from "@playwright/test";
 import { z } from "zod";
 import { locate } from "../locate";
+import { ARIA_ROLES } from "../schema";
 import {
   findsOnlyMarked,
   locatorCandidates,
@@ -32,6 +33,9 @@ import type {
 // What a click lands on: the control around the clicked node (the recorder's list).
 const CONTROLS =
   "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=menuitem], [role=tab], [role=checkbox], [role=radio], [role=switch], [role=option], [contenteditable=true]";
+// The landmarks a clicked element is placed in, by their elements or roles.
+const LANDMARKS =
+  "header, nav, footer, main, aside, [role=banner], [role=navigation], [role=contentinfo], [role=main], [role=complementary], [role=dialog], [role=region], [role=search]";
 // Typing in a field is one `fill` once it has paused this long (or a key, a click, a page change).
 const TYPING_PAUSE_MS = 700;
 const FLUSH_WAIT_MS = 200;
@@ -54,6 +58,9 @@ const element = {
   facts: pageFactsSchema,
   role: z.string().nullable(),
   name: z.string().nullable(),
+  // The landmark it is in (banner, navigation, dialog…): a link both header and footer have is
+  // told apart by it.
+  scope: z.string().nullable().default(null),
   at: z.number(),
   url: z.string(),
 };
@@ -269,12 +276,31 @@ export const handleCaptureEvent = (
   ) {
     name = ownText;
   }
+  // The landmark around it: its explicit role, else its element's.
+  const landmark =
+    picked.parentElement === null
+      ? null
+      : picked.parentElement.closest(state.options.landmarks);
+  let scope: string | null = null;
+  if (landmark !== null) {
+    const landmarkRoles: Record<string, string> = {
+      header: "banner",
+      nav: "navigation",
+      footer: "contentinfo",
+      main: "main",
+      aside: "complementary",
+    };
+    scope =
+      (landmark.getAttribute("role") ?? "").trim().split(/\s+/)[0] ||
+      (landmarkRoles[landmark.localName] ?? null);
+  }
   send({
     kind: "click",
     marker,
     facts,
     role,
     name: name === null ? null : name.slice(0, 200),
+    scope,
     at: Date.now(),
     url: location.href,
   });
@@ -285,6 +311,28 @@ export function captureScript(options: ICaptureOptions): string {
   return `(${installCapture.toString()})(${JSON.stringify(
     options
   )}, ${readElementFacts.toString()}, ${handleCaptureEvent.toString()});`;
+}
+
+/**
+ * Each role, button or text candidate within the element's landmark (`in`) first, then as it is:
+ * one the page has twice (header and footer) is still found once, whether the element is still
+ * there to check or gone with the page it left.
+ */
+export function scopedCandidates(
+  candidates: ITarget[],
+  scope: string | null
+): ITarget[] {
+  const landmark = ARIA_ROLES.find((role) => role === scope);
+  if (landmark === undefined) {
+    return candidates;
+  }
+  return candidates.flatMap((candidate) =>
+    candidate.role !== undefined ||
+    candidate.button !== undefined ||
+    candidate.text !== undefined
+      ? [{ ...candidate, in: landmark }, candidate]
+      : [candidate]
+  );
 }
 
 function markerSelector(marker: string): string {
@@ -300,9 +348,10 @@ function markerSelector(marker: string): string {
 export async function chooseCaptured(
   page: Page,
   marker: string,
-  facts: IElementFacts
+  facts: IElementFacts,
+  scope: string | null = null
 ): Promise<{ target: ITarget; fragile: boolean }> {
-  const candidates = locatorCandidates(facts);
+  const candidates = scopedCandidates(locatorCandidates(facts), scope);
   const robust = candidates.filter((candidate) => candidate.css === undefined);
   const css = candidates[candidates.length - 1] ?? { css: facts.css };
   const present = await page
@@ -389,6 +438,7 @@ export async function startCapture(page: Page): Promise<IAgentCapture> {
     stateKey: `__nemoCaptureState_${id}`,
     attribute: PICK_ATTRIBUTE,
     controls: CONTROLS,
+    landmarks: LANDMARKS,
     keys: [...RECORDED_KEYS],
     typingMs: TYPING_PAUSE_MS,
     facts: PAGE_FACTS_SETTINGS,
@@ -407,11 +457,12 @@ export async function startCapture(page: Page): Promise<IAgentCapture> {
       actions.push(event);
       return;
     }
-    const chosen = await chooseCaptured(page, event.marker, {
-      ...event.facts,
-      role: event.role,
-      name: event.name,
-    });
+    const chosen = await chooseCaptured(
+      page,
+      event.marker,
+      { ...event.facts, role: event.role, name: event.name },
+      event.scope
+    );
     actions.push(
       event.kind === "click"
         ? { kind: "click", ...chosen, at: event.at, url: event.url }

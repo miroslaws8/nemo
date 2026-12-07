@@ -597,7 +597,11 @@ describe("capturing what happens on the page", () => {
           secret: true,
         },
         { kind: "press", key: "Tab" },
-        { kind: "click", target: { role: "link", name: "Pricing" } },
+        // Within its landmark, the same whether it was still there to check or gone.
+        {
+          kind: "click",
+          target: { role: "link", name: "Pricing", in: "navigation" },
+        },
         { kind: "navigate", url: `${SITE}/pricing` },
       ]);
       assert.equal(JSON.stringify(actions).includes("hunter22"), false);
@@ -633,7 +637,37 @@ describe("capturing what happens on the page", () => {
         actions.map((action) =>
           action.kind === "click" ? action.target : action.kind
         ),
-        [{ button: "Open menu" }]
+        [{ button: "Open menu", in: "banner" }]
+      );
+    } finally {
+      await context.close();
+    }
+  });
+  test("a link the page has twice (header and footer) is told apart by its landmark", async () => {
+    const context = await browser.newContext();
+    try {
+      await context.route(`${SITE}/**`, (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: route.request().url().endsWith("/pricing")
+            ? "<html><body><h1>Pricing</h1></body></html>"
+            : `<html><body><header><a href="/pricing">Pricing</a></header><main>Hi</main><footer><a href="/pricing">Pricing</a></footer></body></html>`,
+        })
+      );
+      const page = await context.newPage();
+      await page.goto(`${SITE}/`);
+      const capture = await startCapture(page);
+      await page
+        .getByRole("banner")
+        .getByRole("link", { name: "Pricing" })
+        .click();
+      await page.waitForURL(`${SITE}/pricing`);
+      const actions = await capture.stop();
+      assert.deepEqual(
+        actions.flatMap((action) =>
+          action.kind === "click" ? [action.target] : []
+        ),
+        [{ role: "link", name: "Pricing", in: "banner" }]
       );
     } finally {
       await context.close();
