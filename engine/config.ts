@@ -148,6 +148,9 @@ const errorMonitorSettingsSchema = z.strictObject({
   console_errors: z.boolean().default(false),
   // Also every 4xx/5xx answer of the site's own origin (base_url's), not only the API's 5xx/401/403.
   site_errors: z.boolean().default(false),
+  // Texts that mean an error on this app's pages, beside nemo's own ("something went wrong", "page
+  // not found"): the end-of-test check fails on a page showing one (in any letter case).
+  error_phrases: z.array(z.string().trim().min(1)).default([]),
   // Regular expressions for known, harmless records, e.g. "^401 GET /api/notifications".
   ignore: z
     .array(
@@ -282,4 +285,12 @@ export function loadE2eConfig(): IE2eConfig {
 
   cachedConfig = parsed.data;
   return cachedConfig;
+}
+
+/**
+ * The project's safety.data_prefix: what every record a test creates is titled with, and what
+ * cleanup and `nemo sweep` delete only under. A plugin names its records and finds them with it.
+ */
+export function dataPrefix(): string {
+  return loadE2eConfig().safety.data_prefix;
 }

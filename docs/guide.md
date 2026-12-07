@@ -1164,7 +1164,7 @@ project with only `e2e.config.yaml`, the name before the packages, is read the s
 | `default_profile` | the profile of a bare run |
 | `safety` | `data_prefix` (the title prefix of everything the tests create), `protected_titles` (never deleted) |
 | `cleanup` | `on_pass` / `on_fail` / `on_interrupt`: `delete` or `keep` the data a test created |
-| `error_monitor` | `auto_check` (end every test with the error check), `ignore` (regexes of known, accepted errors); off unless set: `console_errors` (errors in the page's console and uncaught exceptions also count), `site_errors` (every 4xx/5xx answer of `base_url`'s origin counts, not only the API's 5xx/401/403) |
+| `error_monitor` | `auto_check` (end every test with the error check), `ignore` (regexes of known, accepted errors), `error_phrases` (texts that mean an error on this app's pages, beside nemo's "something went wrong" and "page not found"; any letter case); off unless set: `console_errors` (errors in the page's console and uncaught exceptions also count), `site_errors` (every 4xx/5xx answer of `base_url`'s origin counts, not only the API's 5xx/401/403) |
 | `sweeper` | `older_than`, `max_deletes` for `nemo sweep` |
 | `ai` | the models AI features use (`models`) and their roles: `judge`, `author`, `agent`, with `budget_usd_per_run` ([AI](#ai)) |
 
@@ -1630,7 +1630,8 @@ at its YAML line.
 ```
 
 **Error check.** Every test ends with it (`error_monitor.auto_check`); it fails the test on a
-403/404 page, an error message on the page, an error toast or alert, an API 5xx/401/403 response,
+403/404 page, an error message on the page (nemo's own texts, and the app's in
+`error_monitor.error_phrases`, e.g. `["workspace not found"]`), an error toast or alert, an API 5xx/401/403 response,
 or the app leaving for the login page; with `error_monitor.console_errors` also console errors and
 uncaught exceptions, with `site_errors` every 4xx/5xx of the site's own origin. Accept a known error with a regex in
 `error_monitor.ignore` instead of switching the check off.
@@ -1789,11 +1790,17 @@ export default definePlugins({
 });
 ```
 
-- **What `nemo-qa` exports** for it: `definePlugins`, `defineSetup`, `defineStep`, zod's `z` and
-  Playwright's `expect` (so the project installs neither, and gets the instances the engine
-  uses), and the types (`IResourceGateway`, `IRegisteredSetup`, `IRegisteredStep`,
+- **What `nemo-qa` exports** for it: `definePlugins`, `defineSetup`, `defineStep`, `dataPrefix()`
+  (the project's `safety.data_prefix`: what a gateway finds its records by, or a setup titles
+  more than one record with), zod's `z` and Playwright's `expect` (so the project installs
+  neither, and gets the instances the engine uses), and the types (`IResourceGateway`, `IRegisteredSetup`, `IRegisteredStep`,
   `IEnvironment`, `ISignInArgs`, `IRunContext`, `ApiClient`, …). Everything else in the package
   is the engine's own, with no promise between versions.
+- **The API client** (`api`, in every part): `get` and `find` read what an answer's `data` wraps
+  (the whole answer when there is none), `getBody` the whole answer (a list's paging, e.g.
+  Laravel's `meta.last_page`); `post` and `delete`. `api.environment` is the environment it
+  talks to (its `name`, `baseUrl`, `apiUrl`): a gateway gets nothing else, so it reads a host or
+  an alias from there.
 - **Checked when it loads**, once per process: each part must have its shape, and a mistake is one
   line naming the file and the part (`nemo.plugins.ts: testUserId …`), not a stack trace from a
   registry. A file that throws is reported the same way. A step keyword, setup name or gateway
@@ -1807,7 +1814,8 @@ export default definePlugins({
 
 ## Hermes agent skills
 
-A project's `hermes/skills/` holds its `qa-*` skills for
+A project's `hermes/skills/` holds its skills (named `qa-…`, or with the team's own prefix:
+`edplay-smoke`; a prefix, then words, lowercase and joined by hyphens) for
 [Hermes Agent](https://github.com/NousResearch/hermes-agent): an AI agent that drives the browser
 from the command line for exploratory checks. What every skill shares ships in `nemo-qa`
 (`node_modules/nemo-qa/hermes/`): `qa-shared.md`, the contract every skill follows
@@ -1825,7 +1833,7 @@ bash node_modules/nemo-qa/hermes/install.sh   # in the project: links its skills
 hermes -z "/qa-landing-mobile demo" --accept-hooks
 ```
 
-- Edit the skills in the project: `~/.hermes/skills/qa-*` are symlinks to its `hermes/skills`.
+- Edit the skills in the project: `~/.hermes/skills/<name>` are symlinks to its `hermes/skills`.
   Most skills are in the QA console's [skill store](#skill-store): `nemo-qa-console skills pull`
   writes them into `~/.hermes/skills` (`QA_CONSOLE_SKILLS_*` in `.env`; for this a key that may
   read is enough).

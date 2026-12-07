@@ -3,6 +3,7 @@
 export { definePlugins } from "./plugins";
 export { defineSetup } from "./setups/define-setup";
 export { defineStep } from "./steps/define-step";
+export { dataPrefix } from "./config";
 // What a plugin's schemas and checks are written with, so a project installs neither itself (and
 // gets the same instances the engine uses).
 export { z } from "zod";

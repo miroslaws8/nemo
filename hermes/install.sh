@@ -29,8 +29,8 @@ link() {
 mkdir -p "$HERMES_DIR/skills"
 link "$PACKAGE_HERMES_DIR/qa-shared.md" "$HERMES_DIR/qa-shared.md"
 link "$PACKAGE_HERMES_DIR/qa-mark.js" "$HERMES_DIR/qa-mark.js"
-for skill in "$SKILLS_DIR"/qa-*/; do
-  [ -d "$skill" ] || continue
+for skill in "$SKILLS_DIR"/*-*/; do
+  [ -f "$skill/skill.yaml" ] || [ -f "$skill/SKILL.md" ] || continue
   link "${skill%/}" "$HERMES_DIR/skills/$(basename "$skill")"
 done
 

@@ -54,7 +54,8 @@ function findToken(
 export class ApiClient {
   private constructor(
     private readonly context: APIRequestContext,
-    private readonly environment: IEnvironment,
+    /** The environment it talks to: a plugin's gateway reads its host or alias from it. */
+    readonly environment: IEnvironment,
     private readonly browserContext: BrowserContext | null,
     readonly origin: string,
     private readonly notify: INotify | null
@@ -109,6 +110,21 @@ export class ApiClient {
       this.context.get(apiPath, { headers })
     );
     return this.parse(response, schema, label);
+  }
+
+  /**
+   * Like get, but the schema reads the whole answer, not only what its `data` wraps: a list's
+   * paging (Laravel's `meta.last_page`, `links`), or anything else beside the data.
+   */
+  async getBody<TSchema extends z.ZodType>(
+    apiPath: string,
+    schema: TSchema
+  ): Promise<z.infer<TSchema>> {
+    const label = `GET ${apiPath}`;
+    const response = await this.send(label, (headers) =>
+      this.context.get(apiPath, { headers })
+    );
+    return this.parse(response, schema, label, false);
   }
 
   /** Like get, but a 404 (deleted, or never existed) is null instead of an error. */
@@ -222,10 +238,11 @@ export class ApiClient {
   private async parse<TSchema extends z.ZodType>(
     response: APIResponse,
     schema: TSchema,
-    label: string
+    label: string,
+    unwrap = true
   ): Promise<z.infer<TSchema>> {
     const body = await this.readBody(response, label);
-    const result = schema.safeParse(unwrapData(body));
+    const result = schema.safeParse(unwrap ? unwrapData(body) : body);
 
     if (!result.success) {
       throw new Error(

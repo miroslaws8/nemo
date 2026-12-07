@@ -307,6 +307,14 @@
           "default": false,
           "type": "boolean"
         },
+        "error_phrases": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "ignore": {
           "default": [],
           "type": "array",

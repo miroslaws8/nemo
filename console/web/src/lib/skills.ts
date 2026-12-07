@@ -40,7 +40,7 @@ export function skillNameHint(name: string): string | null {
   }
   return SKILL_NAME_PATTERN.test(trimmed)
     ? null
-    : "A name starts with qa- and goes on in lowercase letters, digits and single hyphens.";
+    : "A name is a prefix (qa-, or your team's own) and words, in lowercase letters, digits and single hyphens.";
 }
 
 // Where a console keeps the tests added in it, in words (a stored agent test's origin is

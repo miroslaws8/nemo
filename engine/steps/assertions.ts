@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
+import { loadE2eConfig } from "../config";
 import { describeTarget, locate } from "../locate";
 import type { IErrorMonitor } from "../types";
 import {
@@ -103,6 +104,21 @@ export const expectHiddenStep = defineStep({
 // legitimately contain numbers like "500". Add your app's own error copy here.
 const ERROR_PHRASES = ["something went wrong", "page not found"];
 
+/**
+ * The error text a page shows, or null: nemo's own, then the app's (error_monitor.error_phrases),
+ * in any letter case. `bodyText` is the page's text in lowercase.
+ */
+export function errorPhraseIn(
+  bodyText: string,
+  appPhrases: readonly string[]
+): string | null {
+  const phrases = [
+    ...ERROR_PHRASES,
+    ...appPhrases.map((phrase) => phrase.toLowerCase()),
+  ];
+  return phrases.find((phrase) => bodyText.includes(phrase)) ?? null;
+}
+
 const ERROR_PAGE_PATH = /^\/(403|404)\/?$/;
 
 /**
@@ -112,7 +128,8 @@ const ERROR_PAGE_PATH = /^\/(403|404)\/?$/;
  */
 export async function assertNoErrors(
   page: Page,
-  errorMonitor: IErrorMonitor
+  errorMonitor: IErrorMonitor,
+  appPhrases: readonly string[] = loadE2eConfig().error_monitor.error_phrases
 ): Promise<void> {
   const problems: string[] = [];
 
@@ -122,10 +139,8 @@ export async function assertNoErrors(
       problems.push(`redirected to the ${pathname} error page`);
     }
     const bodyText = (await page.locator("body").innerText()).toLowerCase();
-    const phrase = ERROR_PHRASES.find((candidate) =>
-      bodyText.includes(candidate)
-    );
-    if (phrase !== undefined) {
+    const phrase = errorPhraseIn(bodyText, appPhrases);
+    if (phrase !== null) {
       problems.push(`the page shows "${phrase}"`);
     }
   }

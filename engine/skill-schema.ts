@@ -6,8 +6,10 @@ import type { ICheckIssue } from "./types";
 // imports zod only.
 
 // The folder's name is the skill's (the agentskills.io format Hermes follows: at most 64
-// characters); hermes/install.sh links only qa-* folders into ~/.hermes.
-export const SKILL_NAME_PATTERN = /^qa-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// characters): a prefix, then words, all lowercase and joined by single hyphens. nemo's own and a
+// new skill's prefix is qa-; a team may keep its own (edplay-smoke), so its skills, agent_checks
+// and stored versions keep their names. The prefix keeps them apart from Hermes's bundled skills.
+export const SKILL_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
 export const SKILL_NAME_MAX = 64;
 // A skill.yaml the console takes, in bytes.
 export const SKILL_MAX_BYTES = 64 * 1024;
@@ -220,5 +222,5 @@ export function skillNameProblem(name: string): string | null {
   }
   return SKILL_NAME_PATTERN.test(name)
     ? null
-    : "The name starts with qa- and goes on in lowercase letters, digits and single hyphens, e.g. qa-landing-mobile";
+    : "The name is a prefix (qa-, or your team's own) and words, in lowercase letters, digits and single hyphens, e.g. qa-landing-mobile";
 }
