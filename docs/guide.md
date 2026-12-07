@@ -63,7 +63,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | Command | What it does |
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
-| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--json file] [--markdown file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
+| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--report file.html] [--json file] [--markdown file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
@@ -150,6 +150,7 @@ problem) when it is done. The exit code is 0 with no problems, 1 with problems, 
 | `--save dir` | also writes the project it made into `dir`, like `nemo init` (never overwrites a file; adds `nemo.plugins.ts`, `.gitignore`, `.env.example`, `.vscode`, and a `package.json` naming `nemo-qa` of its own version, not installed) |
 | `--keep` | keeps the temporary project and prints where it is |
 | `--open` | opens the HTML report at the end |
+| `--report file.html` | also writes ONE self-contained HTML file to send anyone: the table of pages and devices, each problem, and each page's screenshot on each device (JPEG, at most 900px wide, embedded: a few MB for ten pages; no request leaves the file; light or dark as the reader's system is) |
 | `--json file` | also writes the outcome as JSON (below) |
 | `--markdown file` | also writes it as Markdown, the body of a pull request's comment ([On every pull request](#nemo-check-on-every-pull-request)) |
 | `--report-url url` | where the HTML reports can be opened (a CI run's page): the Markdown links it |
@@ -185,7 +186,8 @@ pull request with what is broken; the next run updates the same comment.
 
 It sets up Node 22, installs Chromium (`install-browsers --with-deps` on Linux), runs `nemo
 check <url> --json --markdown --report-url <the run's page>` in a folder under `$RUNNER_TEMP`,
-uploads the HTML reports as the artifact `nemo-check-report`, and posts the Markdown
+uploads the reports as the artifact `nemo-check-report` (`nemo-check.html`, the one-file
+report of `--report`, and Playwright's), and posts the Markdown, its report link pointing at the artifact
 (`check/comment.mjs`, plain Node and the REST API with the job's token). The pull request is the
 event's, else the open one with the deployed commit (`deployment_status`, as Vercel's previews
 send), else the `pull-request` input. The Markdown also goes to the job summary on every run;

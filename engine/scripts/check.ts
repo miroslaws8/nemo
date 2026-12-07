@@ -5,8 +5,10 @@ import { checkAiSettings } from "../check/ai";
 import { discoverSite, StartPageError } from "../check/browse";
 import { CHECK_REPORT_FOLDER } from "../check/devices";
 import { CHECK_USAGE, parseCheckOptions } from "../check/options";
+import { checkHtml, screenshotKey } from "../check/html";
 import { checkMarkdown } from "../check/markdown";
 import { CHECK_ENVIRONMENT, checkProjectFiles } from "../check/project";
+import { compressScreenshots } from "../check/screenshots";
 import {
   checkReport,
   failedCheckReport,
@@ -42,11 +44,13 @@ const FIRST_DEVICE: ICheckDevice = "desktop";
 /**
  * The environment of a check's Playwright run: the caller's, without what would point it at
  * another project, environment or run (E2E_*, NEMO_ROOT, QA_SITE_*), with the run's profile and
- * quiet (E2E_QUIET: no list of tests on the terminal; check prints its own lines).
+ * quiet (E2E_QUIET: no list of tests on the terminal; check prints its own lines). With
+ * `screenshots` (--report), Playwright keeps a screenshot of every page (E2E_SCREENSHOTS).
  */
 export function checkRunEnvironment(
   env: NodeJS.ProcessEnv,
-  device: ICheckDevice
+  device: ICheckDevice,
+  screenshots: boolean
 ): NodeJS.ProcessEnv {
   const kept = Object.entries(env).filter(
     ([key]) =>
@@ -59,6 +63,7 @@ export function checkRunEnvironment(
     E2E_ENV: CHECK_ENVIRONMENT,
     E2E_PROFILE: device,
     E2E_QUIET: "1",
+    ...(screenshots ? { E2E_SCREENSHOTS: "on" } : {}),
   };
 }
 
@@ -70,10 +75,11 @@ export function checkRunEnvironment(
 export function checkRunCommand(
   root: string,
   device: ICheckDevice,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  screenshots: boolean
 ): IProcessCommand {
   return {
-    ...playwrightTest([], root, checkRunEnvironment(env, device)),
+    ...playwrightTest([], root, checkRunEnvironment(env, device, screenshots)),
     stdin: "ignore",
   };
 }
@@ -111,24 +117,46 @@ function readJson(file: string): unknown {
   }
 }
 
-// One device's run: Playwright with the engine, then its outcomes and its HTML report moved out
-// of reports/ (the next run writes there too).
+// A result's screenshot moved out of reports/ (the next run empties it); null: none.
+function keepScreenshot(
+  root: string,
+  result: ICheckResult,
+  index: number
+): string | null {
+  if (result.screenshot === null || !fs.existsSync(result.screenshot)) {
+    return null;
+  }
+  const kept = path.join(root, "screenshots", `${result.device}-${index}.png`);
+  fs.mkdirSync(path.dirname(kept), { recursive: true });
+  fs.copyFileSync(result.screenshot, kept);
+  return kept;
+}
+
+// One device's run: Playwright with the engine, then its outcomes, its screenshots and its HTML
+// report moved out of reports/ (the next run writes there too).
 async function runDevice(
   root: string,
   site: ICheckSite,
   device: ICheckDevice,
-  phoneDevice: string,
+  options: ICheckOptions,
   spawner: ISpawner
 ): Promise<ICheckResult[]> {
-  console.log(checkProgressLine(device, site.pages.length, phoneDevice));
+  console.log(
+    checkProgressLine(device, site.pages.length, options.phoneDevice)
+  );
   const reports = path.join(root, "reports");
   fs.rmSync(reports, { recursive: true, force: true });
-  await spawner(checkRunCommand(root, device, process.env));
+  await spawner(
+    checkRunCommand(root, device, process.env, options.report !== null)
+  );
   const results = readCheckResults(
     device,
     site.pages,
     readJson(path.join(reports, "results.json"))
-  );
+  ).map((result, index) => ({
+    ...result,
+    screenshot: keepScreenshot(root, result, index),
+  }));
   const html = path.join(reports, "html");
   if (fs.existsSync(html)) {
     const kept = path.join(root, CHECK_REPORT_FOLDER, device);
@@ -136,6 +164,30 @@ async function runDevice(
     fs.renameSync(html, kept);
   }
   return results;
+}
+
+// --report: the one-file HTML report, with each page's screenshot made small.
+async function writeHtmlReport(
+  file: string,
+  report: ICheckReport,
+  results: readonly ICheckResult[]
+): Promise<void> {
+  const files = new Map(
+    results.flatMap((result) =>
+      result.screenshot === null
+        ? []
+        : [[screenshotKey(result.device, result.path), result.screenshot]]
+    )
+  );
+  const html = checkHtml({
+    report,
+    checkedAt: `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+    screenshots: await compressScreenshots(files),
+  });
+  writeOutputFile(file, html);
+  console.log(
+    `One-file report: ${path.relative(process.cwd(), path.resolve(file))}`
+  );
 }
 
 // --json and --markdown: the report as JSON and as the comment's Markdown, where they were asked for.
@@ -195,7 +247,11 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
   } catch (error) {
     if (error instanceof StartPageError) {
       console.error(error.message);
-      writeOutputs(options, failedCheckReport(context, error.message));
+      const failed = failedCheckReport(context, error.message);
+      writeOutputs(options, failed);
+      if (options.report !== null) {
+        await writeHtmlReport(options.report, failed, []);
+      }
       return BAD_INPUT_EXIT_CODE;
     }
     throw error;
@@ -212,9 +268,7 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
 
   const results: ICheckResult[] = [];
   for (const device of options.devices) {
-    results.push(
-      ...(await runDevice(root, site, device, options.phoneDevice, spawner))
-    );
+    results.push(...(await runDevice(root, site, device, options, spawner)));
   }
 
   // The reports stay in the folder the check ran in; the project goes unless --keep.
@@ -229,10 +283,13 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
     .filter((folder) => fs.existsSync(folder));
   const relative = (folder: string): string =>
     path.relative(process.cwd(), folder) || ".";
-  writeOutputs(
-    options,
-    checkReport(context, site, results, reportDirectories.map(relative))
+  const report = checkReport(
+    context,
+    site,
+    results,
+    reportDirectories.map(relative)
   );
+  writeOutputs(options, report);
   console.log(
     formatSummary(
       site,
@@ -242,6 +299,9 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
       )
     ).join("\n")
   );
+  if (options.report !== null) {
+    await writeHtmlReport(options.report, report, results);
+  }
 
   if (options.save !== null) {
     const folder = path.resolve(options.save);

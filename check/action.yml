@@ -62,7 +62,7 @@ outputs:
     description: true when every page passed on every device, else false.
     value: ${{ steps.check.outputs.ok }}
   report-artifact:
-    description: The URL of the artifact with the HTML reports.
+    description: The URL of the artifact with the reports (nemo-check.html, one file with every page's screenshot, and Playwright's HTML reports).
     value: ${{ steps.upload.outputs.artifact-url }}
 
 runs:
@@ -99,7 +99,7 @@ runs:
         # A folder of its own: the reports never land in the repository's checkout.
         folder="$RUNNER_TEMP/nemo-check"
         rm -rf "$folder" && mkdir -p "$folder" && cd "$folder"
-        args=(check "$NEMO_URL" --json "$folder/check.json" --markdown "$folder/check.md" --report-url "$NEMO_RUN_URL")
+        args=(check "$NEMO_URL" --report "$folder/nemo-check-report/nemo-check.html" --json "$folder/check.json" --markdown "$folder/check.md" --report-url "$NEMO_RUN_URL")
         if [ -n "$NEMO_PAGES" ]; then args+=(--pages "$NEMO_PAGES"); fi
         if [ -n "$NEMO_DEVICE" ]; then args+=(--device "$NEMO_DEVICE"); fi
         if [ "$NEMO_PHONE" = "false" ]; then args+=(--no-phone); fi
@@ -110,6 +110,7 @@ runs:
         set -e
         {
           echo "exit-code=$code"
+          echo "run-url=$NEMO_RUN_URL"
           echo "folder=$folder"
           echo "markdown=$folder/check.md"
         } >> "$GITHUB_OUTPUT"
@@ -133,6 +134,8 @@ runs:
       shell: bash
       env:
         NEMO_MARKDOWN: ${{ steps.check.outputs.markdown }}
+        NEMO_REPORT_URL: ${{ steps.check.outputs.run-url }}
+        NEMO_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         NEMO_COMMENT: ${{ inputs.comment }}
         NEMO_PULL_REQUEST: ${{ inputs.pull-request }}
         GITHUB_TOKEN: ${{ inputs.github-token }}

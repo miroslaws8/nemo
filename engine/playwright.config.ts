@@ -130,7 +130,8 @@ export default defineConfig({
     actionTimeout: 30_000,
     navigationTimeout: 90_000,
     trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    // E2E_SCREENSHOTS=on (nemo check --report): one as every test ends, for its report.
+    screenshot: process.env.E2E_SCREENSHOTS === "on" ? "on" : "only-on-failure",
   },
   projects: [
     // One retry: a login has stalled on the app's /oauth/callback redirect, and every test

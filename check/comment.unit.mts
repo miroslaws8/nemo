@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHECK_COMMENT_MARKER } from "../engine/check/markdown.ts";
-import { eventPullRequest, MARKER, postCheckComment } from "./comment.mjs";
+import {
+  eventPullRequest,
+  linkArtifact,
+  MARKER,
+  postCheckComment,
+} from "./comment.mjs";
 
 // The action's comment: the job summary always; on a pull request, one comment updated run after
 // run; never a failed job for what GitHub refuses. GitHub is a fake fetch.
@@ -207,4 +212,31 @@ test("the pull request: the input, else the event's", () => {
     5
   );
   assert.equal(eventPullRequest({ issue: { number: 5 } }, "x"), null);
+});
+
+test("the link to the run's page becomes the artifact's, in the comment and the summary", async () => {
+  const runUrl = "https://github.com/acme/site/actions/runs/42";
+  const artifact = `${runUrl}/artifacts/9`;
+  const markdown = `${MARKER}\n6 of 6 checks passed · [HTML reports](${runUrl})\n`;
+  assert.equal(
+    linkArtifact(markdown, runUrl, artifact),
+    `${MARKER}\n6 of 6 checks passed · [HTML reports](${artifact})\n`
+  );
+  assert.equal(linkArtifact(markdown, runUrl, ""), markdown);
+  const { summary, calls } = await run({
+    markdown,
+    env: { NEMO_REPORT_URL: runUrl, NEMO_ARTIFACT_URL: artifact },
+    event: { pull_request: { number: 7 } },
+    routes: {
+      [COMMENTS_ROUTE]: { json: [] },
+      [`POST /repos/${REPOSITORY}/issues/7/comments`]: {
+        status: 201,
+        json: { id: 2 },
+      },
+    },
+  });
+  assert.match(summary.join(""), /\/artifacts\/9\)/);
+  assert.deepEqual(calls.at(-1)?.body, {
+    body: `${MARKER}\n6 of 6 checks passed · [HTML reports](${artifact})\n`,
+  });
 });

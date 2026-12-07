@@ -9,7 +9,8 @@
 // `pull-requests: write`), the summary is the outcome: it warns and never fails the job.
 //
 // Environment: NEMO_MARKDOWN (the file), NEMO_COMMENT ("false": summary only), NEMO_PULL_REQUEST
-// (optional), GITHUB_TOKEN, and what Actions sets: GITHUB_REPOSITORY, GITHUB_API_URL,
+// (optional), NEMO_REPORT_URL and NEMO_ARTIFACT_URL (the Markdown's link to the run's page becomes
+// a link to the reports' artifact, uploaded after the Markdown was written), GITHUB_TOKEN, and what Actions sets: GITHUB_REPOSITORY, GITHUB_API_URL,
 // GITHUB_EVENT_PATH, GITHUB_SHA, GITHUB_STEP_SUMMARY.
 
 import fs from "node:fs";
@@ -175,6 +176,20 @@ async function previousComment(request, repository, pullRequest) {
 }
 
 /**
+ * The Markdown with its link to `from` (the run's page) pointing at `to` (the artifact) instead.
+ * @param {string} markdown
+ * @param {string | undefined} from
+ * @param {string | undefined} to
+ * @returns {string}
+ */
+export function linkArtifact(markdown, from, to) {
+  if (!from || !to) {
+    return markdown;
+  }
+  return markdown.split(`](${from})`).join(`](${to})`);
+}
+
+/**
  * Posts nemo check's Markdown: the job summary always, the pull request's comment when there is
  * one. Never throws for what GitHub refuses: it says why and how to fix it.
  * @param {{
@@ -195,13 +210,18 @@ export async function postCheckComment({
 }) {
   const none = { comment: null, pullRequest: null };
   const markdownFile = env.NEMO_MARKDOWN;
-  const body = markdownFile ? readFile(markdownFile) : null;
-  if (body === null) {
+  const written = markdownFile ? readFile(markdownFile) : null;
+  if (written === null) {
     log(
       "::warning::nemo check wrote no Markdown (it did not finish): nothing to comment, see the log of its step"
     );
     return none;
   }
+  const body = linkArtifact(
+    written,
+    env.NEMO_REPORT_URL,
+    env.NEMO_ARTIFACT_URL
+  );
   if (env.GITHUB_STEP_SUMMARY) {
     appendFile(env.GITHUB_STEP_SUMMARY, `${body.trimEnd()}\n`);
   }

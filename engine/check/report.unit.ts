@@ -19,7 +19,14 @@ const SITE: ICheckSite = {
 };
 
 function passed(device: ICheckResult["device"], path: string): ICheckResult {
-  return { device, path, outcome: "passed", problem: null, problems: [] };
+  return {
+    device,
+    path,
+    outcome: "passed",
+    problem: null,
+    problems: [],
+    screenshot: null,
+  };
 }
 
 const RESULTS: ICheckResult[] = [
@@ -28,6 +35,7 @@ const RESULTS: ICheckResult[] = [
     device: "desktop",
     path: "/blog",
     outcome: "failed",
+    screenshot: null,
     problem: "404 GET /hero.webp (+1 more)",
     problems: [
       { kind: "request", message: "404 GET /hero.webp" },
@@ -41,6 +49,7 @@ const RESULTS: ICheckResult[] = [
     device: "phone",
     path: "/pricing",
     outcome: "failed",
+    screenshot: null,
     problem: "The page is 96px wider than the window (412px).",
     problems: [
       {
@@ -174,6 +183,7 @@ test("long lists are cut: 20 failed rows, 5 problems each", () => {
         device: "desktop" as const,
         path,
         outcome: "failed" as const,
+        screenshot: null,
         problem: "x",
         problems,
       })),

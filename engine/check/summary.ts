@@ -27,6 +27,15 @@ const specSchema: z.ZodType<IJsonReportSpec> = z.object({
           errors: z
             .array(z.object({ message: z.string().optional() }))
             .default([]),
+          attachments: z
+            .array(
+              z.object({
+                name: z.string(),
+                contentType: z.string(),
+                path: z.string().optional(),
+              })
+            )
+            .default([]),
         })
       ),
     })
@@ -66,11 +75,35 @@ function specsOf(suite: IJsonReportSuite): IJsonReportSpec[] {
   return [...suite.specs, ...suite.suites.flatMap(specsOf)];
 }
 
+// The screenshot Playwright took as the test ended (`screenshot: "on"`, or a failure's).
+function screenshotOf(spec: IJsonReportSpec | undefined): string | null {
+  const attachment = spec?.tests[0]?.results
+    .flatMap((result) => result.attachments)
+    .find(
+      (candidate) =>
+        candidate.name === "screenshot" &&
+        candidate.contentType === "image/png" &&
+        candidate.path !== undefined
+    );
+  return attachment?.path ?? null;
+}
+
 function resultOf(
   device: ICheckDevice,
   pathname: string,
   spec: IJsonReportSpec | undefined
 ): ICheckResult {
+  return {
+    ...outcomeOf(device, pathname, spec),
+    screenshot: screenshotOf(spec),
+  };
+}
+
+function outcomeOf(
+  device: ICheckDevice,
+  pathname: string,
+  spec: IJsonReportSpec | undefined
+): Omit<ICheckResult, "screenshot"> {
   const test = spec?.tests[0];
   if (test === undefined || test.status === "skipped") {
     return {

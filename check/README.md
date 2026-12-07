@@ -33,8 +33,10 @@ The comment looks like this:
 > <sub>Checked by [nemo](https://github.com/miroslaws8/nemo) · `npx nemo-qa check https://my-app-git-fix-nav.vercel.app`</sub>
 
 With no problems it is a heading and the counts, the table folded. The same Markdown goes to the job's summary
-on every run, pull request or not, and the HTML reports (with traces) to the artifact
-`nemo-check-report`.
+on every run, pull request or not. The comment's report link opens the artifact
+`nemo-check-report`: `nemo-check.html`, one self-contained file with every page's screenshot on
+each device (send it to anyone; it loads nothing from the network), and Playwright's HTML reports
+with traces.
 
 ## Permissions
 
@@ -138,7 +140,7 @@ A check that cannot run (the start page does not load, a bad input) fails the st
 ## What it runs
 
 Node 22, `npx nemo-qa install-browsers --with-deps` (Chromium, and its system packages on Linux),
-then `npx nemo-qa check <url> --json … --markdown …` in a folder of the runner's own, so nothing
+then `npx nemo-qa check <url> --report … --json … --markdown …` in a folder of the runner's own, so nothing
 lands in your checkout. Run the same check on your machine:
 
 ```bash

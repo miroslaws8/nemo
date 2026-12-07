@@ -26,6 +26,7 @@ test("the defaults: 10 pages, desktop then phone on a Pixel 7, no AI, nothing sa
     json: null,
     markdown: null,
     reportUrl: null,
+    report: null,
     keep: false,
     open: false,
   });
@@ -51,6 +52,8 @@ test("a bare host means https; every option is read", () => {
       "out/check.md",
       "--report-url",
       "https://github.com/acme/site/actions/runs/1",
+      "--report",
+      "out/check.html",
     ]),
     {
       url: "https://example.com/start",
@@ -62,6 +65,7 @@ test("a bare host means https; every option is read", () => {
       json: "out/check.json",
       markdown: "out/check.md",
       reportUrl: "https://github.com/acme/site/actions/runs/1",
+      report: "out/check.html",
       keep: true,
       open: true,
     }
@@ -121,18 +125,29 @@ test("nemo check with a bad address exits 2 before it opens a browser or runs an
 });
 
 test("a check's Playwright run is quiet: no list of tests, nothing read from the terminal", () => {
-  const command = checkRunCommand("/tmp/nemo-check-x", "phone", {
-    PATH: "/usr/bin",
-    E2E_PROFILE: "post-deploy",
-    NEMO_ROOT: "/elsewhere",
-  });
+  const command = checkRunCommand(
+    "/tmp/nemo-check-x",
+    "phone",
+    {
+      PATH: "/usr/bin",
+      E2E_PROFILE: "post-deploy",
+      NEMO_ROOT: "/elsewhere",
+      E2E_SCREENSHOTS: "on",
+    },
+    false
+  );
   assert.equal(command.stdin, "ignore");
   assert.equal(command.cwd, "/tmp/nemo-check-x");
   assert.equal(command.env.E2E_QUIET, "1");
   assert.equal(command.env.E2E_PROFILE, "phone");
   assert.equal(command.env.NEMO_ROOT, "/tmp/nemo-check-x");
   assert.equal(command.env.PATH, "/usr/bin");
+  assert.equal(command.env.E2E_SCREENSHOTS, undefined);
   assert.ok(command.args.includes("test"));
+  assert.equal(
+    checkRunCommand("/tmp/nemo-check-x", "phone", {}, true).env.E2E_SCREENSHOTS,
+    "on"
+  );
 });
 
 test("each device's run starts with one line of its own", () => {

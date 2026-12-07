@@ -1233,6 +1233,8 @@ export interface ICheckOptions {
   markdown: string | null;
   // --report-url <url>: where the HTML reports can be opened (the Markdown links it); null: no link.
   reportUrl: string | null;
+  // --report <file.html>: one self-contained HTML page with every page's screenshot.
+  report: string | null;
   keep: boolean;
   open: boolean;
 }
@@ -1305,10 +1307,21 @@ export interface ICheckResult {
   problem: string | null;
   // Every problem (the error check's list split); [] when it passed.
   problems: ICheckProblem[];
+  // The page's screenshot as the test ended (a file), when the run took one.
+  screenshot: string | null;
 }
 
 /** What `nemo check --json` writes (engine/check/report.ts). */
 export type ICheckReport = z.infer<typeof checkReportSchema>;
+
+/** What the one-file HTML report of nemo check shows (engine/check/html.ts). */
+export interface ICheckHtmlInput {
+  report: ICheckReport;
+  // When it was checked (ISO 8601).
+  checkedAt: string;
+  // The screenshots as JPEG data URIs, by screenshotKey(device, path).
+  screenshots: ReadonlyMap<string, string>;
+}
 
 /** What every report of nemo check says, whatever the outcome. */
 export interface ICheckReportContext {
@@ -1322,6 +1335,11 @@ export interface ICheckReportContext {
 /** The parts of Playwright's JSON report nemo check reads. */
 export interface IJsonReportResult {
   errors: { message?: string | undefined }[];
+  attachments: {
+    name: string;
+    contentType: string;
+    path?: string | undefined;
+  }[];
 }
 
 export interface IJsonReportTest {

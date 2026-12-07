@@ -37,6 +37,18 @@ const REPORT = {
                             "Error: \u001b[31mThe page is 24px wider than the window (412px), so it scrolls sideways.\u001b[39m\n\n  at step 2",
                         },
                       ],
+                      attachments: [
+                        {
+                          name: "trace",
+                          contentType: "application/zip",
+                          path: "/tmp/run/artifacts/pricing/trace.zip",
+                        },
+                        {
+                          name: "screenshot",
+                          contentType: "image/png",
+                          path: "/tmp/run/artifacts/pricing/test-finished-1.png",
+                        },
+                      ],
                     },
                   ],
                 },
@@ -57,6 +69,7 @@ test("each page's outcome comes from the report; a page it does not have was not
       outcome: "passed",
       problem: null,
       problems: [],
+      screenshot: null,
     },
     {
       device: "phone",
@@ -71,6 +84,7 @@ test("each page's outcome comes from the report; a page it does not have was not
             "The page is 24px wider than the window (412px), so it scrolls sideways.",
         },
       ],
+      screenshot: "/tmp/run/artifacts/pricing/test-finished-1.png",
     },
     {
       device: "phone",
@@ -78,6 +92,7 @@ test("each page's outcome comes from the report; a page it does not have was not
       outcome: "not-run",
       problem: "not run",
       problems: [{ kind: "not-run", message: "not run" }],
+      screenshot: null,
     },
   ]);
   assert.deepEqual(
