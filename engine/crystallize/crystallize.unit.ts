@@ -613,4 +613,30 @@ describe("capturing what happens on the page", () => {
       await context.close();
     }
   });
+  test("a control a modal hid once clicked keeps its role and name, not CSS", async () => {
+    const context = await browser.newContext();
+    try {
+      await context.route(`${SITE}/**`, (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<html><body><div id="main"><header><div><button aria-label="Open menu" onclick="document.getElementById('main').setAttribute('aria-hidden','true');document.getElementById('menu').hidden=false">=</button></div></header></div>
+            <div id="menu" role="dialog" hidden><a href="/pricing">Pricing</a></div></body></html>`,
+        })
+      );
+      const page = await context.newPage();
+      await page.goto(`${SITE}/`);
+      const capture = await startCapture(page);
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await page.getByRole("dialog").waitFor();
+      const actions = await capture.stop();
+      assert.deepEqual(
+        actions.map((action) =>
+          action.kind === "click" ? action.target : action.kind
+        ),
+        [{ button: "Open menu" }]
+      );
+    } finally {
+      await context.close();
+    }
+  });
 });

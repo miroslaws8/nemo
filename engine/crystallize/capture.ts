@@ -320,8 +320,9 @@ export async function chooseCaptured(
     return unchecked();
   }
   try {
-    // Its name and text now: when the page changed them since the event (a button relabelled
-    // once clicked), a candidate found nowhere now is the element as it was, not a wrong guess.
+    // Changed since the event: relabelled (a button renamed once clicked), or hidden from the
+    // accessibility tree (a modal dialog it opened hides the rest of the page). A role or text
+    // candidate found nowhere now is then the element as it was, not a wrong guess.
     const now = await page
       .locator(markerSelector(marker))
       .evaluate(
@@ -338,13 +339,14 @@ export async function chooseCaptured(
                 : text !== "" && text.length <= maxLength
                 ? text
                 : null,
+            hidden: marked.closest("[aria-hidden=true], [inert]") !== null,
           };
         },
         PAGE_FACTS_SETTINGS.textMaxLength,
         { timeout: PICK_TIMEOUT_MS }
       )
-      .catch(() => ({ name: facts.name }));
-    const relabelled = now.name !== facts.name;
+      .catch(() => ({ name: facts.name, hidden: false }));
+    const changed = now.hidden || now.name !== facts.name;
     for (const candidate of robust) {
       if (await findsOnlyMarked(page, marker, candidate)) {
         return { target: candidate, fragile: false };
@@ -352,7 +354,7 @@ export async function chooseCaptured(
       const count = await locate(page, candidate)
         .count()
         .catch(() => -1);
-      if (relabelled && count === 0) {
+      if (changed && count === 0) {
         return { target: candidate, fragile: false };
       }
     }
