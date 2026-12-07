@@ -150,6 +150,10 @@ runs:
             echo "nemo check: no problems."
             ;;
           1)
+            if [ -z "$NEMO_PROBLEMS" ]; then
+              echo "::error::nemo check stopped before its outcome (no report): see the log of the step Check."
+              exit 1
+            fi
             if [ "$NEMO_FAIL_ON_PROBLEMS" = "false" ]; then
               echo "::warning::nemo check found $NEMO_PROBLEMS problem(s): see the comment or the job summary."
             else

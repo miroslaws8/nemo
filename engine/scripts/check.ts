@@ -11,7 +11,6 @@ import {
   checkReport,
   failedCheckReport,
   writeOutputFile,
-  type ICheckReportContext,
 } from "../check/report";
 import { formatSummary, readCheckResults } from "../check/summary";
 import { playwrightCli, playwrightTest } from "../cli/playwright";
@@ -21,6 +20,7 @@ import type {
   ICheckDevice,
   ICheckOptions,
   ICheckReport,
+  ICheckReportContext,
   ICheckResult,
   ICheckSite,
   IInitResult,

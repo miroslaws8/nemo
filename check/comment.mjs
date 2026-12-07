@@ -274,11 +274,26 @@ function readFileOrNull(/** @type {string} */ file) {
   }
 }
 
-// Run as `node comment.mjs`, not when a test imports it.
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+/**
+ * Whether Node runs this file itself (`node comment.mjs`), not a test importing it: both paths
+ * resolved, as a runner's work folder may be a symlink.
+ * @param {string | undefined} script
+ */
+function isMain(script) {
+  if (!script) {
+    return false;
+  }
+  try {
+    return (
+      fs.realpathSync(path.resolve(script)) ===
+      fs.realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (isMain(process.argv[1])) {
   postCheckComment({
     env: process.env,
     fetch: globalThis.fetch,

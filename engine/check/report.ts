@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type {
-  ICheckDevice,
   ICheckReport,
+  ICheckReportContext,
   ICheckResult,
   ICheckSite,
 } from "../types";
@@ -53,15 +53,6 @@ export const checkReportSchema = z.strictObject({
   reportDirs: z.array(z.string()),
   reportUrl: z.string().nullable(),
 });
-
-/** What every report says, whatever the outcome. */
-export interface ICheckReportContext {
-  version: string;
-  url: string;
-  devices: readonly ICheckDevice[];
-  phoneDevice: string;
-  reportUrl: string | null;
-}
 
 /** The report of a check that ran. */
 export function checkReport(

@@ -1310,6 +1310,15 @@ export interface ICheckResult {
 /** What `nemo check --json` writes (engine/check/report.ts). */
 export type ICheckReport = z.infer<typeof checkReportSchema>;
 
+/** What every report of nemo check says, whatever the outcome. */
+export interface ICheckReportContext {
+  version: string;
+  url: string;
+  devices: readonly ICheckDevice[];
+  phoneDevice: string;
+  reportUrl: string | null;
+}
+
 /** The parts of Playwright's JSON report nemo check reads. */
 export interface IJsonReportResult {
   errors: { message?: string | undefined }[];

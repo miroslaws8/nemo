@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ICheckResult, ICheckSite } from "../types";
+import type { ICheckReportContext, ICheckResult, ICheckSite } from "../types";
 import { CHECK_COMMENT_MARKER, checkMarkdown, codeSpan } from "./markdown";
-import {
-  checkReport,
-  failedCheckReport,
-  parseCheckReport,
-  type ICheckReportContext,
-} from "./report";
+import { checkReport, failedCheckReport, parseCheckReport } from "./report";
 
 const CONTEXT: ICheckReportContext = {
   version: "0.3.0",
