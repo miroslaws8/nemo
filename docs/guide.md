@@ -22,8 +22,8 @@ Node.js 22 or newer. Your tests live in a **project**: a folder with `nemo.confi
 with only `e2e.config.yaml` is read too, so an older checkout can migrate), anywhere — a
 repository of its own, or a folder such as `qa/` in the app's repository. `nemo` finds it from
 the current folder upward, so it works from any folder inside it; `NEMO_ROOT` names it
-explicitly. Run anywhere else, every command but `init`, `check`, `agent`, `install-browsers`,
-`report --dir`, `help` and `--version` says
+explicitly. Run anywhere else, every command but `init`, `check`, `agent`, `mcp`,
+`install-browsers`, `report --dir`, `help` and `--version` says
 `no nemo.config.yaml here or above (<folder>): run \`npx nemo init\`` and exits 1.
 
 ```bash
@@ -65,6 +65,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
 | `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--report file.html] [--json file] [--markdown file] [--badge file] [--badge-svg file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
 | `nemo agent <url> "what to check" [--path p] [--device d \| --desktop] [--fail-if text]… [--check question]… [--model id] [--budget usd] [--report file.html] [--save dir] [--keep]` | the AI agent tests any site's page as a person would, read-only, with no project or config ([nemo agent](#nemo-agent-the-ai-agent-on-any-site)) |
+| `nemo mcp [--max-spend usd]` | an MCP server on stdio: coding agents (Claude Code, Cursor, VS Code, Windsurf) run check, agent and the project's tests ([nemo mcp](#nemo-mcp-nemo-for-your-coding-agent)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
@@ -286,6 +287,64 @@ docker run --rm -e OPENAI_API_KEY ghcr.io/miroslaws8/nemo-console:<version> nemo
 `--save ./qa` keeps the test to run again: `cd qa && npm install`, the key in `.env` as
 `QA_AI_OPENAI_KEY` (or `QA_AI_ANTHROPIC_KEY`), then `QA_HERMES=<hermes> npx nemo test`. From there
 it is a project like any other.
+
+### nemo mcp: nemo for your coding agent
+
+```bash
+claude mcp add nemo -- npx -y nemo-qa mcp                             # Claude Code
+claude mcp add nemo -e OPENAI_API_KEY=sk-… -- npx -y nemo-qa mcp      # …and nemo_agent
+```
+
+`nemo mcp` is an [MCP](https://modelcontextprotocol.io) server on stdio (server name `nemo`, the
+package's version): a coding agent (Claude Code, Cursor, VS Code, Windsurf) calls nemo's tools
+itself, on a local dev server (`http://localhost:3000`) or a preview URL, reads what is broken,
+with screenshots, and fixes the code. Its stdout carries the protocol's messages only; what it
+and the runs it starts say goes to stderr (the client's MCP log). It needs no project; the
+project tools work in the folder the client starts it in (or the nearest one above with a
+config), or in their `project`. Cursor (`.cursor/mcp.json`) and Windsurf
+(`~/.codeium/windsurf/mcp_config.json`) take
+`{"mcpServers": {"nemo": {"command": "npx", "args": ["-y", "nemo-qa", "mcp"], "env": {"OPENAI_API_KEY": "…"}}}}`;
+VS Code (`.vscode/mcp.json`) the same under `"servers"`, with `"type": "stdio"` (an `${input:…}`
+keeps the key out of the file). The [README](../README.md#use-it-from-your-coding-agent) has each
+one in full. Chromium must be there once: `npx nemo-qa install-browsers`.
+
+| Tool | Inputs | What it returns |
+|---|---|---|
+| `nemo_check` | `url`, `pages` (10, at most 50), `phone` (true), `desktop` (true), `device` (`Pixel 7`) | `nemo check`'s outcome as Markdown (the table and what is wrong, as the pull request comment has it), the same as JSON in the structured content (the `--json` report, its report folders absolute, plus `htmlReport`), and the path of the one-file HTML report with every page's screenshot. No key, no cost |
+| `nemo_agent` | `url`, `task`, `path`, `device` (`Pixel 7`) or `desktop` (false), `fail_if` ([]), `checks` ([]), `budget_usd` (0.50) | the verdict (`pass`, `fail`, `review`: not sure, did not finish or over the budget; `error`: the start page failed) and why, each check's answer, the notes, the spend, the HTML report's path, what the server may still spend, and up to 3 of the agent's screenshots as images (JPEG, at most 900 px wide), the marked ones first |
+| `nemo_test` | `grep`, `env`, `profile`, `project`, `allow_prod` (false) | passed, failed, flaky and skipped; each failed test with the YAML `file:line` of the step that failed (a template's, when it failed inside one), the step and its error, shortened; the HTML report's path |
+| `nemo_list_tests` | `project` | the suites and tests with their tier and tags, the environments (guarded ones marked) and the profiles: what `grep`, `env` and `profile` can be |
+| `nemo_validate` | `project` | `nemo validate`: valid or not, each problem with the `file:line` it is about, and what each environment and profile runs |
+
+Every tool is the command's own code: `nemo_check` and `nemo_agent` run what `nemo check` and
+`nemo agent` run (their read-only projects, in a temporary folder), and their reports go into a
+folder per call under the system's temporary folder (`nemo-mcp/`), which the answers name.
+`nemo_test`, `nemo_list_tests` and `nemo_validate` read the project in a process of their own
+each time, so a test the coding agent just edited is the one that runs.
+
+- **Long calls.** `nemo_check`, `nemo_agent` and `nemo_test` send their progress lines (the
+  pages and devices, the agent's steps, each test) as MCP progress notifications when the client
+  asks for them, and run one at a time: a second call waits for the first, or answers busy after
+  10 minutes. A call the client cancels stops its Playwright and Hermes. A client's own tool
+  timeout may be shorter than a long run (Claude Code: `MCP_TOOL_TIMEOUT`, in milliseconds).
+- **The model key.** `nemo_agent` uses `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (or `QA_AI_OPENAI_KEY`,
+  `QA_AI_ANTHROPIC_KEY`) from the server's environment: the `env` of its entry in the client's
+  config. Without one it answers an error saying where to put it; the other tools need none. No
+  key (nor any variable named `…KEY`, `…TOKEN`, `…SECRET` or `…PASSWORD`) ever appears in an answer.
+  Hermes is found as `nemo agent` finds it (installed into nemo's cache the first time).
+- **Spend.** One server process spends at most `--max-spend` dollars on `nemo_agent` in all
+  (default 2.00): each call's `budget_usd` is capped by what is left, the agent's reported spend
+  is counted, and once it is spent the tool answers an error until the server restarts.
+- **prod.** `nemo_test` runs a `guarded` environment, or one named `prod`/`production`, only with
+  `allow_prod: true`: a coding agent never reaches prod by accident. The project's own tests may
+  create test data on their environment (and clean it up), as `nemo test` does.
+- **Addresses.** `url` is taken as `nemo check` takes it (`example.com` is `https://example.com`);
+  one with credentials in it (`https://user:password@…`) is refused, and says so.
+
+`server.json` at the repository's root is nemo's entry in the official
+[MCP Registry](https://registry.modelcontextprotocol.io) (`io.github.miroslaws8/nemo`, the npm
+package `nemo-qa` with the argument `mcp`); `package.json`'s `mcpName` proves the package is
+nemo's. `pnpm release` sets its versions with the others.
 
 ## CI (GitHub Actions)
 

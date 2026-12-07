@@ -35,6 +35,11 @@ The rest of the documentation is [the guide](guide.md): read it once this page w
 > all in one file). It only looks: the engine blocks its writes. The first run installs Hermes
 > Agent into `~/.cache/nemo-hermes` (it needs git, curl and Python 3.11+). More:
 > [the guide → nemo agent](guide.md#nemo-agent-the-ai-agent-on-any-site).
+>
+> **Or let your coding agent run it.** `claude mcp add nemo -- npx -y nemo-qa mcp` (Claude Code;
+> Cursor, VS Code and Windsurf take the same command in their MCP config) gives it nemo's tools:
+> it checks your dev server after a change, reads what broke and fixes it. More:
+> [the guide → nemo mcp](guide.md#nemo-mcp-nemo-for-your-coding-agent).
 
 ---
 

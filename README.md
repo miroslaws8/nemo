@@ -283,6 +283,56 @@ agent.html` puts them into one file to send anyone. The first run installs Herme
 `~/.cache/nemo-hermes` (it needs git, curl and Python 3.11+; nemo's Docker image has Hermes
 already). Every option: [nemo agent](docs/guide.md#nemo-agent-the-ai-agent-on-any-site).
 
+### Use it from your coding agent
+
+`nemo mcp` is an MCP server: Claude Code, Cursor, VS Code or Windsurf can then run nemo itself.
+Say "check I didn't break anything on localhost:3000" and the coding agent runs `nemo_check` (or
+`nemo_agent`, or your project's tests with `nemo_test`), reads what is broken, with screenshots,
+and fixes the code.
+
+```bash
+npx nemo-qa install-browsers                                          # Chromium, once per machine
+claude mcp add nemo -- npx -y nemo-qa mcp                             # Claude Code
+claude mcp add nemo -e OPENAI_API_KEY=sk-… -- npx -y nemo-qa mcp      # …with a key for nemo_agent
+```
+
+Cursor (`.cursor/mcp.json`) and Windsurf (`~/.codeium/windsurf/mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "nemo": {
+      "command": "npx",
+      "args": ["-y", "nemo-qa", "mcp"],
+      "env": { "OPENAI_API_KEY": "sk-…" }
+    }
+  }
+}
+```
+
+VS Code (`.vscode/mcp.json`; it asks for the key once and keeps it out of the file):
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "openai-key", "description": "OpenAI key for nemo_agent", "password": true }
+  ],
+  "servers": {
+    "nemo": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "nemo-qa", "mcp"],
+      "env": { "OPENAI_API_KEY": "${input:openai-key}" }
+    }
+  }
+}
+```
+
+The key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is only for `nemo_agent`; leave `env` out and
+every other tool works. The server spends at most $2.00 on the agent (`nemo mcp --max-spend 5`
+for more). Its tools: `nemo_check`, `nemo_agent`, `nemo_test`, `nemo_list_tests`, `nemo_validate`
+([nemo mcp](docs/guide.md#nemo-mcp-nemo-for-your-coding-agent)).
+
 ### A project of your own
 
 ```bash
