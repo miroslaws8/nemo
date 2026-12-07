@@ -106,7 +106,7 @@ pnpm console:docker                                # server console in Docker (p
 
 In a project (a user's, or `examples/demo`): `npx nemo init | check | install-browsers | env add | test |
 validate | new | author | sweep | schema | skills | ui | report | console | ci …` (`nemo help`). Every command but
-`init`, `check`, `install-browsers`, `report --dir`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
+`init`, `check`, `agent`, `install-browsers`, `report --dir`, `help` and `--version` needs a project and says `run \`npx nemo init\`` without one.
 `nemo check <url>` (`engine/check/`, `engine/scripts/check.ts`) runs nemo on any site with no config: discovery
 (a pure function over the start page's links, `discovery.ts`, plus a thin Playwright part, `browse.ts`) picks
 the pages, `project.ts` generates a project (one environment `site`, a profile per device: a profile's
@@ -122,6 +122,13 @@ a composite `action.yml` whose inputs reach its scripts only through `env`, and 
 Node, no packages; `github.mjs` what it shares with `badge.mjs`, which commits `--badge` to a branch
 through the git data API) that posts or updates the comment; its default `version` is the release's
 (`pnpm release` sets it).
+`nemo agent <url> "<task>"` (`engine/agent-cmd/`, `engine/scripts/agent.ts`) runs the AI agent on any site the
+same way: a generated project (environment `site`, tier `ai` with `agent: true`, one test: `goto`, then the
+inline `agent` step, `read_only`, never a flag for writes) run quietly; the parent follows the step's
+`stream.ndjson` for its progress lines and reads the `agent` note from results.json (`outcome.ts`: exit 0
+PASS, 1 FAIL, 2 bad input/no key/no Hermes/start page, 3 not run, not finished, unsure or over `--budget`).
+Its providers are rows (`models.ts`: `OPENAI_API_KEY` → `QA_AI_OPENAI_KEY` in the run's environment only);
+its Hermes is the first of `hermes.ts`'s rows, else installed into the cache (`installHermes`).
 
 Packages: pnpm 10 (`npm install -g pnpm@latest-10`, no `packageManager`
 field) for this repository. Four projects, each with its own `pnpm-lock.yaml`: the root

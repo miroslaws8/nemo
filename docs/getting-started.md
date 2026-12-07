@@ -22,6 +22,19 @@ The rest of the documentation is [the guide](guide.md): read it once this page w
 > `./nemo-check-report/` (`npx nemo-qa report --dir nemo-check-report/phone`). `--save ./qa`
 > keeps the project it made: `cd qa && npm install && npx nemo test` runs it again, and from
 > there the steps below apply. More: [the guide → nemo check](guide.md#nemo-check-any-site-no-config).
+>
+> **Or watch the AI agent test it,** with an OpenAI or Anthropic key:
+>
+> ```bash
+> export OPENAI_API_KEY=…                   # or ANTHROPIC_API_KEY
+> npx nemo-qa agent https://your-site.com "check the pricing page reads well on a phone" --path /pricing
+> ```
+>
+> The agent opens the page on a phone, does what you asked and prints each step, then PASS or
+> FAIL and why, its findings, what it spent and where its screenshots are (`--report agent.html`:
+> all in one file). It only looks: the engine blocks its writes. The first run installs Hermes
+> Agent into `~/.cache/nemo-hermes` (it needs git, curl and Python 3.11+). More:
+> [the guide → nemo agent](guide.md#nemo-agent-the-ai-agent-on-any-site).
 
 ---
 

@@ -267,6 +267,22 @@ a line per page and device, and an HTML report in `./nemo-check-report/`.
 `--save ./qa` keeps the project it made, to run again with `npx nemo test` and grow into a real
 suite. Every option: [nemo check](docs/guide.md#nemo-check-any-site-no-config).
 
+### Try the agent on your site
+
+```bash
+export OPENAI_API_KEY=…                      # or ANTHROPIC_API_KEY
+npx nemo-qa agent https://your-site.com "check the pricing page reads well on a phone" --path /pricing
+```
+
+`nemo agent` hands your page to the AI agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent))
+on an emulated Pixel 7 (`--desktop` for a desktop screen): it does what you asked, marks what is
+wrong on its screenshots and answers PASS or FAIL, printing each step as it goes. It is read-only:
+the engine blocks every write the agent tries. You get why it passed or failed, its findings, what
+it spent (a few cents; `--budget` caps it, $0.50 by default) and its screenshots; `--report
+agent.html` puts them into one file to send anyone. The first run installs Hermes into
+`~/.cache/nemo-hermes` (it needs git, curl and Python 3.11+; nemo's Docker image has Hermes
+already). Every option: [nemo agent](docs/guide.md#nemo-agent-the-ai-agent-on-any-site).
+
 ### A project of your own
 
 ```bash

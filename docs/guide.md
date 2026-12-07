@@ -22,7 +22,7 @@ Node.js 22 or newer. Your tests live in a **project**: a folder with `nemo.confi
 with only `e2e.config.yaml` is read too, so an older checkout can migrate), anywhere — a
 repository of its own, or a folder such as `qa/` in the app's repository. `nemo` finds it from
 the current folder upward, so it works from any folder inside it; `NEMO_ROOT` names it
-explicitly. Run anywhere else, every command but `init`, `check`, `install-browsers`,
+explicitly. Run anywhere else, every command but `init`, `check`, `agent`, `install-browsers`,
 `report --dir`, `help` and `--version` says
 `no nemo.config.yaml here or above (<folder>): run \`npx nemo init\`` and exits 1.
 
@@ -64,6 +64,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
 | `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--report file.html] [--json file] [--markdown file] [--badge file] [--badge-svg file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
+| `nemo agent <url> "what to check" [--path p] [--device d \| --desktop] [--fail-if text]… [--check question]… [--model id] [--budget usd] [--report file.html] [--save dir] [--keep]` | the AI agent tests any site's page as a person would, read-only, with no project or config ([nemo agent](#nemo-agent-the-ai-agent-on-any-site)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
@@ -202,6 +203,89 @@ default in `check/action.yml`. With `badge: true`, a push to the default branch 
 missing) through the git data API (`check/badge.mjs`; needs `contents: write`, else a warning) and
 puts the README line in the job summary. Vercel and Netlify workflows, every input:
 [check/README.md](../check/README.md).
+
+### nemo agent: the AI agent on any site
+
+```bash
+export OPENAI_API_KEY=…            # or ANTHROPIC_API_KEY; QA_AI_OPENAI_KEY / QA_AI_ANTHROPIC_KEY work too
+npx nemo-qa agent https://your-site.com "check the pricing page reads well on a phone" --path /pricing
+```
+
+`nemo agent <url> "<task>"` hands one page of any site to the AI agent, with no project or config:
+the same inline [agent step](#agent-steps) a YAML test has, in a project it writes into a temporary
+folder and runs through the engine like `nemo test`. The project has one environment, `site` (the
+URL's origin, no `credentials`; the phone as its `device`), the tier `ai` with `agent: true`, the
+`ai` section and one test: `goto` the start path (`--path`, else the URL's own), then
+`agent: { do: <task>, fail_if, checks, safety: read_only }`. Run inside a project, it ignores it.
+
+```
+nemo agent: https://edplay.ai/pricing on a phone (Pixel 7), gpt-6-luna, at most $0.50
+Opening the page and starting the agent…
+  0:09  $ cat ~/.hermes/qa-shared.md
+  0:11  Inspect the test's current pricing page
+  0:25  Capture the complete mobile pricing page while checking overflow
+  0:36  Look at 02-pricing.png: Check this viewport of the pricing page on a 412px-wide phone for …
+  …
+  1:37  Disambiguate numeric pricing from visible server-error messages
+
+PASS: nothing in fail_if happened
+
+Spent about $0.02 on gpt-6-luna.
+Screenshots: nemo-agent-report/01-pricing.png
+             …
+Report: report.html
+```
+
+While the agent works it prints a line per step (the steps the console shows), then PASS or FAIL
+and why (the `fail_if` case it hit, or "nothing in fail_if happened"), each check's verdict, its
+other findings as notes (its `WARNING:` lines, what the write guard blocked; a check answered
+"no" is a ✗ under its checks, never a failure: only `fail_if` fails), what it spent and where its screenshots are: `./nemo-agent-report/` (replaced on the
+next run), with the marks the agent drew on what is wrong. **Read-only, always:** the engine's
+write guard aborts every request of the page that is not a read (`read_only`, as for any agent
+step); no option allows writes. One agent and one browser; the agent's own limits stay the
+engine's (60 turns, 15 minutes and a minute's grace).
+
+| Exit code | When |
+|---|---|
+| 0 | PASS |
+| 1 | FAIL: the agent's `RESULT: FAIL`, or the test failed after the agent passed (the error check) |
+| 2 | bad input, no key, no Hermes, or the start page does not load |
+| 3 | the agent did not run, did not finish, was not sure of a check (`unsure`, no verdict) or spent more than `--budget`: never a silent 0 |
+
+| Option | What it does |
+|---|---|
+| `--path /pricing` | the page to start on (default: the URL's own path) |
+| `--device "Galaxy S24"`, `--desktop` | the phone it emulates (default `Pixel 7`, a device Chromium runs), or the engine's desktop screen (1440×900) |
+| `--fail-if "a price is cut off"` | what fails it, once per case; default: the engine's (an error, 404 or 5xx, cut-off or overlapping text, a broken image, sideways scrolling) |
+| `--check "Is every price readable?"` | a yes/no question it answers on a screenshot of its own, once per question |
+| `--model id` | `gpt-6-luna` (OpenAI's default), `claude-haiku-5-5` (Anthropic's default) or `claude-sonnet-5-5`: the model picks the key it needs |
+| `--budget 0.50` | what the run may spend, in dollars (default 0.50, at most 10): the engine's run budget; past it the result is exit 3, not PASS |
+| `--report file.html` | ONE self-contained HTML file: the task, the URL, the device, the model, the verdict and the spend, the steps, the checks, the notes, the agent's report and every screenshot (JPEG, at most 900px wide, embedded; no request leaves the file) |
+| `--save dir` | also writes the project it made into `dir`, as `nemo check --save` does (never overwrites a file): the agent's test as `tests/ai/agent.test.yaml` |
+| `--keep` | keeps the temporary project and prints where it is |
+
+**The model and its key.** With `OPENAI_API_KEY` (or `QA_AI_OPENAI_KEY`) it runs `gpt-6-luna`,
+else with `ANTHROPIC_API_KEY` (or `QA_AI_ANTHROPIC_KEY`) `claude-haiku-5-5`; OpenAI when both are
+set. The generated config names the `QA_AI_*` variable; the key reaches Hermes the agent step's
+way, in its Hermes home's `.hermes/.env` (0600) for the chat's length, never on a command line, in
+the report or in Hermes's environment. The spend is the model's list price for the tokens Hermes
+reports; the budget is checked as the engine checks a run's budget, before the agent starts, and
+the spend again after it (Hermes is not stopped in the middle of a step).
+
+**Hermes.** The first of: `QA_HERMES`, `QA_CONSOLE_HERMES` (nemo's image), `hermes` or `qa-hermes`
+on the PATH, nemo's cache (`~/.cache/nemo-hermes/<commit>`, `QA_HERMES_CACHE`). With none, it
+says so and installs the commit nemo-qa pins into the cache, as `nemo ci install-hermes` does
+(once: about two minutes and 2.4 GB; its progress on stderr); that needs Linux or macOS, git, curl and
+Python 3.11+. Without them it stops with exit 2 and names the way out, nemo's image, which has
+Hermes:
+
+```bash
+docker run --rm -e OPENAI_API_KEY ghcr.io/miroslaws8/nemo-console:<version> nemo agent https://your-site.com "check the pricing page reads well on a phone"
+```
+
+`--save ./qa` keeps the test to run again: `cd qa && npm install`, the key in `.env` as
+`QA_AI_OPENAI_KEY` (or `QA_AI_ANTHROPIC_KEY`), then `QA_HERMES=<hermes> npx nemo test`. From there
+it is a project like any other.
 
 ## CI (GitHub Actions)
 
@@ -1072,6 +1156,8 @@ not judge, or off, with how sure and why); the row opens on each look the judge 
 screenshot it saw, circled where it found something wrong.
 
 ## Agent steps
+
+To try one on any site without a project: [nemo agent](#nemo-agent-the-ai-agent-on-any-site).
 
 A YAML test can hand its page to [Hermes Agent](#hermes-agent-skills): the `agent` step runs one
 agent test (a skill) in the test's own browser, on the page the earlier steps reached, signed in
