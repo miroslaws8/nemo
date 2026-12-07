@@ -35,7 +35,7 @@ test("a bare host means https; every option is read", () => {
       "--pages",
       "3",
       "--device",
-      "iPhone 15",
+      "Galaxy S24",
       "--no-desktop",
       "--ai",
       "--save",
@@ -46,7 +46,7 @@ test("a bare host means https; every option is read", () => {
     {
       url: "https://example.com/start",
       pages: 3,
-      phoneDevice: "iPhone 15",
+      phoneDevice: "Galaxy S24",
       devices: ["phone"],
       ai: true,
       save: "./qa",

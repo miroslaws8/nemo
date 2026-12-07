@@ -16,7 +16,7 @@ const START_TIMEOUT_MS = 60_000;
 const SETTLE_TIMEOUT_MS = 5_000;
 const HEAD_TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 10;
-const MISSING_BROWSER = /Executable doesn't exist|browserType\.launch/;
+const MISSING_BROWSER = /Executable doesn't exist/;
 
 /** The start page cannot be checked: bad input for the person to fix (exit 2). */
 export class StartPageError extends Error {

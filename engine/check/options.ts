@@ -1,3 +1,4 @@
+import { devices } from "@playwright/test";
 import { z } from "zod";
 import { deviceSchema } from "../config";
 import type { ICheckDevice, ICheckOptions } from "../types";
@@ -54,7 +55,10 @@ const checkOptionsSchema = z
       .int("--pages takes a whole number")
       .min(1, "--pages: at least 1 (the start page)")
       .max(MAX_CHECK_PAGES, `--pages: at most ${MAX_CHECK_PAGES}`),
-    phoneDevice: deviceSchema,
+    phoneDevice: deviceSchema.refine(
+      (name) => devices[name]?.defaultBrowserType === "chromium",
+      "a device Chromium emulates, e.g. Pixel 9 or Galaxy S24 (iPhones need WebKit, which nemo does not install)"
+    ),
     devices: z
       .array(z.enum(CHECK_DEVICES))
       .min(1, "--no-desktop and --no-phone leave nothing to run"),
