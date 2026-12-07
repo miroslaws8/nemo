@@ -333,10 +333,12 @@ describe("writes blocked on a context", () => {
               .find((other) => other.url().startsWith(APP));
             assert.ok(driven, "the test's page, seen from a second CDP client");
             const fromDriven = await post(driven, "/api/drafts");
+            // Listening first: the page can open before evaluate() returns.
+            const opening = context.waitForEvent("page");
             await driven.evaluate((url) => {
               window.open(url);
             }, `${APP}/second`);
-            const opened = await context.waitForEvent("page");
+            const opened = await opening;
             await opened.waitForLoadState();
             return [fromDriven, await post(opened, "/api/notes")];
           } finally {
