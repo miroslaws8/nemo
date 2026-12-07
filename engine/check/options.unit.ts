@@ -23,6 +23,9 @@ test("the defaults: 10 pages, desktop then phone on a Pixel 7, no AI, nothing sa
     devices: ["desktop", "phone"],
     ai: false,
     save: null,
+    json: null,
+    markdown: null,
+    reportUrl: null,
     keep: false,
     open: false,
   });
@@ -42,6 +45,12 @@ test("a bare host means https; every option is read", () => {
       "./qa",
       "--keep",
       "--open",
+      "--json",
+      "out/check.json",
+      "--markdown",
+      "out/check.md",
+      "--report-url",
+      "https://github.com/acme/site/actions/runs/1",
     ]),
     {
       url: "https://example.com/start",
@@ -50,6 +59,9 @@ test("a bare host means https; every option is read", () => {
       devices: ["phone"],
       ai: true,
       save: "./qa",
+      json: "out/check.json",
+      markdown: "out/check.md",
+      reportUrl: "https://github.com/acme/site/actions/runs/1",
       keep: true,
       open: true,
     }
@@ -57,6 +69,15 @@ test("a bare host means https; every option is read", () => {
   assert.deepEqual(options(["https://example.com", "--no-phone"]).devices, [
     "desktop",
   ]);
+});
+
+test("--json and --markdown take a file, --report-url a web address", () => {
+  assert.match(error(["a.com", "--json"]), /--json needs a value/);
+  assert.match(error(["a.com", "--markdown", "--keep"]), /--markdown needs/);
+  assert.match(
+    error(["a.com", "--report-url", "file:///tmp/report"]),
+    /--report-url: an http\(s\) address/
+  );
 });
 
 test("not a web address is refused", () => {

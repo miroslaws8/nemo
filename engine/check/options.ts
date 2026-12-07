@@ -15,9 +15,17 @@ import {
 export const CHECK_USAGE = [
   'Usage: nemo check <url> [--pages 10] [--device "Pixel 7" | --no-phone] [--no-desktop]',
   "                        [--ai] [--save <dir>] [--keep] [--open]",
+  "                        [--json <file>] [--markdown <file>] [--report-url <url>]",
 ].join("\n");
 
-const VALUE_OPTIONS = ["--pages", "--device", "--save"] as const;
+const VALUE_OPTIONS = [
+  "--pages",
+  "--device",
+  "--save",
+  "--json",
+  "--markdown",
+  "--report-url",
+] as const;
 const FLAG_OPTIONS = [
   "--no-phone",
   "--no-desktop",
@@ -64,6 +72,14 @@ const checkOptionsSchema = z
       .min(1, "--no-desktop and --no-phone leave nothing to run"),
     ai: z.boolean(),
     save: z.string().min(1, "--save takes a folder").nullable(),
+    json: z.string().trim().min(1, "--json takes a file").nullable(),
+    markdown: z.string().trim().min(1, "--markdown takes a file").nullable(),
+    reportUrl: z
+      .url({
+        protocol: /^https?$/,
+        error: "--report-url: an http(s) address",
+      })
+      .nullable(),
     keep: z.boolean(),
     open: z.boolean(),
   })
@@ -146,6 +162,9 @@ export function parseCheckOptions(
     devices,
     ai: flags.has("--ai"),
     save: values.get("--save") ?? null,
+    json: values.get("--json") ?? null,
+    markdown: values.get("--markdown") ?? null,
+    reportUrl: values.get("--report-url") ?? null,
     keep: flags.has("--keep"),
     open: flags.has("--open"),
   });

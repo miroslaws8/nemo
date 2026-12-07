@@ -5,13 +5,22 @@ import { checkAiSettings } from "../check/ai";
 import { discoverSite, StartPageError } from "../check/browse";
 import { CHECK_REPORT_FOLDER } from "../check/devices";
 import { CHECK_USAGE, parseCheckOptions } from "../check/options";
+import { checkMarkdown } from "../check/markdown";
 import { CHECK_ENVIRONMENT, checkProjectFiles } from "../check/project";
+import {
+  checkReport,
+  failedCheckReport,
+  writeOutputFile,
+  type ICheckReportContext,
+} from "../check/report";
 import { formatSummary, readCheckResults } from "../check/summary";
 import { playwrightCli, playwrightTest } from "../cli/playwright";
 import { writeGeneratedProject } from "../init/project";
 import { packageVersion } from "../package-info";
 import type {
   ICheckDevice,
+  ICheckOptions,
+  ICheckReport,
   ICheckResult,
   ICheckSite,
   IInitResult,
@@ -22,7 +31,8 @@ import type {
 // nemo check <url>: runs nemo on any site with no config. It finds the site's pages (the start
 // page and its links), writes a nemo project for them into a temporary folder and runs it through
 // the engine like `nemo test`: desktop, then phone. It prints a line per page and device and
-// keeps the HTML reports in ./nemo-check-report/; --save writes the project to keep.
+// keeps the HTML reports in ./nemo-check-report/; --save writes the project to keep; --json and
+// --markdown write the outcome for machines and for a pull request's comment (the GitHub Action).
 // Exit codes: 0 no problems, 1 problems, 2 bad input (not a URL, the start page does not load).
 
 const BAD_INPUT_EXIT_CODE = 2;
@@ -128,6 +138,16 @@ async function runDevice(
   return results;
 }
 
+// --json and --markdown: the report as JSON and as the comment's Markdown, where they were asked for.
+function writeOutputs(options: ICheckOptions, report: ICheckReport): void {
+  if (options.json !== null) {
+    writeOutputFile(options.json, `${JSON.stringify(report, null, 2)}\n`);
+  }
+  if (options.markdown !== null) {
+    writeOutputFile(options.markdown, checkMarkdown(report));
+  }
+}
+
 function printSaved(folder: string, result: IInitResult): void {
   console.log(`\nSaved the project in ${folder}:`);
   for (const file of result.written) {
@@ -160,6 +180,14 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
     );
   }
 
+  const context: ICheckReportContext = {
+    version: packageVersion(),
+    url: options.url,
+    devices: options.devices,
+    phoneDevice: options.phoneDevice,
+    reportUrl: options.reportUrl,
+  };
+
   let site: ICheckSite;
   try {
     console.log(`Finding the pages of ${options.url} …`);
@@ -167,6 +195,7 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
   } catch (error) {
     if (error instanceof StartPageError) {
       console.error(error.message);
+      writeOutputs(options, failedCheckReport(context, error.message));
       return BAD_INPUT_EXIT_CODE;
     }
     throw error;
@@ -200,6 +229,10 @@ export async function main(argv: string[], spawner: ISpawner): Promise<number> {
     .filter((folder) => fs.existsSync(folder));
   const relative = (folder: string): string =>
     path.relative(process.cwd(), folder) || ".";
+  writeOutputs(
+    options,
+    checkReport(context, site, results, reportDirectories.map(relative))
+  );
   console.log(
     formatSummary(
       site,

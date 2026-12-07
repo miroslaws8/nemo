@@ -54,7 +54,7 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
     },
     check: {
       summary:
-        "check <url> [--pages n] [--no-phone] [--ai] [--save dir]: nemo on any site, no config",
+        "check <url> [--pages n] [--no-phone] [--ai] [--save dir] [--json file]: nemo on any site, no config",
       // It runs a project of its own and ignores the one it is started in.
       needsProject: false,
       run: async (argv) =>

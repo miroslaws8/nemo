@@ -51,15 +51,34 @@ const REPORT = {
 
 test("each page's outcome comes from the report; a page it does not have was not run", () => {
   assert.deepEqual(readCheckResults("phone", SITE.pages, REPORT), [
-    { device: "phone", path: "/", outcome: "passed", problem: null },
+    {
+      device: "phone",
+      path: "/",
+      outcome: "passed",
+      problem: null,
+      problems: [],
+    },
     {
       device: "phone",
       path: "/pricing",
       outcome: "failed",
       problem:
         "The page is 24px wider than the window (412px), so it scrolls sideways.",
+      problems: [
+        {
+          kind: "layout",
+          message:
+            "The page is 24px wider than the window (412px), so it scrolls sideways.",
+        },
+      ],
     },
-    { device: "phone", path: "/blog", outcome: "not-run", problem: "not run" },
+    {
+      device: "phone",
+      path: "/blog",
+      outcome: "not-run",
+      problem: "not run",
+      problems: [{ kind: "not-run", message: "not run" }],
+    },
   ]);
   assert.deepEqual(
     readCheckResults("desktop", ["/"], null).map((result) => result.outcome),
@@ -84,6 +103,7 @@ test("the summary: a line per page and device, the off-site pages, the counts an
         ...result,
         outcome: "passed" as const,
         problem: null,
+        problems: [],
       })
     ),
     ...readCheckResults("phone", SITE.pages, REPORT),

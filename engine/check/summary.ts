@@ -6,6 +6,7 @@ import type {
   IJsonReportSpec,
   IJsonReportSuite,
 } from "../types";
+import { NOT_RUN_PROBLEM, splitProblems } from "./problems";
 
 // What `nemo check` prints once the runs are done: a line per page and device (✓, or ✗ with the
 // first problem in plain words), the counts and where the reports are. The outcomes come from
@@ -76,11 +77,18 @@ function resultOf(
       device,
       path: pathname,
       outcome: "not-run",
-      problem: "not run",
+      problem: NOT_RUN_PROBLEM.message,
+      problems: [NOT_RUN_PROBLEM],
     };
   }
   if (PASSED_STATUSES.has(test.status)) {
-    return { device, path: pathname, outcome: "passed", problem: null };
+    return {
+      device,
+      path: pathname,
+      outcome: "passed",
+      problem: null,
+      problems: [],
+    };
   }
   const message = test.results
     .flatMap((result) => result.errors)
@@ -91,6 +99,7 @@ function resultOf(
     path: pathname,
     outcome: "failed",
     problem: plainProblem(message ?? "failed"),
+    problems: splitProblems(message ?? "failed"),
   };
 }
 

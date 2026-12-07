@@ -63,7 +63,7 @@ the example test and config; `--ci github` or `--ci bitbucket` also writes the C
 | Command | What it does |
 |---|---|
 | `nemo init [--example] [--ci github\|bitbucket] [--yes] [--no-install]` | makes this folder a nemo project (above) |
-| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
+| `nemo check <url> [--pages n] [--device d \| --no-phone] [--no-desktop] [--ai] [--save dir] [--keep] [--open] [--json file] [--markdown file]` | checks any site's pages on a desktop and a phone, with no project or config ([nemo check](#nemo-check-any-site-no-config)) |
 | `nemo install-browsers [--with-deps]` | installs the Chromium of the Playwright `nemo-qa` runs (what `nemo init` does; after `--no-install`, or when Playwright says the browser is missing) |
 | `nemo env add` | adds an environment to the config (and its account to `.env`), with questions |
 | `nemo test [Playwright's arguments]` | runs the tests: `--grep`, `--headed`, `--list`, …; `E2E_ENV`, `E2E_PROFILE` pick ([Run](#run)) |
@@ -150,6 +150,16 @@ problem) when it is done. The exit code is 0 with no problems, 1 with problems, 
 | `--save dir` | also writes the project it made into `dir`, like `nemo init` (never overwrites a file; adds `nemo.plugins.ts`, `.gitignore`, `.env.example`, `.vscode`, and a `package.json` naming `nemo-qa` of its own version, not installed) |
 | `--keep` | keeps the temporary project and prints where it is |
 | `--open` | opens the HTML report at the end |
+| `--json file` | also writes the outcome as JSON (below) |
+| `--markdown file` | also writes it as Markdown, the body of a pull request's comment ([On every pull request](#nemo-check-on-every-pull-request)) |
+| `--report-url url` | where the HTML reports can be opened (a CI run's page): the Markdown links it |
+
+`--json` writes `{version, url, baseUrl, ok, error, devices, phoneDevice, pages, skipped, counts,
+reportDirs, reportUrl}`: a row per page and device in `pages` (`{path, device, ok, problems}`,
+every problem `{kind, message}`, `kind` one of `request`, `console`, `exception`, `error-page`,
+`left-site`, `layout`, `not-run`, `other`), the pages found but not checked in `skipped`
+(`{path, reason}`), and `counts` (`{pages, checks, passed, problems}`). A check whose start page
+does not load still writes both files, with `error` saying why, and exits 2.
 
 The saved project has one environment, `site` (the origin the start page landed on, no
 `credentials`), a read-only tier and a profile per device: `desktop` runs tier `smoke`

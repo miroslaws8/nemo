@@ -34,6 +34,8 @@ import type { judgeAnswerSchema } from "../ai/json-answer";
 import type { agentLookSchema } from "../ai/author/agent-look";
 import type { AI_PROTOCOLS, IAiSection } from "../ai/settings-schema";
 import type { CHECK_DEVICES } from "../check/devices";
+import type { CHECK_PROBLEM_KINDS } from "../check/problems";
+import type { checkReportSchema } from "../check/report";
 import type {
   recordedStepSchema,
   RECORDER_KEYS,
@@ -1226,6 +1228,11 @@ export interface ICheckOptions {
   ai: boolean;
   // --save <dir>: where the generated project is written; null: nowhere.
   save: string | null;
+  // --json <file> / --markdown <file>: the outcome for machines and for a pull request's comment.
+  json: string | null;
+  markdown: string | null;
+  // --report-url <url>: where the HTML reports can be opened (the Markdown links it); null: no link.
+  reportUrl: string | null;
   keep: boolean;
   open: boolean;
 }
@@ -1280,6 +1287,15 @@ export interface ICheckProjectInput {
   ai: IAiSection | null;
 }
 
+/** What kind of thing went wrong on a page (engine/check/problems.ts). */
+export type ICheckProblemKind = (typeof CHECK_PROBLEM_KINDS)[number];
+
+/** One thing wrong on a page, in plain words. */
+export interface ICheckProblem {
+  kind: ICheckProblemKind;
+  message: string;
+}
+
 /** The outcome of one page on one device. */
 export interface ICheckResult {
   device: ICheckDevice;
@@ -1287,7 +1303,12 @@ export interface ICheckResult {
   outcome: "passed" | "failed" | "not-run";
   // The first problem in plain words; null when it passed.
   problem: string | null;
+  // Every problem (the error check's list split); [] when it passed.
+  problems: ICheckProblem[];
 }
+
+/** What `nemo check --json` writes (engine/check/report.ts). */
+export type ICheckReport = z.infer<typeof checkReportSchema>;
 
 /** The parts of Playwright's JSON report nemo check reads. */
 export interface IJsonReportResult {
