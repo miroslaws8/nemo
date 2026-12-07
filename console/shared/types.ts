@@ -515,6 +515,31 @@ export interface IStepForm {
   target: boolean;
 }
 
+/** A built-in step in plain words (step-catalog.ts STEP_INFO): the add menu, the step's row and
+ * its "What is this step?" help, and docs/console-help.md (a unit test compares). */
+export interface IStepInfo {
+  // Its name in the add menu and the help: "Type into a field".
+  title: string;
+  // Its row's label: "Type into".
+  short: string;
+  // One plain sentence of what it does.
+  about: string;
+  // A line of YAML that is the step.
+  example: string;
+  // The label of its one field when it is written as a scalar (`goto: /pricing`).
+  field?: string;
+}
+
+/** A group of the add menu: its heading and the keywords in it, in order. */
+export interface IStepGroup {
+  name: string;
+  tone: IStepTone;
+  keywords: string[];
+}
+
+// How a step's icon is tinted in the builder (lib/step-icons.ts): by what kind of step it is.
+export type IStepTone = "act" | "check" | "ai" | "data" | "other";
+
 export interface IStepCatalog {
   // Every form of each action keyword, in the schema's order (the step's anyOf alternatives).
   forms: Map<string, IStepForm[]>;
