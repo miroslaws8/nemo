@@ -571,11 +571,11 @@ describe("the crystallized file", () => {
     }
   });
 
-  test("the test: the suite's keys, tagged crystallized, its steps in order", () => {
+  test("the test: the suite's keys, its title marked crystallized (never the title of the test it came from), tagged crystallized, its steps in order", () => {
     const text = draftYaml(sampleDraft(), PROVENANCE);
     const document: unknown = parse(text);
     assert.deepEqual(document, {
-      suite: "The agent on shop.test",
+      suite: "The agent on shop.test (crystallized)",
       tier: "ai",
       tags: ["agent", "crystallized"],
       tests: [

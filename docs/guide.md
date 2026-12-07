@@ -1474,15 +1474,19 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
    green. Never a red test.
 5. *Where it came from.* Its header says it was crystallized from an agent run, on which date, by
    which model, the task, the agent's verdict and what was dropped; its tags add `crystallized`.
+   Its suite is the agent test's, marked `(crystallized)`: every YAML test is one Playwright test
+   of one spec, where the same suite and test title twice stop the whole run, and the test it
+   came from is often beside it. Crystallized into a project where that title is taken already
+   (the same task again), it is `(crystallized 2)`, `(crystallized 3)`…
 
 ```yaml
-# Crystallized by nemo 0.3.0 from an agent run on 2026-12-07, model gpt-6-luna.
+# Crystallized by nemo 0.4.1 from an agent run on 2026-12-07, model gpt-6-luna.
 # Task: open the mobile menu and go to the pricing page, check prices are readable
 # The agent's verdict: PASS
 # Verified: a plain run of this test passed.
 # It replays what the agent did, with no agent: deterministic, and free but for its 1 ai_check
 #  step (one judge call each).
-suite: The agent on edplay.ai
+suite: The agent on edplay.ai (crystallized)
 tier: ai
 tags: [agent, crystallized]
 tests:

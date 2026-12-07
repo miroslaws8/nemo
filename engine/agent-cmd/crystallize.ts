@@ -1,8 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 import { slugOf } from "../ai/author/draft";
-import { freshFile, writeNew } from "../crystallize/draft";
+import {
+  crystallizedSuiteTitle,
+  freshFile,
+  writeNew,
+} from "../crystallize/draft";
 import {
   asTestFile,
   CRYSTALLIZED_NOTE,
@@ -124,6 +128,104 @@ export function crystallizedDestination(
   };
 }
 
+// Folders a project's tests are never in.
+const SKIPPED_FOLDERS = new Set(["node_modules", "reports", "test-results"]);
+const TEST_FILE = /\.test\.ya?ml$/;
+
+// Every "suite › test" title of the YAML tests under `root` (a file that does not read is skipped).
+function takenTitles(root: string): Set<string> {
+  const titles = new Set<string>();
+  const visit = (folder: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (!entry.name.startsWith(".") && !SKIPPED_FOLDERS.has(entry.name)) {
+          visit(full);
+        }
+      } else if (entry.isFile() && TEST_FILE.test(entry.name)) {
+        for (const title of titlesOf(full)) {
+          titles.add(title);
+        }
+      }
+    }
+  };
+  visit(root);
+  return titles;
+}
+
+function titlesOf(file: string): string[] {
+  let document: unknown;
+  try {
+    document = parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
+  if (!isRecord(document) || typeof document.suite !== "string") {
+    return [];
+  }
+  const suite = document.suite;
+  return Array.isArray(document.tests)
+    ? document.tests.flatMap((test: unknown) =>
+        isRecord(test) && typeof test.name === "string"
+          ? [`${suite}\u0000${test.name}`]
+          : []
+      )
+    : [];
+}
+
+/**
+ * The crystallized test with a suite title no test under `root` has: as it is, else
+ * "(crystallized 2)", "(crystallized 3)"… (every YAML test is one Playwright test of one spec,
+ * where a title twice stops the whole run). Its header stays.
+ */
+export function withFreeSuiteTitle(yaml: string, root: string): string {
+  const document = parseDocument(yaml);
+  const suite = document.get("suite");
+  const tests: unknown = document.toJS();
+  if (
+    typeof suite !== "string" ||
+    !isRecord(tests) ||
+    !Array.isArray(tests.tests)
+  ) {
+    return yaml;
+  }
+  const names = tests.tests.flatMap((test: unknown) =>
+    isRecord(test) && typeof test.name === "string" ? [test.name] : []
+  );
+  const taken = takenTitles(root);
+  const free = (title: string): boolean =>
+    names.every((name) => !taken.has(`${title}\u0000${name}`));
+  if (free(suite)) {
+    return yaml;
+  }
+  for (let number = 2; ; number += 1) {
+    const title = crystallizedSuiteTitle(suite, number);
+    if (free(title)) {
+      document.set("suite", title);
+      return document.toString({ lineWidth: 0 });
+    }
+  }
+}
+
+// The project the test goes into (--save's, even before it is written), else its folder.
+function projectOf(
+  file: string,
+  options: Pick<IAgentCmdOptions, "save">,
+  cwd: string
+): string {
+  if (options.save !== null) {
+    return path.resolve(cwd, options.save);
+  }
+  const folder = path.dirname(file);
+  return findProjectRoot(folder, {}) ?? folder;
+}
+
 function counted(note: ICrystallizedNote): string {
   return crystallizedCounts(note);
 }
@@ -169,7 +271,11 @@ export function placeCrystallized(
       )}), verified: passed, but not written: ${destination.error}`,
     };
   }
-  if (!writeNew(destination.file, yaml)) {
+  const written = withFreeSuiteTitle(
+    yaml,
+    projectOf(destination.file, options, cwd)
+  );
+  if (!writeNew(destination.file, written)) {
     return {
       verified: true,
       file: null,
@@ -184,7 +290,7 @@ export function placeCrystallized(
   return {
     verified: true,
     file: destination.file,
-    yaml,
+    yaml: written,
     summary: `Crystallized: ${shown(destination.file)} (${counted(
       note
     )}), verified: passed${dropped}${

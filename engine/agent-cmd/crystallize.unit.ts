@@ -9,6 +9,7 @@ import {
   CRYSTALLIZED_NOTE,
   PROPOSAL_COMMENT,
 } from "../crystallize/note";
+import { draftYaml } from "../crystallize/draft";
 import { testFileSchema } from "../schema";
 import { stepByKeyword } from "../steps";
 import type { IAgentCmdOptions, ICrystallizedNote } from "../types";
@@ -242,6 +243,81 @@ describe("nemo agent --crystallize", () => {
       first.summary,
       /^Crystallized: .* \(the test has 6 steps \(2 from the agent\), 3 checks\), verified: passed$/
     );
+  });
+
+  test("--save: no two tests of the saved project share a title, crystallized again too", () => {
+    const cwd = folder();
+    const read = parseAgentOptions([
+      SITE,
+      TASK,
+      "--crystallize",
+      "--save",
+      "out",
+    ]);
+    assert.ok(read.ok);
+    const [openai] = AGENT_PROVIDERS;
+    assert.ok(openai !== undefined);
+    const files = agentProjectFiles({
+      options: read.options,
+      provider: openai,
+      model: "gpt-6-luna",
+      usdPerMillion: { input: 0.1, output: 0.5 },
+    });
+    const source = testFileSchema.parse(parse(files[AGENT_TEST_FILE] ?? ""));
+    const [agentTest] = source.tests;
+    assert.ok(agentTest !== undefined);
+    const yaml = draftYaml(
+      {
+        suite: { suite: source.suite, tier: "ai", tags: ["agent"] },
+        test: { name: agentTest.name },
+        prelude: [{ goto: "/" }],
+        actions: [],
+        assertions: [
+          {
+            step: { keyword: "expect_url", args: { contains: "/pricing" } },
+            about: "the URL",
+          },
+        ],
+      },
+      {
+        date: "2026-12-07",
+        version: "0.4.1",
+        model: "gpt-6-luna",
+        task: TASK,
+        verdict: "PASS",
+        dropped: [],
+        notes: [],
+        proposal: false,
+      }
+    );
+    const note: ICrystallizedNote = { ...NOTE, yaml };
+    const save = options({ save: "out" });
+    // As the command does: the test first, then the project it saves; then the same task again.
+    const first = placeCrystallized(note, save, cwd, {}, (file) => file);
+    for (const [name, text] of Object.entries(files)) {
+      const file = path.join(cwd, "out", name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    }
+    const second = placeCrystallized(note, save, cwd, {}, (file) => file);
+    assert.ok(first.file !== null && second.file !== null);
+
+    const titles = fs
+      .readdirSync(path.join(cwd, "out", "tests"), { recursive: true })
+      .map(String)
+      .filter((name) => name.endsWith(".test.yaml"))
+      .flatMap((name) => {
+        const document = testFileSchema.parse(
+          parse(fs.readFileSync(path.join(cwd, "out", "tests", name), "utf8"))
+        );
+        return document.tests.map((test) => `${document.suite} › ${test.name}`);
+      });
+    assert.equal(titles.length, 3);
+    assert.equal(new Set(titles).size, 3, titles.join("\n"));
+    // The second keeps its header, and says it is the second.
+    const again = fs.readFileSync(second.file, "utf8");
+    assert.match(again, /^# Crystallized by nemo 0\.4\.1/);
+    assert.match(again, /^suite: The agent on shop\.test \(crystallized 2\)$/m);
   });
 
   test("not crystallized: nothing written, and why", () => {

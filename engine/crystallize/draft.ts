@@ -130,6 +130,22 @@ export function failedStepWhy(
   return `step ${index + 1} of ${total} (${stepWords(step)}) failed: ${first}`;
 }
 
+// A crystallized suite's mark: "<suite> (crystallized)", the n-th past the first "(crystallized n)".
+const CRYSTALLIZED_MARK = /\s*\(crystallized(?: \d+)?\)$/;
+
+/**
+ * A crystallized test's suite title: its source's, marked. Every YAML test is one Playwright test
+ * of one spec file, where two of the same suite and title stop the whole run: the test it came
+ * from is beside it (`--save`'s project, the proposal's folder, the console's store), so it never
+ * keeps that title. `number` > 1 for another crystallized test of the same task.
+ */
+export function crystallizedSuiteTitle(suite: string, number = 1): string {
+  const base = suite.replace(CRYSTALLIZED_MARK, "");
+  return number > 1
+    ? `${base} (crystallized ${number})`
+    : `${base} (crystallized)`;
+}
+
 /** The draft as a test document (no header). */
 export function draftDocument(draft: ICrystalDraft): Record<string, unknown> {
   const tags = Array.isArray(draft.suite.tags)
@@ -137,6 +153,9 @@ export function draftDocument(draft: ICrystalDraft): Record<string, unknown> {
     : [];
   return {
     ...draft.suite,
+    ...(typeof draft.suite.suite === "string"
+      ? { suite: crystallizedSuiteTitle(draft.suite.suite) }
+      : {}),
     tags: [...new Set([...tags, CRYSTALLIZED_TAG])],
     tests: [{ ...draft.test, steps: draftSteps(draft) }],
   };
