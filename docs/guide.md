@@ -144,7 +144,7 @@ problem) when it is done. The exit code is 0 with no problems, 1 with problems, 
 | Option | What it does |
 |---|---|
 | `--pages n` | how many pages, the start page included (default 10, 1–50) |
-| `--device "iPhone 15"` | the phone the phone run emulates (a Playwright device name; default `Pixel 7`) |
+| `--device "Galaxy S24"` | the phone the phone run emulates (a Playwright device Chromium runs, e.g. `Pixel 9`; default `Pixel 7`) |
 | `--no-phone`, `--no-desktop` | leave a run out |
 | `--ai` | also asks the AI judge whether anything on each page looks broken (`ai_check`), with `QA_AI_OPENAI_KEY` or `QA_AI_ANTHROPIC_KEY` set; without either it says so and asks nothing |
 | `--save dir` | also writes the project it made into `dir`, like `nemo init` (never overwrites a file; adds `nemo.plugins.ts`, `.gitignore`, `.env.example`, `.vscode`, and a `package.json` naming `nemo-qa` of its own version, not installed) |
