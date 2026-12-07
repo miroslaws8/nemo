@@ -1,0 +1,181 @@
+import { z } from "zod";
+import { DEFAULT_PHONE_DEVICE } from "../check/devices";
+import { chromiumDeviceSchema, startUrlSchema } from "../check/options";
+import type { IAgentCmdOptions } from "../types";
+
+// `nemo agent <url> "<what to check>" [options]`: the command line, read into IAgentCmdOptions and
+// checked with zod. A bad one is the person's input to fix (exit 2), never a run.
+
+export const AGENT_USAGE = [
+  'Usage: nemo agent <url> "<what to check>" [--path /pricing] [--device "Pixel 7" | --desktop]',
+  '                  [--fail-if "…" ...] [--check "a yes/no question" ...] [--model <id>] [--budget 0.50]',
+  "                  [--report <file.html>] [--save <dir>] [--keep]",
+].join("\n");
+
+/** What one run may spend on the model unless --budget says otherwise, and the most. */
+export const DEFAULT_AGENT_BUDGET_USD = 0.5;
+export const MAX_AGENT_BUDGET_USD = 10;
+
+const VALUE_OPTIONS = [
+  "--path",
+  "--device",
+  "--model",
+  "--budget",
+  "--report",
+  "--save",
+] as const;
+// Options that may be given more than once, each adding an item.
+const LIST_OPTIONS = ["--fail-if", "--check"] as const;
+const FLAG_OPTIONS = ["--desktop", "--keep"] as const;
+
+type IValueOption = (typeof VALUE_OPTIONS)[number];
+type IListOption = (typeof LIST_OPTIONS)[number];
+type IFlagOption = (typeof FLAG_OPTIONS)[number];
+
+const EXAMPLE =
+  'e.g. nemo agent https://example.com "check the pricing page reads well on a phone"';
+
+const agentOptionsSchema = z.strictObject({
+  url: startUrlSchema,
+  path: z
+    .string()
+    .trim()
+    .startsWith("/", "--path: a path on the site, e.g. /pricing")
+    .nullable(),
+  task: z
+    .string()
+    .trim()
+    .min(1, `the task is empty: say what the agent should check, ${EXAMPLE}`),
+  device: chromiumDeviceSchema.nullable(),
+  failIf: z.array(z.string().trim().min(1, "--fail-if takes a text")),
+  checks: z.array(
+    z
+      .string()
+      .trim()
+      .min(
+        5,
+        '--check takes a yes/no question, e.g. "Is every price readable?"'
+      )
+  ),
+  model: z.string().trim().min(1, "--model takes a model id").nullable(),
+  budgetUsd: z.coerce
+    .number({ error: "--budget takes a number of dollars, e.g. 0.50" })
+    .positive("--budget: more than 0")
+    .max(MAX_AGENT_BUDGET_USD, `--budget: at most ${MAX_AGENT_BUDGET_USD}`),
+  report: z.string().trim().min(1, "--report takes a file").nullable(),
+  save: z.string().trim().min(1, "--save takes a folder").nullable(),
+  keep: z.boolean(),
+});
+
+/** The arguments read, or why they cannot be. */
+export type IAgentOptionsResult =
+  | { ok: true; options: IAgentCmdOptions }
+  | { ok: false; error: string };
+
+// The option a field comes from, for a message that does not name it itself.
+const FIELD_OPTIONS = new Map<PropertyKey, string>([["device", "--device"]]);
+
+function issueText(issue: z.core.$ZodIssue): string {
+  const option = FIELD_OPTIONS.get(issue.path[0] ?? "");
+  return option === undefined || issue.message.startsWith("--")
+    ? issue.message
+    : `${option}: ${issue.message}`;
+}
+
+function isOneOf<T extends string>(
+  options: readonly T[],
+  arg: string
+): arg is T {
+  return options.some((option) => option === arg);
+}
+
+/** Reads `nemo agent`'s arguments (after `agent`). */
+export function parseAgentOptions(
+  argv: readonly string[]
+): IAgentOptionsResult {
+  const values = new Map<IValueOption, string>();
+  const lists: Record<IListOption, string[]> = {
+    "--fail-if": [],
+    "--check": [],
+  };
+  const flags = new Set<IFlagOption>();
+  const positional: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index] ?? "";
+    const takesValue =
+      isOneOf(VALUE_OPTIONS, arg) || isOneOf(LIST_OPTIONS, arg);
+    if (takesValue) {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith("--")) {
+        return { ok: false, error: `${arg} needs a value` };
+      }
+      if (isOneOf(LIST_OPTIONS, arg)) {
+        lists[arg].push(value);
+      } else if (isOneOf(VALUE_OPTIONS, arg)) {
+        values.set(arg, value);
+      }
+      index += 1;
+    } else if (isOneOf(FLAG_OPTIONS, arg)) {
+      flags.add(arg);
+    } else if (arg.startsWith("-")) {
+      return { ok: false, error: `unknown option ${arg}` };
+    } else {
+      positional.push(arg);
+    }
+  }
+  if (positional.length === 0) {
+    return { ok: false, error: `which site, and what to check? ${EXAMPLE}` };
+  }
+  if (positional.length === 1) {
+    return {
+      ok: false,
+      error: `what should the agent check? Quote it after the address, ${EXAMPLE}`,
+    };
+  }
+  if (positional.length > 2) {
+    return {
+      ok: false,
+      error: `one site and one task, the task in quotes (got ${
+        positional.length
+      } words: ${positional.join(" ")})`,
+    };
+  }
+  if (flags.has("--desktop") && values.has("--device")) {
+    return {
+      ok: false,
+      error: "--device or --desktop: a phone, or the desktop screen",
+    };
+  }
+  const parsed = agentOptionsSchema.safeParse({
+    url: positional[0],
+    path: values.get("--path") ?? null,
+    task: positional[1],
+    device: flags.has("--desktop")
+      ? null
+      : values.get("--device") ?? DEFAULT_PHONE_DEVICE,
+    failIf: lists["--fail-if"],
+    checks: lists["--check"],
+    model: values.get("--model") ?? null,
+    budgetUsd: values.get("--budget") ?? DEFAULT_AGENT_BUDGET_USD,
+    report: values.get("--report") ?? null,
+    save: values.get("--save") ?? null,
+    keep: flags.has("--keep"),
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues.map(issueText).join("; "),
+    };
+  }
+  const { url, path: givenPath, ...rest } = parsed.data;
+  const start = new URL(url);
+  return {
+    ok: true,
+    options: {
+      ...rest,
+      url,
+      baseUrl: start.origin,
+      path: givenPath ?? `${start.pathname}${start.search}`,
+    },
+  };
+}

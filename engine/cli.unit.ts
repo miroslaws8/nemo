@@ -130,3 +130,18 @@ test("check runs outside a project: a bad address exits 2 with its usage", async
   assert.match(errors.join("\n"), /Usage: nemo check <url>/);
   assert.equal(cli.spawned.length, 0);
 });
+
+test("agent runs outside a project: no task exits 2 with its usage", async () => {
+  const cli = options(null);
+  const errors: string[] = [];
+  const original = console.error;
+  console.error = (text: string) => errors.push(text);
+  try {
+    assert.equal(await runCli(["agent", "https://example.com"], cli), 2);
+  } finally {
+    console.error = original;
+  }
+  assert.match(errors.join("\n"), /what should the agent check\?/);
+  assert.match(errors.join("\n"), /Usage: nemo agent <url>/);
+  assert.equal(cli.spawned.length, 0);
+});

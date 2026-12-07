@@ -44,8 +44,8 @@ type IFlagOption = (typeof FLAG_OPTIONS)[number];
 const NOT_A_WEB_ADDRESS =
   "not a web address: use http(s)://…, e.g. https://example.com";
 
-// A site's address as people type it: "example.com" means https://example.com.
-const startUrlSchema = z
+/** A site's address as people type it: "example.com" means https://example.com. */
+export const startUrlSchema = z
   .string()
   .trim()
   .min(1, "a site's address, e.g. https://example.com")
@@ -59,6 +59,12 @@ const startUrlSchema = z
     }, NOT_A_WEB_ADDRESS)
   );
 
+/** A phone Chromium emulates (a Playwright device): nemo installs no WebKit. */
+export const chromiumDeviceSchema = deviceSchema.refine(
+  (name) => devices[name]?.defaultBrowserType === "chromium",
+  "a device Chromium emulates, e.g. Pixel 9 or Galaxy S24 (iPhones need WebKit, which nemo does not install)"
+);
+
 const checkOptionsSchema = z
   .strictObject({
     url: startUrlSchema,
@@ -67,10 +73,7 @@ const checkOptionsSchema = z
       .int("--pages takes a whole number")
       .min(1, "--pages: at least 1 (the start page)")
       .max(MAX_CHECK_PAGES, `--pages: at most ${MAX_CHECK_PAGES}`),
-    phoneDevice: deviceSchema.refine(
-      (name) => devices[name]?.defaultBrowserType === "chromium",
-      "a device Chromium emulates, e.g. Pixel 9 or Galaxy S24 (iPhones need WebKit, which nemo does not install)"
-    ),
+    phoneDevice: chromiumDeviceSchema,
     devices: z
       .array(z.enum(CHECK_DEVICES))
       .min(1, "--no-desktop and --no-phone leave nothing to run"),

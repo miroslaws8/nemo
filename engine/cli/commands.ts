@@ -60,6 +60,14 @@ export function createCommands(spawner: ISpawner): Record<string, ICliCommand> {
       run: async (argv) =>
         (await import("../scripts/check.ts")).main(argv, spawner),
     },
+    agent: {
+      summary:
+        'agent <url> "what to check" [--path p] [--desktop] [--fail-if t] [--check q] [--report file.html]: the AI agent on any site, no config',
+      // Like check: a project of its own, whatever folder it is started in.
+      needsProject: false,
+      run: async (argv) =>
+        (await import("../scripts/agent.ts")).main(argv, spawner),
+    },
     "install-browsers": {
       summary:
         "install-browsers [--with-deps]: Chromium of the Playwright nemo-qa runs",

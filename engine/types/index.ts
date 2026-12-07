@@ -1363,3 +1363,115 @@ export interface IJsonReportSuite {
   specs: IJsonReportSpec[];
   suites: IJsonReportSuite[];
 }
+
+// nemo agent (engine/agent-cmd/): the AI agent on any site, in one command.
+
+/** `nemo agent <url> "<task>"`'s options, checked (engine/agent-cmd/options.ts). */
+export interface IAgentCmdOptions {
+  // The start page as given (an http(s) URL); the site is its origin.
+  url: string;
+  baseUrl: string;
+  // The path the test opens first: --path, else the URL's own (with its query).
+  path: string;
+  // What the agent does: its inline step's `do`.
+  task: string;
+  // The Playwright device it runs as; null: --desktop (the engine's desktop screen).
+  device: string | null;
+  // --fail-if and --check, in order; [] when none is given.
+  failIf: string[];
+  checks: string[];
+  // --model: a model id nemo agent knows the price of; null: the provider's default.
+  model: string | null;
+  budgetUsd: number;
+  report: string | null;
+  save: string | null;
+  keep: boolean;
+}
+
+/** A model provider nemo agent runs Hermes with (engine/agent-cmd/models.ts): a row, never an `if`. */
+export interface IAgentProvider {
+  protocol: (typeof AI_PROTOCOLS)[number];
+  // The QA_* variable the generated config names (and the run gets the key in).
+  variable: string;
+  // The provider's own variable, read when the QA_* one is not set (OPENAI_API_KEY, …).
+  alias: string;
+  defaultModel: string;
+  // The models it runs, with their list prices (USD per million tokens), for the spend and budget.
+  models: Readonly<Record<string, { input: number; output: number }>>;
+}
+
+/** The model a run of nemo agent uses, and the key it found (never written anywhere). */
+export interface IAgentModelChoice {
+  provider: IAgentProvider;
+  model: string;
+  usdPerMillion: { input: number; output: number };
+  key: string;
+}
+
+/** What the project nemo agent generates is made of (engine/agent-cmd/project.ts). */
+export interface IAgentProjectInput {
+  options: IAgentCmdOptions;
+  provider: IAgentProvider;
+  model: string;
+  usdPerMillion: { input: number; output: number };
+}
+
+/** Where nemo agent's Hermes comes from (engine/agent-cmd/hermes.ts). */
+export type IHermesResolution =
+  | { kind: "found"; binary: string; source: string }
+  | { kind: "install"; home: string }
+  | { kind: "unavailable"; reason: string };
+
+/** What resolving Hermes looks at: the machine, injected so unit tests use a fake one. */
+export interface IHermesProbes {
+  platform: NodeJS.Platform;
+  // The absolute path of `command` when it is a runnable file (a path, or a name on env's PATH).
+  runnable: (command: string, env: NodeJS.ProcessEnv) => string | null;
+  // `python3 --version`'s output; null when there is no python3.
+  pythonVersion: (env: NodeJS.ProcessEnv) => string | null;
+}
+
+/** How a run of nemo agent ended: its exit code is AGENT_EXIT_CODES[verdict]. */
+export type IAgentVerdict = "pass" | "fail" | "error" | "review";
+
+/** A screenshot the agent took: its file name and where it is. */
+export interface IAgentScreenshot {
+  name: string;
+  file: string;
+}
+
+/** What nemo agent tells of one run (engine/agent-cmd/outcome.ts). */
+export interface IAgentOutcome {
+  verdict: IAgentVerdict;
+  // Why, in plain words: the fail_if that hit, "nothing in fail_if happened", what kept it from running.
+  reason: string;
+  checks: IStepAi[];
+  // The agent's other findings and the engine's notes (blocked writes, stray tabs).
+  notes: string[];
+  report: string | null;
+  model: string | null;
+  spendUsd: number | null;
+  screenshots: IAgentScreenshot[];
+}
+
+/** One step the agent took, as the console shows it: its title, and its error when it failed. */
+export interface IAgentStepLine {
+  title: string;
+  error: string | null;
+}
+
+/** What the one-file HTML report of nemo agent shows (engine/agent-cmd/html.ts). */
+export interface IAgentHtmlInput {
+  outcome: IAgentOutcome;
+  task: string;
+  url: string;
+  // The device in words: "a phone (Pixel 7)", "desktop".
+  device: string;
+  checkedAt: string;
+  version: string;
+  steps: IAgentStepLine[];
+  // Each screenshot's file name → its JPEG data URI.
+  screenshots: ReadonlyMap<string, string>;
+  // The command that ran it, for the footer.
+  command: string;
+}
