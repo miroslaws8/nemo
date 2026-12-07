@@ -6,6 +6,18 @@ import type { ICrystallizedNote } from "../types";
 // agent, nemo mcp and the console read it from the test's annotations. This file imports only zod:
 // the console's web app bundles it.
 
+/** The header's line on an agent step's proposal (a test of its own drops it). */
+export const PROPOSAL_COMMENT =
+  "# A proposal: its test is unchanged. Read it, then save it as a .test.yaml to keep it.";
+
+/** A crystallized proposal's text as a test of its own: without the proposal's line. */
+export function asTestFile(yaml: string): string {
+  return yaml
+    .split("\n")
+    .filter((line) => line !== PROPOSAL_COMMENT)
+    .join("\n");
+}
+
 /** The annotation's type. */
 export const CRYSTALLIZED_NOTE = "crystallized";
 

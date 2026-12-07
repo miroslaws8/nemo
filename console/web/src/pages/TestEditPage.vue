@@ -27,14 +27,15 @@ import { useTestBuilder } from "@/composables/useTestBuilder";
 import { getJson, messageOf } from "@/lib/api";
 import { suiteOf, testPath as storedTestPath, testsPath } from "@/lib/paths";
 import { mayEditTests } from "@/state/access";
-import { openNewRun } from "@/state/dialogs";
+import { openNewRun, testStart } from "@/state/dialogs";
 import type { ICrumb } from "@/types";
 
 // Writing a test in the console's store (docs/console-help.md → Tests): a new one (New test opens
 // it: from a scaffold or blank), or a new version of a stored one. The console checks the YAML at
 // every pause (its problems by line); Save adds it, or a version of it. Try it opens New run; Write
 // with AI opens a panel that has AI write it (an author run) and puts its draft in the editor, to
-// be checked and saved like any test. Its help lists the agent tests (skills) an `agent` step may name, loaded
+// be checked and saved like any test; "Keep as a test" on an agent step opens on the test it
+// crystallized, saved the same way. Its help lists the agent tests (skills) an `agent` step may name, loaded
 // when asked for. Leaving with text not saved asks first.
 
 const props = defineProps<{ path: string | null }>();
@@ -52,6 +53,15 @@ const writingWithAi = ref(false);
 const skillsShown = ref(false);
 const tab = ref<"builder" | "yaml">("builder");
 const draftNote = ref<{ tone: "pass" | "flaky"; text: string } | null>(null);
+
+// A test an agent run crystallized ("Keep as a test" on its step): the editor opens on it, once.
+const started = props.path === null ? testStart.value : null;
+testStart.value = null;
+if (started !== null) {
+  text.value = started.yaml;
+  pathText.value = started.path;
+  draftNote.value = { tone: "pass", text: started.note };
+}
 
 const { value: current } = useStoredTest(() => props.path);
 const { value: scaffolds } = useScaffolds();

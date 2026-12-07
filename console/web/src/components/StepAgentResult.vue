@@ -1,28 +1,55 @@
 <script setup lang="ts">
-import { CameraIcon, ChevronRightIcon } from "@lucide/vue";
+import { CameraIcon, ChevronRightIcon, GemIcon } from "@lucide/vue";
+import { asTestFile, keptTestPath } from "@shared/agent-step";
 import type { IStepAgent } from "@shared/types";
 import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
+import { Button } from "@/components/ui/button";
 import { reportBody } from "@/lib/agent-check";
 import { hideBroken } from "@/lib/images";
-import { isServedRunFile, runFileUrl } from "@/lib/paths";
+import { editTestPath, isServedRunFile, runFileUrl } from "@/lib/paths";
+import { mayEditTests, refusalOf } from "@/state/access";
+import { testStart } from "@/state/dialogs";
 import { AGENT_STEP_LOOKS, TONE_CLASSES } from "@/lib/status";
 import CopyButton from "./CopyButton.vue";
+import DisabledReason from "./DisabledReason.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StepAiCheck from "./StepAiCheck.vue";
 
 // What an `agent` step did, under its step's row: how it ended (and why), the skill it ran (the
 // repo's, the console's store's version, or the agent's part written in the test), each check the
 // skill recorded as an ai_check's row shows it, the screenshots it saved, and Hermes's report,
-// folded until asked for.
+// folded until asked for. A step with `crystallize: true` says what came of it: "Keep as a test"
+// opens the test it made (verified by a plain run) in the test editor, to save like any test.
 
 const props = defineProps<{
   runId: string;
   agent: IStepAgent;
+  // The test it is a step of: its YAML file (tests/…, store:…) and its title.
+  testFile: string | null;
+  testTitle: string;
   // The screenshots may be opened (prod's take an operator).
   filesAllowed: boolean;
 }>();
 
 const reportOpen = ref(false);
+const router = useRouter();
+const editing = computed(() => mayEditTests());
+
+const crystallized = computed(() => props.agent.crystallized);
+
+function keepAsTest(): void {
+  const made = crystallized.value;
+  if (made === null || made.yaml === null) {
+    return;
+  }
+  testStart.value = {
+    path: keptTestPath(props.testFile, props.testTitle),
+    yaml: asTestFile(made.yaml),
+    note: "Crystallized from what the agent did, and verified by a plain run of its own. Read it, then save it.",
+  };
+  void router.push(editTestPath(null));
+}
 
 const look = computed(() => AGENT_STEP_LOOKS[props.agent.note.outcome]);
 
@@ -115,6 +142,36 @@ const shots = computed(() =>
         </span>
       </li>
     </ul>
+    <div
+      v-if="crystallized !== null"
+      class="flex flex-wrap items-center gap-x-2 gap-y-1"
+    >
+      <template v-if="crystallized.outcome === 'verified'">
+        <DisabledReason v-slot="{ describedBy }" :reason="refusalOf(editing)">
+          <Button
+            size="xs"
+            variant="outline"
+            :disabled="!editing.allowed"
+            :aria-describedby="describedBy"
+            @click="keepAsTest"
+          >
+            <GemIcon aria-hidden="true" />
+            Keep as a test
+          </Button>
+        </DisabledReason>
+        <span class="text-muted-foreground"
+          >Crystallized: {{ crystallized.steps }} steps,
+          {{ crystallized.checks }} checks, verified by a plain run{{
+            crystallized.dropped.length === 0
+              ? ""
+              : ` (dropped ${crystallized.dropped.join("; ")})`
+          }}</span
+        >
+      </template>
+      <span v-else class="break-words text-muted-foreground"
+        >Not crystallized: {{ crystallized.why }}</span
+      >
+    </div>
     <div v-if="body !== ''">
       <div class="flex items-center gap-1">
         <button

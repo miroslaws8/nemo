@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type {
   IAgentNote,
   IAiCheckNote,
+  ICrystallizedNote,
   ILiveTest,
   INoticeKind,
   IStepAi,
@@ -274,6 +275,8 @@ export interface IStepAgent {
   checks: IStepAiCheck[];
   // The screenshots it attached: attachment name and run-relative path.
   shots: { name: string; path: string }[];
+  // `crystallize: true`: the test it made of what the agent did (verified), or why none; null: not asked.
+  crystallized: ICrystallizedNote | null;
 }
 
 export interface ITestShot {

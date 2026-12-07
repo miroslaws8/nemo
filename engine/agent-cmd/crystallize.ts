@@ -2,8 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
 import { slugOf } from "../ai/author/draft";
-import { PROPOSAL_COMMENT, writeNew, freshFile } from "../crystallize/draft";
-import { CRYSTALLIZED_NOTE, readCrystallizedNote } from "../crystallize/note";
+import { freshFile, writeNew } from "../crystallize/draft";
+import {
+  asTestFile,
+  CRYSTALLIZED_NOTE,
+  readCrystallizedNote,
+} from "../crystallize/note";
 import { configPath, findProjectRoot } from "../paths";
 import type {
   IAgentCmdOptions,
@@ -108,14 +112,6 @@ export function crystallizedDestination(
         ? null
         : `not in the project at ${root}: ${refusal}`,
   };
-}
-
-/** The test's text as a file of its own: without the proposal's line. */
-export function asTestFile(yaml: string): string {
-  return yaml
-    .split("\n")
-    .filter((line) => line !== PROPOSAL_COMMENT)
-    .join("\n");
 }
 
 function counted(note: ICrystallizedNote): string {

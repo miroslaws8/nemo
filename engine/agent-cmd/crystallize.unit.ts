@@ -4,13 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { parse } from "yaml";
-import { PROPOSAL_COMMENT } from "../crystallize/draft";
-import { CRYSTALLIZED_NOTE } from "../crystallize/note";
+import {
+  asTestFile,
+  CRYSTALLIZED_NOTE,
+  PROPOSAL_COMMENT,
+} from "../crystallize/note";
 import { testFileSchema } from "../schema";
 import { stepByKeyword } from "../steps";
 import type { IAgentCmdOptions, ICrystallizedNote } from "../types";
 import {
-  asTestFile,
   CRYSTALLIZED_FOLDER,
   crystallizedDestination,
   crystallizedNoteOf,

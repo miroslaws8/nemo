@@ -399,3 +399,11 @@ export interface IRecordingNote {
   // The fill step whose value ${test.data_title} would replace; null: nothing to apply.
   fill: { test: number; step: number } | null;
 }
+
+/** A test the editor opens on, taken once: one an agent run crystallized ("Keep as a test"). */
+export interface ITestStart {
+  path: string;
+  yaml: string;
+  // What the editor says of it.
+  note: string;
+}

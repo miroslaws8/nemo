@@ -19,6 +19,9 @@ const props = defineProps<{
   aiChecks: ReadonlyMap<string, IStepAiCheck>;
   // What each agent step did; none where the test has no agent step.
   agents?: ReadonlyMap<string, IStepAgent>;
+  // The test's YAML file and title (an agent step's "Keep as a test" saves beside it).
+  testFile?: string | null;
+  testTitle?: string;
   filesAllowed: boolean;
 }>();
 
@@ -98,6 +101,8 @@ function firstLine(text: string): string {
             v-if="agent !== null"
             :run-id="runId"
             :agent="agent"
+            :test-file="testFile ?? null"
+            :test-title="testTitle ?? ''"
             :files-allowed="filesAllowed"
           />
         </div>

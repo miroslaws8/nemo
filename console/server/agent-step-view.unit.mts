@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { agentStepsByStep, hasAgentStep } from "../shared/agent-step.ts";
+import {
+  agentStepsByStep,
+  hasAgentStep,
+  keptTestPath,
+} from "../shared/agent-step.ts";
 
 // An `agent` step's row (console/shared/agent-step.ts): the n-th agent note of the test belongs to
 // the n-th agent step that ran; its checks name their screenshots by attachment.
@@ -74,6 +78,49 @@ describe("agentStepsByStep", () => {
     assert.equal(rows.get("s4")?.note.skill, "qa-store-only");
     assert.equal(rows.get("s4")?.checks[0]?.shot, null);
     assert.equal(rows.has("s1"), false);
+  });
+
+  it("a crystallizing agent step's row carries its note, by the step's number", () => {
+    const crystallized = {
+      outcome: "verified",
+      why: "a plain run passed (1 run(s))",
+      dropped: [],
+      notes: [],
+      yaml: "suite: S\n",
+      file: "/runs/1/crystallized/2-x.crystallized.yaml",
+      steps: 3,
+      checks: 2,
+      spendUsd: 0,
+      agentStep: 2,
+    };
+    const rows = agentStepsByStep({
+      steps: STEPS,
+      annotations: [
+        { type: "agent", description: note("qa-landing-mobile", "", null) },
+        { type: "agent", description: note("qa-store-only", "", null) },
+        { type: "crystallized", description: JSON.stringify(crystallized) },
+        { type: "crystallized", description: "not json" },
+      ],
+      attachments: [],
+    });
+    assert.equal(rows.get("s2")?.crystallized, null);
+    assert.equal(rows.get("s4")?.crystallized?.yaml, "suite: S\n");
+    assert.equal(rows.get("s4")?.crystallized?.steps, 3);
+  });
+
+  it("a kept test goes beside the test it came from", () => {
+    assert.equal(
+      keptTestPath("tests/demo/x.test.yaml", "T"),
+      "demo/x-crystallized.test.yaml"
+    );
+    assert.equal(
+      keptTestPath("store:staging/pricing.test.yaml@v3", "T"),
+      "staging/pricing-crystallized.test.yaml"
+    );
+    assert.equal(
+      keptTestPath(null, "Open the menu, then Pricing"),
+      "authored/open-the-menu-then-pricing-crystallized.test.yaml"
+    );
   });
 
   it("a skipped agent step gets none", () => {

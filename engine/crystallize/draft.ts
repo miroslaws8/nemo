@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import type { ICrystalDraft, IProvenance, IRecordedStep } from "../types";
+import { PROPOSAL_COMMENT } from "./note";
 
 // The crystallized test: the suite and the test the agent step was in (its keys as written), its
 // steps before the agent step, then what the agent did and what it verified, tagged
@@ -12,10 +13,6 @@ import type { ICrystalDraft, IProvenance, IRecordedStep } from "../types";
 export const CRYSTALLIZED_TAG = "crystallized";
 /** An agent step's proposal: next to its test, never over it (not a *.test.yaml: it does not run). */
 export const PROPOSAL_SUFFIX = ".crystallized.yaml";
-
-/** The header's line on an agent step's proposal (nemo agent drops it: its file is a test). */
-export const PROPOSAL_COMMENT =
-  "# A proposal: its test is unchanged. Read it, then save it as a .test.yaml to keep it.";
 
 const YAML_OPTIONS = { lineWidth: 0, aliasDuplicateObjects: false };
 const COMMENT_WIDTH = 96;
