@@ -356,35 +356,67 @@ finds** checks it as you type and lists each problem at its field, or says **Rea
 
 ### Build a test from blocks
 
-The editor has two tabs. **YAML** is the file. **Builder** shows the same file as blocks: the
-suite, tier and tags at the top, then each test with its steps, one block per step (**Go to**,
-**Click**, **Type into**, **Check it is visible**, **No errors on the page**, **AI: look for what is
-broken**…), each with its fields and the element it points at in words (the button "Pricing").
-Add a step from the buttons under the blocks: it goes after the selected block. Move a block with
-its arrows or by dragging its handle; copy or delete it with its buttons. A change in one tab shows
-in the other, and a problem the console finds marks its block.
+The editor has two tabs. **YAML** is the file. **Builder** shows the same file as blocks. At the
+top, **Test settings** is one line (the suite, the tier, the tags); click it to change them. Under
+the tier it says what each tier means: smoke only looks (it creates no data, so it is safe on
+prod), regression may create data (deleted after a passing run; a failing one keeps it to look
+at), and a tier with the AI agent may hand it the page.
 
-What the builder has no block for (a template call, `repeat`, a step with `when`, `setup`…) shows
-as its YAML, kept as written: change it there. The builder changes only the lines of the block you
-edit; the rest of the file, comments included, stays as it was. An element found by its place on
-the page (a CSS path) is marked **fragile**: it breaks when the page changes, so give it a label,
-role and name, or a test id when you can.
+Below, the steps, one line each: its number, its name and what it does in a few words
+(`Click   button "Open menu" · in the menu`). Click a step to open its fields (the element it points
+at, in words, and its values); only the selected step is open. On hover or on the selected step:
+**?** says what the step does, with an example, and the arrows move it up or down, the bin deletes
+it. Open, a step can also be duplicated or given a name. With a step's line focused, **↑** and
+**↓** move between the steps and **Enter** opens or closes one. You can also drag a step by its
+handle onto another to move it. The steps scroll on their own, so the bar under them stays in view.
+
+**Add a step** (or **/** anywhere but in a field) opens the list of steps, by what they are for,
+each with what it does and a line of YAML; type to search, then pick with the arrows and
+**Enter**. The chips beside it add the steps used most (**Go to**, **Click**, **Type**, **Check
+shown**, **AI check**) at once. A step goes after the selected one; **+ step here**, between two
+steps (or after the last) on hover, puts it there. The new step opens with what it does. **Add a
+test** and **Record** are above the steps.
+
+The steps, as the list names them:
+
+- Go somewhere: **Go to a page**.
+- Do something: **Click**, **Type into a field**, **Press a key**.
+- Check that it worked: **Check something is shown**, **Check something is not shown**,
+  **Check an element's text or state** (shown, checked, enabled, the text it contains or matches,
+  how many), **Check the page address (URL)**, **Check the page has no errors** (every test also
+  does this at its end), **Check nothing scrolls sideways**.
+- AI: **AI check: ask a yes/no question about the page** and
+  **AI agent: explore the page and report problems** (only in a tier that allows it).
+- Test data: **Delete it after the test (cleanup)**, for something the test made through the
+  page.
+- More: a step the engine has that the list does not name yet.
+
+A change in one tab shows in the other, and a problem the console finds marks its step (or Test
+settings) in red. What the builder has no form for (a template call, `repeat`, a step with
+`when`, `setup`, `each`…) shows as its YAML, kept as written: a step as one line (**YAML block**,
+or its name when the builder knows it) that opens to its text, a part of the file under Test
+settings. The builder changes only the lines of the block you edit; the rest of the file,
+comments included, stays as it was. An element found by its place on the page (a CSS path) is
+marked **fragile**: it breaks when the page changes, so give it a label, role and name, or a test
+id when you can.
 
 ### Record it on the site
 
-**Record** (under the blocks) opens a browser on the console, beside the blocks: pick an
-environment and the page to start on. It is the environment's site, signed in as its test
-account, at its device's size (a phone environment records taps). What you do there becomes blocks
-after the selected one: a click is **Click**, typing into a field is one **Type into**, Enter is
-**Press a key**, an address typed above the screen is **Go to**.
+**Record** (above the steps) opens a browser on the console, beside the steps (below them on a
+narrow screen): pick an environment and the page to start on. It is the environment's site, signed
+in as its test account, at its device's size (a phone environment records taps). What you do there becomes steps
+after the selected one: a click is **Click**, typing into a field is one **Type into a field**,
+Enter is **Press a key**, an address typed above the screen is **Go to a page**. Hovering a step
+outlines its element on the screen.
 
 - **Check mode**: a click on an element asks what to check: it is visible, hidden, has a text, or
-  the page's address. **No errors on the page**, **Fits the screen width** and **AI: look for what
-  is broken** (in your words) add their checks.
-- **Stop** ends it. A recorded test always ends with **No errors on the page**.
+  the page's address. **No errors**, **Fits the width** and **AI agent: look for problems** (in
+  your words) add their checks.
+- **Stop** ends it. A recorded test always ends with **Check the page has no errors**.
 - A step after which the app saved something makes the test a writing one: its tier moves off
-  smoke (smoke is read-only: it watches prod), a **Track** block follows so the test cleans up
-  after its runs, and the builder offers `${test.data_title}` for what you typed just before.
+  smoke (smoke is read-only: it watches prod), a **Delete it after the test (cleanup)** step
+  follows so the test cleans up after its runs, and the builder offers `${test.data_title}` for
+  what you typed just before.
 - A password is never recorded: its block says "a password: not recorded".
 - What you create while recording is real data on that environment, and the recording itself is
   not cleaned up.
