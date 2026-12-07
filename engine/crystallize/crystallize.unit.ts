@@ -301,6 +301,46 @@ describe("simplifying what the agent did", () => {
     assert.match(simplified.notes.join("\n"), /off the site/);
   });
 
+  test("a goto keeps no token of its query or fragment; a page off the site is said by its origin only", () => {
+    const actions: ICapturedAction[] = [
+      {
+        kind: "navigate",
+        url: "https://accounts.example.com/o/oauth2/auth?client_id=1&state=s3cr3t&redirect_uri=x",
+        at: at(1),
+      },
+      {
+        kind: "navigate",
+        url: `${SITE}/auth/callback?code=abc123&state=xyz&lang=en&page=2#access_token=tok`,
+        at: at(10),
+      },
+      {
+        kind: "click",
+        target: { button: "Go" },
+        fragile: false,
+        at: at(15),
+        url: `${SITE}/auth/callback`,
+      },
+      {
+        kind: "navigate",
+        url: `${SITE}/files?X-Amz-Signature=f00&accessToken=t0k&apiKey=k3y&magic_link=m&otp=1&session_id=s&sig=g&jwt=j&id_token=i&q=shoes#reviews`,
+        at: at(30),
+      },
+    ];
+    const simplified = simplifyActions(actions, `${SITE}/`, SITE, []);
+    assert.deepEqual(simplified.steps, [
+      { keyword: "goto", args: "/auth/callback?lang=en&page=2" },
+      { keyword: "click", args: { button: "Go" } },
+      { keyword: "goto", args: "/files?q=shoes#reviews" },
+    ]);
+    assert.deepEqual(simplified.notes, [
+      "left out: a page off the site (https://accounts.example.com)",
+    ]);
+    assert.doesNotMatch(
+      JSON.stringify(simplified),
+      /abc123|xyz|tok|s3cr3t|f00|t0k|k3y|client_id/
+    );
+  });
+
   test("secrets: the values of key, token and password variables", () => {
     const secrets = secretValues({
       QA_AI_OPENAI_KEY: "sk-abcdef",

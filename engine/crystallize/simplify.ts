@@ -11,7 +11,10 @@ import type { ICapturedAction, IRecordedStep, ISimplified } from "../types";
 //   another such control nothing; each is said;
 // - typing in the same field is one fill (the last value); a click on a field that is then
 //   filled is the fill's;
-// - a password field, a value holding a secret, and anything off the site are left out (said).
+// - a password field, a value holding a secret, and anything off the site are left out (said: a
+//   page off the site by its origin only);
+// - a goto keeps no query parameter that may carry a secret (an OAuth code or state, a magic
+//   link's token, a signature…) and no fragment but an anchor (#access_token=… is not one).
 
 /** A navigation this soon after a click or a key is that action's doing. */
 export const CAUSED_WITHIN_MS = 3_000;
@@ -48,8 +51,71 @@ interface IStepRow {
   loadedAt: number;
 }
 
+// Words in a query parameter's name that say it may carry a secret.
+const SECRET_PARAMETER_WORDS = new Set([
+  "code",
+  "token",
+  "state",
+  "key",
+  "apikey",
+  "sig",
+  "signature",
+  "auth",
+  "authorization",
+  "session",
+  "sid",
+  "password",
+  "passwd",
+  "pass",
+  "secret",
+  "otp",
+  "magic",
+  "jwt",
+  "nonce",
+  "credential",
+  "credentials",
+  "ticket",
+  "assertion",
+  "saml",
+]);
+// A fragment that is an anchor (#pricing), not parameters.
+const ANCHOR = /^#[\w-]*$/;
+
+/** Whether a query parameter may carry a secret, by the words of its name (camelCase too). */
+export function isSecretParameter(name: string): boolean {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== "");
+  return (
+    words.some((word) => SECRET_PARAMETER_WORDS.has(word)) ||
+    /token|secret|passw/.test(name.toLowerCase())
+  );
+}
+
+// The path a test goes to: the query without what may carry a secret, an anchor but no other
+// fragment.
 function pathOf(url: URL): string {
-  return `${url.pathname}${url.search}${url.hash}`;
+  const kept = new URLSearchParams();
+  for (const [name, value] of url.searchParams) {
+    if (!isSecretParameter(name)) {
+      kept.append(name, value);
+    }
+  }
+  const query = kept.toString();
+  return `${url.pathname}${query === "" ? "" : `?${query}`}${
+    ANCHOR.test(url.hash) ? url.hash : ""
+  }`;
+}
+
+// A page off the site, said by its origin (its path and query may carry a token).
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "an address that does not read";
+  }
 }
 
 function isAction(row: IStepRow | undefined): row is IStepRow {
@@ -157,7 +223,7 @@ export function simplifyActions(
       const url = onSite(action.url);
       if (url === null) {
         if (!action.url.startsWith("about:")) {
-          notes.add(`left out: a page off the site (${action.url})`);
+          notes.add(`left out: a page off the site (${originOf(action.url)})`);
         }
         continue;
       }

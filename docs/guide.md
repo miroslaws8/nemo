@@ -1451,7 +1451,9 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
    already is drops it, and what was done there since it loaded (the page starts afresh: an open
    menu is closed); a page left untouched, and a dead end (a click that led away and straight
    back, with what was done on that page before it) are dropped; typing in one field is one
-   `fill`.
+   `fill`. A `goto` keeps no query parameter that may carry a secret (an OAuth `code` or `state`,
+   a token, a signature, a session, a magic link's…) and no fragment but an anchor; a page off the
+   site is left out and noted by its origin only.
 3. *What it verified, as assertions, best first.* A text the agent quoted that the final page
    shows exactly once becomes `expect_visible`, the final path it named `expect_url`, and on a
    phone, when sideways scrolling was a `fail_if` or a check, `expect_fits_width` (each checked
