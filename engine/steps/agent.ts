@@ -11,7 +11,11 @@ import {
 } from "../agent-skills";
 import { attachedTargetProblem, strayPages } from "../agent-browser";
 import { startCapture } from "../crystallize/capture";
-import { notCrystallized } from "../crystallize/annotate";
+import {
+  crystallizeSafetyRefusal,
+  notCrystallized,
+  sendsRefusal,
+} from "../crystallize/annotate";
 import { prepareCrystal } from "../crystallize/prepare";
 import { loadE2eConfig } from "../config";
 import {
@@ -150,33 +154,21 @@ async function unguarded<T>(
   _context: IRunContext,
   work: () => Promise<T>
 ): Promise<IGuardedRun<T>> {
-  return { value: await work(), writes: [], blockedAt: [] };
+  return { value: await work(), writes: [], elsewhere: [], blockedAt: [] };
 }
 
-// The same guard on a context of the test's browser: a crystallized test's verification runs under
-// the guard its agent ran under (crystallization adds no writes).
-type IContextGuard = <T>(
+// The read_only guard on a context of the test's browser: a crystallized test's verification runs
+// under the guard its agent ran under (only a read_only agent is crystallized), and anything it
+// sends keeps nothing (crystallization adds no writes).
+function contextGuard(
+  context: IRunContext
+): <T>(
   scope: BrowserContext,
   work: () => Promise<T>
-) => Promise<IGuardedRun<T>>;
-
-const CONTEXT_GUARDS: Record<
-  ISkillFile["safety"],
-  (context: IRunContext) => IContextGuard
-> = {
-  read_only: (context) => (scope, work) =>
-    withWritesBlocked(scope, appOriginsOf(context), TELEMETRY, work),
-  records_activity: () => async (_scope, work) => ({
-    value: await work(),
-    writes: [],
-    blockedAt: [],
-  }),
-  creates_data: () => async (_scope, work) => ({
-    value: await work(),
-    writes: [],
-    blockedAt: [],
-  }),
-};
+) => Promise<IGuardedRun<T>> {
+  return (scope, work) =>
+    withWritesBlocked(scope, appOriginsOf(context), TELEMETRY, work);
+}
 
 // What keeps a skill's writes in check in the engine, by its safety. read_only: every request of
 // the test's context that is not a read is aborted while Hermes runs (its pages and any it opens
@@ -498,11 +490,13 @@ export const agentStep = defineStep({
     }
 
     const { skillMd, safety, failIf } = attachedSkill(skill);
-    // Crystallizing: what the page sees the agent do, from its first event to its last.
+    // Crystallizing: what the page sees the agent do, from its first event to its last; only a
+    // read_only agent's.
+    const safetyRefusal = crystallize ? crystallizeSafetyRefusal(safety) : null;
     let capture: IAgentCapture | null = null;
     let captureError: string | null = null;
     const startUrl = context.page.url();
-    if (crystallize) {
+    if (crystallize && safetyRefusal === null) {
       try {
         capture = await startCapture(context.page);
       } catch (error) {
@@ -588,18 +582,18 @@ export const agentStep = defineStep({
       usage: result.usage,
     });
     if (crystallize) {
-      if (result.ending !== "passed") {
-        notCrystallized(
-          testInfo,
-          count,
-          "the agent did not pass: a crystallized test guards what works"
-        );
-      } else if (captureError !== null) {
-        notCrystallized(
-          testInfo,
-          count,
-          `the page could not be watched: ${captureError}`
-        );
+      // What the agent sent (blocked by the guard) a plain run of its test would send.
+      const refusal =
+        safetyRefusal ??
+        (result.ending !== "passed"
+          ? "the agent did not pass: a crystallized test guards what works"
+          : null) ??
+        (captureError === null
+          ? null
+          : `the page could not be watched: ${captureError}`) ??
+        sendsRefusal(guarded);
+      if (refusal !== null) {
+        notCrystallized(testInfo, count, refusal);
       } else {
         // Verified and written at the test's end (yaml.spec.ts → crystallize/step.ts).
         await prepareCrystal(context, {
@@ -622,7 +616,7 @@ export const agentStep = defineStep({
                   .filter((part) => part !== "")
                   .join(" "),
           agentStep: count,
-          guard: CONTEXT_GUARDS[safety](context),
+          guard: contextGuard(context),
         });
       }
     }

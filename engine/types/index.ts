@@ -660,6 +660,9 @@ export interface IWriteWatch {
   end(): string[];
   // When each request this watch aborted was aborted (epoch ms).
   blockedAt(): number[];
+  // "POST https://api.other.test/submit" for each request since begin() that is not a read, not
+  // the app's write and not telemetry (a newsletter widget's API, a beacon).
+  elsewhere(): string[];
   // Takes the watch off the page: requests go out as before.
   stop(): Promise<void>;
 }
@@ -669,6 +672,9 @@ export interface IGuardedRun<T> {
   value: T;
   // "POST /save" for each write of the app the guard aborted.
   writes: string[];
+  // What else it aborted that was not a read nor telemetry, by origin and path (another site's
+  // API, a beacon): a crystallized test must not send it either.
+  elsewhere: string[];
   blockedAt: number[];
 }
 

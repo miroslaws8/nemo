@@ -1445,8 +1445,12 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
    with; what is left is one `ai_check` ("Is the page free of these problems: …?").
 4. *Verified.* Once the test's own steps passed, the crystallized test (its steps before the agent
    step, then these) runs as a plain test in a fresh context of the same browser: the same
-   environment and device, under the same write guard (crystallizing adds no writes: a step that
-   writes keeps nothing). A failing assertion is dropped and it runs again, at most twice; a
+   environment and device, under the same write guard. Crystallizing adds no writes: only a
+   `read_only` agent is crystallized, and anything the agent or the verification sends that is
+   not a read (GET, HEAD, OPTIONS) keeps nothing, whether to the app or to any other site (a
+   newsletter widget's API, a beacon): the guard blocks it there, but a plain run of the test
+   has no guard and would send it. Only telemetry (the default paths of
+   `ai.author.ignore_writes`: `/collect`, `/track`, `/beacon`…) is let be. A failing assertion is dropped and it runs again, at most twice; a
    failing step that is not an assertion, or a third failure, keeps nothing, and the summary says
    why, naming the step (`step 3 of 4 (click {role: link, name: Pricing, in: contentinfo}) failed:
    …`). An `ai_check` not judged pass is dropped like a failing one: AI never turns a red test

@@ -355,6 +355,62 @@ describe("writes blocked on a context", () => {
     }
   });
 
+  test("a write anywhere else (a newsletter widget's API, a beacon) is aborted and named apart; telemetry is not", async () => {
+    const browser = await chromium.launch();
+    try {
+      const { context, page } = await appContext(browser);
+      const sentOut: string[] = [];
+      await context.route("https://*.other.test/**", async (route) => {
+        sentOut.push(route.request().url());
+        await route.fulfill({
+          status: 204,
+          headers: { "access-control-allow-origin": "*" },
+        });
+      });
+      const guarded = await withWritesBlocked(
+        context,
+        [APP],
+        IGNORE,
+        async () =>
+          page.evaluate(async () => {
+            const answers = await Promise.all([
+              fetch(
+                "https://api.forms.other.test/submissions/v3/submit?portal=1&token=abc",
+                { method: "POST", body: "{}" }
+              ).then(
+                () => "sent",
+                () => "failed"
+              ),
+              fetch("https://stats.other.test/log_event", {
+                method: "POST",
+                body: "{}",
+              }).then(
+                () => "sent",
+                () => "failed"
+              ),
+              fetch("https://cdn.other.test/lib.js").then(
+                () => "sent",
+                () => "failed"
+              ),
+            ]);
+            navigator.sendBeacon("https://widget.other.test/subscribe", "x");
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            return answers;
+          })
+      );
+      assert.deepEqual(guarded.value, ["failed", "failed", "sent"]);
+      assert.deepEqual(guarded.writes, []);
+      // Named by origin and path (never the query: it may hold a token).
+      assert.deepEqual([...guarded.elsewhere].sort(), [
+        "POST https://api.forms.other.test/submissions/v3/submit",
+        "POST https://widget.other.test/subscribe",
+      ]);
+      assert.deepEqual(sentOut, ["https://cdn.other.test/lib.js"]);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test("the guard comes off when the work throws", async () => {
     const browser = await chromium.launch();
     try {

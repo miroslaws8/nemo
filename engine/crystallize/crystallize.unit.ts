@@ -14,6 +14,7 @@ import type {
   ITarget,
   IVerifyRun,
 } from "../types";
+import { crystallizeSafetyRefusal, sendsRefusal } from "./annotate";
 import { startCapture } from "./capture";
 import {
   draftYaml,
@@ -648,6 +649,24 @@ describe("the crystallized file", () => {
     assert.equal(
       crystallizedCounts({ ...base, steps: 1, checks: 0 }),
       "1 step from the agent, 0 checks"
+    );
+  });
+
+  test("crystallized only from a read-only agent, and only when nothing was sent anywhere", () => {
+    assert.equal(crystallizeSafetyRefusal("read_only"), null);
+    assert.match(
+      crystallizeSafetyRefusal("records_activity") ?? "",
+      /only a read_only agent is crystallized/
+    );
+    assert.equal(sendsRefusal({ writes: [], elsewhere: [] }), null);
+    assert.equal(
+      sendsRefusal({
+        writes: ["POST /api/drafts", "POST /api/drafts"],
+        elsewhere: [
+          "POST https://api.hsforms.com/submissions/v3/integration/submit",
+        ],
+      }),
+      "it sends what a read-only test must not (blocked here, sent by a plain run): POST /api/drafts, POST https://api.hsforms.com/submissions/v3/integration/submit"
     );
   });
 

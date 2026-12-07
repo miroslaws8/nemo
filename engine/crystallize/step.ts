@@ -20,7 +20,7 @@ import type {
   IVerifyRun,
 } from "../types";
 import { parseYamlText } from "../yaml-document";
-import { note, notCrystallized } from "./annotate";
+import { note, notCrystallized, sendsRefusal } from "./annotate";
 import {
   draftDocument,
   draftSteps,
@@ -175,14 +175,9 @@ async function runDraftOnce(
       return { passed: true };
     });
     context.aiCheckCount = caseContext.aiCheckCount;
-    if (guarded.writes.length > 0) {
-      return {
-        passed: false,
-        why: `it writes (the agent was read-only): ${[
-          ...new Set(guarded.writes),
-        ].join(", ")}`,
-        assertion: null,
-      };
+    const sends = sendsRefusal(guarded);
+    if (sends !== null) {
+      return { passed: false, why: sends, assertion: null };
     }
     if (!guarded.value.passed) {
       return guarded.value;

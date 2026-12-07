@@ -9,7 +9,9 @@ import { refuseByAvoid, refuseGoto } from "./guards";
 //   PUT, PATCH, DELETE …) is a write when it is a page (a form sent anywhere) or a fetch / XHR to
 //   the app itself (its site, its api_url) — unless its path is telemetry (ai.author.ignore_writes).
 //   Where writes are off, EVERY request that is not a read is aborted before it leaves, whatever
-//   sent it (a form, Enter in a field, a script, a button of any kind); telemetry silently.
+//   sent it (a form, Enter in a field, a script, a button of any kind); telemetry silently. One
+//   to anywhere else (a newsletter widget's API, a beacon) is named apart (`elsewhere`): a
+//   crystallized test must not send it either.
 // - a target is checked before it is pressed: it must be found (waited for), and its name — text,
 //   aria-label, value, alt, title, and a link's path — must not hold an avoid word.
 
@@ -27,6 +29,7 @@ export async function watchWrites(
   const now = options.now ?? Date.now;
   const letThrough = options.letThrough ?? [];
   let seen: string[] = [];
+  let elsewhere: string[] = [];
   const blocked: number[] = [];
   const handler = async (route: Route): Promise<void> => {
     const request = route.request();
@@ -44,10 +47,13 @@ export async function watchWrites(
     const toTheApp =
       type === "document" ||
       (WRITE_TYPES.has(type) && appOrigins.includes(url.origin));
-    const isWrite =
-      toTheApp && !ignore.some((pattern) => pattern.test(url.pathname));
+    const telemetry = ignore.some((pattern) => pattern.test(url.pathname));
+    const isWrite = toTheApp && !telemetry;
     if (isWrite) {
       seen.push(`${request.method()} ${url.pathname}`);
+    } else if (!telemetry) {
+      // Its origin and path only: a query may hold a token.
+      elsewhere.push(`${request.method()} ${url.origin}${url.pathname}`);
     }
     if (allowed) {
       await route.fallback();
@@ -63,11 +69,15 @@ export async function watchWrites(
   return {
     begin(): void {
       seen = [];
+      elsewhere = [];
     },
     end(): string[] {
       const writes = seen;
       seen = [];
       return writes;
+    },
+    elsewhere(): string[] {
+      return [...elsewhere];
     },
     blockedAt(): number[] {
       return [...blocked];
@@ -96,7 +106,12 @@ export async function withWritesBlocked<T>(
   } finally {
     await watch.stop();
   }
-  return { value, writes: watch.end(), blockedAt: watch.blockedAt() };
+  return {
+    value,
+    elsewhere: watch.elsewhere(),
+    writes: watch.end(),
+    blockedAt: watch.blockedAt(),
+  };
 }
 
 /** A path as words: /account/delete-user → "account delete user". */
