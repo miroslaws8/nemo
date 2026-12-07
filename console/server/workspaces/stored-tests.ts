@@ -83,30 +83,85 @@ export function hasInlineAgentStep(text: string): boolean {
   }
 }
 
+// Whether a parsed YAML node holds an `agent` step with `crystallize: true`.
+function holdsCrystallize(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some(holdsCrystallize);
+  }
+  if (typeof node !== "object" || node === null) {
+    return false;
+  }
+  return Object.entries(node).some(
+    ([key, value]) =>
+      (key === "agent" &&
+        typeof value === "object" &&
+        value !== null &&
+        "crystallize" in value &&
+        value.crystallize === true) ||
+      holdsCrystallize(value)
+  );
+}
+
+/** Whether a test's text has an agent step that crystallizes (`crystallize: true`); unreadable: no. */
+export function hasCrystallizeStep(text: string): boolean {
+  try {
+    return holdsCrystallize(parse(text));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What the run takes, without the tests a commit's engine cannot load (an agent step written in
- * the test, before its engine knew one: they would fail as files that do not load).
+ * the test, or one that crystallizes, before its engine knew them: they would fail as files that
+ * do not load).
  */
 export function storedTestsOfRun(input: {
   parentTests: { path: string; version: number | null }[] | null;
   supportsStored: boolean;
   supportsInlineAgent: boolean;
+  supportsCrystallize: boolean;
   resolve: () => IResolvedStoredTest[];
   yamlOf: (testPath: string, version: number) => string | null;
 }): { tests: IResolvedStoredTest[]; skipped: string | null } {
   const decided = storedTestsTaken(input);
-  if (input.supportsInlineAgent) {
+  const gates = [
+    {
+      supported: input.supportsInlineAgent,
+      needs: hasInlineAgentStep,
+      what: "an agent step written in the test",
+    },
+    {
+      supported: input.supportsCrystallize,
+      needs: hasCrystallizeStep,
+      what: "an agent step that crystallizes (crystallize: true)",
+    },
+  ];
+  const refused = gates.flatMap((gate) => {
+    const tests = gate.supported
+      ? []
+      : decided.tests.filter((test) => gate.needs(test.yaml));
+    return tests.length === 0
+      ? []
+      : [
+          {
+            tests,
+            why: `these stored tests have ${
+              gate.what
+            }, which this branch's engine cannot run (merge develop into it): ${tests
+              .map((test) => test.path)
+              .join(", ")}`,
+          },
+        ];
+  });
+  if (refused.length === 0) {
     return decided;
   }
-  const inline = decided.tests.filter((test) => hasInlineAgentStep(test.yaml));
-  if (inline.length === 0) {
-    return decided;
-  }
-  const left = `these stored tests have an agent step written in the test, which this branch's engine cannot run (merge develop into it): ${inline
-    .map((test) => test.path)
-    .join(", ")}`;
+  const left = refused.map((gate) => gate.why).join("; ");
   return {
-    tests: decided.tests.filter((test) => !inline.includes(test)),
+    tests: decided.tests.filter(
+      (test) => !refused.some((gate) => gate.tests.includes(test))
+    ),
     skipped: decided.skipped === null ? left : `${decided.skipped}; ${left}`,
   };
 }

@@ -80,6 +80,15 @@ describe("nemo agent --crystallize", () => {
     assert.ok(named.ok);
     assert.equal(named.options.crystallizeFile, "tests/pricing.test.yaml");
 
+    const notATest = parseAgentOptions([
+      SITE,
+      TASK,
+      "--crystallize",
+      "out.yaml",
+    ]);
+    assert.ok(!notATest.ok);
+    assert.match(notATest.error, /takes a \.test\.yaml file/);
+
     const none = parseAgentOptions([SITE, TASK]);
     assert.ok(none.ok);
     assert.equal(none.options.crystallize, false);

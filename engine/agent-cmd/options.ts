@@ -30,6 +30,7 @@ const FLAG_OPTIONS = ["--desktop", "--keep"] as const;
 // Takes the next argument as its file only when it names a YAML file.
 const CRYSTALLIZE_OPTION = "--crystallize";
 const YAML_FILE = /\.ya?ml$/i;
+const TEST_FILE = /\.test\.ya?ml$/;
 
 type IValueOption = (typeof VALUE_OPTIONS)[number];
 type IListOption = (typeof LIST_OPTIONS)[number];
@@ -72,7 +73,10 @@ const agentOptionsSchema = z.strictObject({
   crystallizeFile: z
     .string()
     .trim()
-    .regex(YAML_FILE, "--crystallize takes a .test.yaml file")
+    .regex(
+      TEST_FILE,
+      "--crystallize takes a .test.yaml file (nemo runs tests/**/*.test.yaml)"
+    )
     .nullable()
     .default(null),
 });

@@ -353,7 +353,15 @@ export async function runAgent(
       outcome: kept,
       error: null,
       reportFile,
-      files,
+      // What --save keeps runs the agent again, not the crystallization again.
+      files: options.crystallize
+        ? agentProjectFiles({
+            options: { ...options, crystallize: false },
+            provider: choice.provider,
+            model: choice.model,
+            usdPerMillion: choice.usdPerMillion,
+          })
+        : files,
       hermes: hermes.binary,
       choice,
       keptProject: options.keep ? root : null,

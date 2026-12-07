@@ -120,6 +120,7 @@ const ENDED_EARLY: ReadonlySet<IRunStatus> = new Set([
 const STORED_TESTS_FEATURE = "stored-tests";
 const AGENT_STEP_FEATURE = "agent-step";
 const INLINE_AGENT_FEATURE = "inline-agent-step";
+const CRYSTALLIZE_FEATURE = "crystallize";
 const DRAINING_MESSAGE =
   "the console is shutting down; try again in a minute when it is back";
 const DRAIN_CHECK_MS = 500;
@@ -1143,6 +1144,10 @@ export class RunManager implements ISweeper {
         supportsInlineAgent: await this.workspace.supports(
           plan.source,
           INLINE_AGENT_FEATURE
+        ),
+        supportsCrystallize: await this.workspace.supports(
+          plan.source,
+          CRYSTALLIZE_FEATURE
         ),
         resolve: () => this.storedFor(plan.env),
         yamlOf: (testPath, version) => this.tests.yamlOf(testPath, version),

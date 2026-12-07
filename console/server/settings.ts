@@ -119,11 +119,12 @@ export const AGENT_SKILLS_DIR = "hermes/skills";
 // What a commit's engine may say it does (engine/console-protocol.json features): run the store's
 // tests (E2E_STORED_TESTS), run `agent` steps (the store's skills: E2E_STORED_SKILLS; QA_HERMES),
 // load an `agent` step written in the test (agent: { do: … }; a stored test with one goes to no
-// commit without it).
+// commit without it), and one that crystallizes (crystallize: true; the same).
 export const ENGINE_FEATURES = [
   "stored-tests",
   "agent-step",
   "inline-agent-step",
+  "crystallize",
 ] as const;
 // Skills added in a server console (console/server/skills): <data dir>/skills, not in git.
 export const CONSOLE_SKILLS_DIR = "skills";

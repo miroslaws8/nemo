@@ -53,6 +53,7 @@ describe("stored tests of a run", () => {
       parentTests: null,
       supportsStored: true,
       supportsInlineAgent: false,
+      supportsCrystallize: true,
       resolve: () => [
         ...TESTS,
         { path: "demo/looks.test.yaml", version: 1, yaml: INLINE },
@@ -63,6 +64,27 @@ describe("stored tests of a run", () => {
     assert.match(
       decided.skipped ?? "",
       /agent step written in the test.*merge develop.*demo\/looks\.test\.yaml/
+    );
+  });
+
+  it("a commit whose engine does not crystallize does not get a test whose agent step does", () => {
+    const crystallizing =
+      "suite: S\ntier: ai\ntests:\n  - name: T\n    steps:\n      - agent: { skill: qa-landing-mobile, crystallize: true }\n";
+    const decided = storedTestsOfRun({
+      parentTests: null,
+      supportsStored: true,
+      supportsInlineAgent: true,
+      supportsCrystallize: false,
+      resolve: () => [
+        ...TESTS,
+        { path: "demo/kept.test.yaml", version: 1, yaml: crystallizing },
+      ],
+      yamlOf: () => null,
+    });
+    assert.deepEqual(decided.tests, TESTS);
+    assert.match(
+      decided.skipped ?? "",
+      /crystallize: true.*merge develop.*demo\/kept\.test\.yaml/
     );
   });
 
@@ -97,6 +119,7 @@ describe("stored tests of a run", () => {
       ],
       supportsStored: true,
       supportsInlineAgent: true,
+      supportsCrystallize: true,
       resolve: () => [
         { path: "demo/a.test.yaml", version: 3, yaml: "suite: newer\n" },
       ],
@@ -120,6 +143,7 @@ describe("stored tests of a run", () => {
       parentTests: null,
       supportsStored: false,
       supportsInlineAgent: true,
+      supportsCrystallize: true,
       resolve: () => TESTS,
       yamlOf: () => null,
     });
@@ -132,6 +156,7 @@ describe("stored tests of a run", () => {
       parentTests: null,
       supportsStored: true,
       supportsInlineAgent: true,
+      supportsCrystallize: true,
       resolve: () => TESTS,
       yamlOf: () => null,
     });

@@ -1403,12 +1403,15 @@ npx nemo-qa agent https://edplay.ai "open the mobile menu and go to the pricing 
 
 - **`nemo agent … --crystallize [file]`** writes the test where [the option](#nemo-agent-the-ai-agent-on-any-site)
   says: a file of its own, never over one that is there (a default name gets `-2`, `-3`…; a file
-  you name that is there is refused).
+  you name that is there is refused). With `--save`, the saved project's agent test does not
+  crystallize again on each run.
 - **An `agent` step with `crystallize: true`** (a skill by name or written in the test) writes a
   proposal next to its test, `<test>.crystallized.yaml` (`tests/ai/landing.crystallized.yaml`
   beside `tests/ai/landing.test.yaml`; in a console's run, the run's folder): it never edits the
   test, and a `.crystallized.yaml` is not a test file, so it does not run until you save it as one.
-  What came of it is the test's `crystallized` annotation.
+  What came of it is the test's `crystallized` annotation. A console hands a stored test with one
+  only to a commit whose `nemo-qa` knows it (`crystallize` in its console protocol); an older
+  branch's run leaves it out, with a note on the run.
 - **`nemo_agent` with `crystallize: true`** ([nemo mcp](#nemo-mcp-nemo-for-your-coding-agent))
   returns the test's YAML and its file, for the coding agent to add to the project.
 - **The console:** an agent step that crystallized says so on its row, and **Keep as a test** opens

@@ -236,7 +236,8 @@ commit's packages do not install, never reads it as a missing feature. It reads 
   folder in a console; `nemo agent` places a new file, `writeNew`), a password's value never read,
   secrets (`secretValues`) never written; nothing in it changes the step's outcome. What came of it
   is the `crystallized` annotation (`engine/crystallize/note.ts`, zod only: the web app bundles it),
-  shown on the step's row with "Keep as a test" (the test editor, saved through the store).
+  shown on the step's row with "Keep as a test" (the test editor, saved through the store). A
+  stored test with one goes only to a commit whose protocol has `crystallize` (`storedTestsOfRun`).
 - Unit tests are `engine/**/*.unit.ts`, `console/server/**/*.unit.mts`, `scripts/**/*.unit.mts` and `check/**/*.unit.mts` (`node:test`, `pnpm unit`); they call no real model and no real Hermes (a fake one: `engine/hermes/fake-hermes.ts`).
 
 ## Engine code (TypeScript)
