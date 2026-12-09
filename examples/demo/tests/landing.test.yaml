@@ -17,6 +17,8 @@ tests:
   - name: the menu opens and leads to the pricing
     steps:
       - goto: /
+      # The site asks for consent to cookies in a dialog that makes the page inert: decline it.
+      - click: { button: Reject }
       - open_menu_link: { link: Pricing } # templates/menu-link.template.yaml
       - expect_url: { matches: "/pricing/?([?#]|$)" }
       - expect_visible: { css: h1 }
@@ -27,6 +29,7 @@ tests:
   - name: a question of the FAQ opens its answer
     steps:
       - goto: /
+      - click: { button: Reject } # the cookie consent dialog
       - expect_hidden: { text: "On-premise, in your cloud tenant", exact: false }
       - click: { button: Where does our data live? }
       - expect_visible: { text: "On-premise, in your cloud tenant", exact: false }

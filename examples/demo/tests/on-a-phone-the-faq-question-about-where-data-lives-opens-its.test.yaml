@@ -7,6 +7,9 @@ tests:
   - name: On the phone-sized homepage, open “Where does our data live?” and verify its answer is visible.
     steps:
       - goto: /
+      # The site asks for consent to cookies in a dialog that makes the page inert: decline it.
+      - click:
+          button: Reject
       - click:
           button: Where does our data live?
       - expect_visible:
