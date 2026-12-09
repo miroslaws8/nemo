@@ -3,11 +3,20 @@ import type { ITestStart } from "@/types";
 
 // Dialogs more than one place opens.
 
-/** An agent check the next "New run" dialog starts as: a skill, on a branch (null: the environment's). */
-export interface INewRunPreset {
-  skill: string;
-  branch: string | null;
+// What the next "New run" dialog starts as, by kind: an agent check of a skill, on a branch (null:
+// the environment's), or a tests run with a branch's YAML file (its path under tests/) picked.
+interface INewRunPresets {
+  agent: { skill: string; branch: string | null };
+  tests: { path: string };
 }
+
+export type INewRunPresetKind = keyof INewRunPresets;
+
+/** A preset of one kind (by default, of any). */
+export type INewRunPreset<Kind extends INewRunPresetKind = INewRunPresetKind> =
+  {
+    [Each in Kind]: { kind: Each } & INewRunPresets[Each];
+  }[Kind];
 
 export const newRunOpen = ref(false);
 // A skill written by AI from a description, for the skill's form to open on (taken once).

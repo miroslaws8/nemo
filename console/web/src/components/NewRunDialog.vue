@@ -29,7 +29,13 @@ import { useRunActions } from "@/composables/useRunActions";
 import { plural, tierOf } from "@/lib/format";
 import { mayActOn, mayRunAlongsideCi } from "@/state/access";
 import { consoleConfig, environmentNamed, tierNamed } from "@/state/config";
-import { newRunEnvironment, newRunOpen, newRunPreset } from "@/state/dialogs";
+import {
+  type INewRunPreset,
+  type INewRunPresetKind,
+  newRunEnvironment,
+  newRunOpen,
+  newRunPreset,
+} from "@/state/dialogs";
 import { ciTitle } from "@/lib/ci";
 import { activeCiOn } from "@/state/ci";
 import { activeRunOn, activeRunsOn } from "@/state/runs";
@@ -86,6 +92,9 @@ const START_WORDS: Record<IRunKindChoice, string> = {
   author: "Write the test",
 };
 
+// Where a project's YAML tests are: a catalog test's file starts with it, a Tests page path does not.
+const TESTS_FOLDER = "tests/";
+
 // What a description of a test may be (startAuthorRunRequestSchema).
 const GOAL_MIN = 5;
 const GOAL_MAX = 500;
@@ -103,6 +112,8 @@ const environment = ref("");
 const profile = ref("");
 const mode = ref<ISelectionMode>("all");
 const picked = ref<string[]>([]);
+// A branch's YAML file (from the project's root) whose tests to pick once the catalog is in.
+const pendingFile = ref<string | null>(null);
 const tags = ref<string[]>([]);
 const skipNeeds = ref(false);
 const alongsideCi = ref(false);
@@ -274,10 +285,24 @@ watch(newRunOpen, (isOpen) => {
   }
   typed.value = "";
   tried.value = null;
-  // Opened from a skill's page: an agent check of it, on the branch the page shows.
   const preset = newRunPreset.value;
   newRunPreset.value = null;
-  if (preset !== null && config.agents.available) {
+  pendingFile.value = null;
+  if (preset !== null) {
+    applyPreset(preset);
+  }
+});
+
+// What the dialog starts as when a page opened it for something: an agent check of a skill (on
+// the branch the skill's page shows), or a branch's YAML file, picked, in the widest profile (the
+// one the Tests page lists the branch's files from).
+const PRESETS: {
+  [Kind in INewRunPresetKind]: (preset: INewRunPreset<Kind>) => void;
+} = {
+  agent: (preset) => {
+    if (!agentsAvailable.value) {
+      return;
+    }
     kind.value = "agent";
     skill.value = preset.skill;
     skillArguments.value = "";
@@ -288,8 +313,45 @@ watch(newRunOpen, (isOpen) => {
         branch.value = presetBranch;
       });
     }
-  }
-});
+  },
+  tests: (preset) => {
+    kind.value = "tests";
+    profile.value = widestProfile() ?? profile.value;
+    mode.value = "pick";
+    pendingFile.value = `${TESTS_FOLDER}${preset.path}`;
+  },
+};
+
+function applyPreset<Kind extends INewRunPresetKind>(
+  preset: INewRunPreset<Kind>
+): void {
+  PRESETS[preset.kind](preset);
+}
+
+// The profile with the most tiers (the first of them on a tie), as the server picks it.
+function widestProfile(): string | null {
+  const [widest] = [...profiles.value].sort(
+    (first, second) => second.tiers.length - first.tiers.length
+  );
+  return widest?.name ?? null;
+}
+
+// Once the catalog of the preset's profile is in (after the watchers that empty the picks when the
+// environment, profile or branch change), the preset's file's tests are picked.
+watch(
+  [pendingFile, catalog, catalogLoading],
+  () => {
+    const file = pendingFile.value;
+    if (file === null || catalogLoading.value) {
+      return;
+    }
+    pendingFile.value = null;
+    picked.value = catalog.value
+      .filter((test) => test.file === file)
+      .map((test) => test.testId);
+  },
+  { flush: "post" }
+);
 
 watch([environment, profile, branch], () => {
   picked.value = [];

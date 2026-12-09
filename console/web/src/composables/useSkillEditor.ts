@@ -214,7 +214,8 @@ export function useSkillEditor(options: ISkillEditorOptions): ISkillEditor {
           description: "It is ready to run.",
           action: {
             label: "Try it",
-            onClick: () => openNewRun(null, { skill: name, branch: null }),
+            onClick: () =>
+              openNewRun(null, { kind: "agent", skill: name, branch: null }),
           },
         }
       );

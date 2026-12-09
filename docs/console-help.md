@@ -319,7 +319,7 @@ on one step does not fail it by itself. The agent test decides which problems ar
 A small **AI** tag marks an agent test, and a YAML test with an agent step (an AI agent looks at
 the page in it). **All** / **YAML** / **Agent** at the top narrows the list. Tests are grouped by
 where they come from: **Written in the console** first, then **In the repo** (the branch's own,
-from git, read-only). A YAML test written here with the path of a branch's file replaces it in runs; the
+from git, read-only: click one to open **New run** with its tests picked). A YAML test written here with the path of a branch's file replaces it in runs; the
 branch's is then crossed out and marked **Replaced**.
 
 An agent row shows a dot for what it changes — **Read-only** (nothing), **Records activity**

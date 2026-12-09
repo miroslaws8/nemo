@@ -213,7 +213,11 @@ const shadowed = computed(() =>
 );
 
 function run(): void {
-  openNewRun(null, { skill: props.name, branch: props.branch });
+  openNewRun(null, {
+    kind: "agent",
+    skill: props.name,
+    branch: props.branch,
+  });
 }
 </script>
 

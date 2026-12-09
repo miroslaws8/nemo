@@ -24,7 +24,8 @@ import { newTestPath, testPath, testsPath } from "@/lib/paths";
 import { sourceWords, STORE_WORDS } from "@/lib/skills";
 import { TONE_CLASSES } from "@/lib/status";
 import { AI_BADGE, TEST_ROW_COLUMNS, testListGroups } from "@/lib/test-list";
-import { mayEditSkills, mayEditTests } from "@/state/access";
+import { mayEditSkills, mayEditTests, mayStartRuns } from "@/state/access";
+import { openNewRun } from "@/state/dialogs";
 import { consoleConfig, environmentNamed } from "@/state/config";
 import type { IPermission, ITestKind } from "@/types";
 
@@ -35,7 +36,7 @@ import type { IPermission, ITestKind } from "@/types";
 // the path of a branch's file replaces it in runs; of two agent tests of one name, the row says
 // which runs. `branch` (the old Skills page's ref) picks the branch of the agent tests; by default
 // it is the environment's. New test opens the editor; with the agent tests shown, the agent test
-// pages (/tests/new?kind=agent).
+// pages (/tests/new?kind=agent). A branch's YAML test opens New run with its file picked.
 
 const props = defineProps<{
   env: string | null;
@@ -152,6 +153,13 @@ const KIND_FILTERS: { value: "all" | ITestKind; label: string }[] = [
   { value: "agent", label: "Agent" },
 ];
 const SKELETON_ROWS = 6;
+
+// A branch's YAML test runs from New run, on the environment shown, with its file picked.
+const starting = computed(() => mayStartRuns());
+
+function runFile(path: string): void {
+  openNewRun(shownEnv.value, { kind: "tests", path });
+}
 
 function pickEnv(value: unknown): void {
   if (typeof value === "string") {
@@ -299,6 +307,17 @@ function pickKind(value: unknown): void {
               :title="row.path"
               >{{ row.path }}</RouterLink
             >
+            <!-- A branch's file opens New run with it picked (one replaced by a stored test does not:
+                 the stored one runs instead). -->
+            <button
+              v-else-if="!row.shadowed && starting.allowed"
+              type="button"
+              class="truncate text-left font-mono text-xs font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+              :title="`Run ${row.path}`"
+              @click="runFile(row.path)"
+            >
+              {{ row.path }}
+            </button>
             <span
               v-else
               class="truncate font-mono text-xs"
