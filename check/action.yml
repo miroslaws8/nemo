@@ -40,7 +40,7 @@ inputs:
   version:
     description: The nemo-qa version to run (e.g. 0.3.0 or latest). Default, the one this action was released with.
     required: false
-    default: "0.4.3" # nemo-qa's version: pnpm release sets it
+    default: "0.4.4" # nemo-qa's version: pnpm release sets it
   pull-request:
     description: The pull request to comment on, when the event names none and its commit is not on an open one.
     required: false

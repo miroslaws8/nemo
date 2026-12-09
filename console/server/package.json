@@ -1,6 +1,6 @@
 {
   "name": "nemo-qa-console",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "The QA console of nemo (nemo-qa): starts runs of a project's tests, shows them live, stops, retries and cleans up after them. Started by `npx nemo console`.",
   "license": "Apache-2.0",
   "repository": {
