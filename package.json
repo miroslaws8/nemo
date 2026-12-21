@@ -78,7 +78,8 @@
     "format:check": "prettier --check \"engine/**/*.{ts,mts}\" \"console/{server,shared}/**/*.ts\" \"console/web/src/**/*.{ts,vue}\" console/web/vite.config.ts \"console/server/**/*.mts\" \"scripts/**/*.mts\" \"check/**/*.{mjs,mts}\"",
     "demo:install": "pnpm build && pnpm --dir examples/demo install --frozen-lockfile",
     "pack:packages": "tsx scripts/pack.mts",
-    "release": "tsx scripts/release.mts"
+    "release": "tsx scripts/release.mts",
+    "action:repo": "tsx scripts/action-repo.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.6.0",

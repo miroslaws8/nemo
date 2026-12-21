@@ -263,6 +263,7 @@ function main(argv: string[]): number {
       `  git commit -m "Release ${version}"`,
       `  git tag v${version} && git push origin v${version}`,
       `  git tag -f ${major} && git push -f origin ${major}   (the action's tag: check@${major})`,
+      `  pnpm action:repo ../nemo-check   (the action for GitHub Marketplace: it prints its tags)`,
     ].join("\n")
   );
   return 0;
