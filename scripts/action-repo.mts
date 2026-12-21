@@ -22,21 +22,34 @@ const ACTION_REPO_USES = "miroslaws8/nemo-check@";
 // A README link up out of check/ points into nemo's repository on GitHub.
 const RELATIVE_LINK = /\]\(\.\.\/([^)\s]+)\)/g;
 const MONOREPO_BLOB = "https://github.com/miroslaws8/nemo/blob/main/";
-const SOURCE_NOTE = [
-  "<!-- Written by `pnpm action:repo` from check/ in https://github.com/miroslaws8/nemo: change it there. -->",
-  "",
+const SOURCE_NOTE =
+  "<!-- Written by `pnpm action:repo` from check/ in https://github.com/miroslaws8/nemo: change it there. -->";
+// Under the README's title: what a visitor from Marketplace sees first, that this is a part of nemo.
+const PART_OF_NEMO = [
+  "> This is the GitHub Action of **[nemo](https://github.com/miroslaws8/nemo)**, QA automation for",
+  "> web apps: it runs the npm package [`nemo-qa`](https://www.npmjs.com/package/nemo-qa). nemo's",
+  "> code, docs and issues live in [miroslaws8/nemo](https://github.com/miroslaws8/nemo); this",
+  "> repository is a copy of its `check/` folder, published for GitHub Marketplace.",
 ].join("\n");
+const TITLE = /^(# [^\n]+\n)/;
 
 interface IActionRepoFile {
   name: string;
   text: string;
 }
 
-/** check/'s README as nemo-check's: its own uses: line, and links into nemo made absolute. */
+/**
+ * check/'s README as nemo-check's: a note under its title that the action is a part of nemo, its
+ * own uses: line, and links into nemo made absolute.
+ */
 export function actionRepoReadme(readme: string): string {
-  return `${SOURCE_NOTE}${readme
+  const rewritten = readme
     .replaceAll(MONOREPO_USES, ACTION_REPO_USES)
-    .replace(RELATIVE_LINK, `](${MONOREPO_BLOB}$1)`)}`;
+    .replace(RELATIVE_LINK, `](${MONOREPO_BLOB}$1)`);
+  if (!TITLE.test(rewritten)) {
+    throw new Error("check/README.md: no `# title` on its first line");
+  }
+  return `${SOURCE_NOTE}\n${rewritten.replace(TITLE, `$1\n${PART_OF_NEMO}\n`)}`;
 }
 
 /** Every file nemo-check holds, read from the repository at `root`. */

@@ -51,17 +51,26 @@ test("the scripts nemo-check holds import only Node and each other", () => {
   }
 });
 
-test("its README names nemo-check and links into nemo on GitHub", () => {
+test("its README names nemo-check, says it is a part of nemo and links into nemo on GitHub", () => {
   const readme =
     actionRepoFiles(ROOT).find((file) => file.name === "README.md")?.text ?? "";
   assert.doesNotMatch(readme, /miroslaws8\/nemo\/check@/);
   assert.match(readme, /uses: miroslaws8\/nemo-check@v0/);
   assert.doesNotMatch(readme, /\]\(\.\.\//);
-  assert.equal(
-    actionRepoReadme("See [the guide](../docs/guide.md#x)."),
-    [
-      "<!-- Written by `pnpm action:repo` from check/ in https://github.com/miroslaws8/nemo: change it there. -->",
-      "See [the guide](https://github.com/miroslaws8/nemo/blob/main/docs/guide.md#x).",
-    ].join("\n")
+  const lines = actionRepoReadme(
+    "# Title\n\nSee [the guide](../docs/guide.md#x).\n"
+  ).split("\n");
+  assert.match(lines[0] ?? "", /^<!-- Written by `pnpm action:repo`/);
+  assert.equal(lines[1], "# Title");
+  assert.equal(lines[2], "");
+  assert.match(lines[3] ?? "", /^> This is the GitHub Action of \*\*\[nemo\]/);
+  assert.ok(
+    lines.includes(
+      "See [the guide](https://github.com/miroslaws8/nemo/blob/main/docs/guide.md#x)."
+    )
   );
+});
+
+test("a README with no title on its first line is refused", () => {
+  assert.throws(() => actionRepoReadme("No title\n"), /no `# title`/);
 });
