@@ -91,7 +91,7 @@ pnpm typecheck && pnpm format:check && pnpm unit   # engine and console code; un
 NEMO_ROOT=examples/demo pnpm validate              # offline: the demo's config, tests, templates, schemas, skills
 pnpm schema                                        # regenerate schema/ (the console's web app reads it)
 pnpm build                                         # nemo-qa → dist/
-pnpm demo                                          # build, then nemo test in examples/demo (10 passed)
+pnpm demo                                          # build, then nemo test in examples/demo (8 passed)
 pnpm demo:install                                  # build, then install examples/demo's links
 pnpm console:setup && pnpm console                 # QA Console on examples/demo → http://127.0.0.1:7357
 pnpm console:check                                 # server types (Nest) + web app: vue-tsc + build

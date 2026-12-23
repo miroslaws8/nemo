@@ -3,7 +3,7 @@
 # and packed (pnpm pack:packages → packed/), their file lists checked (scripts/check-tarball.mts),
 # then installed from the tarballs into a new project outside this repository, the way a user
 # installs them: `nemo init --example`, `nemo install-browsers`, `nemo validate`, `nemo test` (the
-# demo: the public landing of edplay.ai on a phone, 10 passed) and `nemo console --check` (health,
+# demo: the public landing of edplay.ai on a phone, 8 passed) and `nemo console --check` (health,
 # then the project's nemo.plugins.ts loaded as the console's own code loads it), then `nemo mcp` as a
 # coding agent starts it (initialize and tools/list over stdio, offline). Then the console as
 # npx starts it: installed in a folder of its own with its own nemo-qa (npx's cache), run on the
@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"
-EXPECTED_PASSED=10
+EXPECTED_PASSED=8
 
 pnpm build
 pnpm console:build

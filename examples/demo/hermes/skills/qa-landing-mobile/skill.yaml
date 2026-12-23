@@ -28,8 +28,8 @@ steps:
     off or overlapping, an image that does not load, a button or link smaller than a fingertip
     (about 40 px), content wider than the screen.
   - >-
-    Tap **Open menu**: the navigation opens with **Pricing**, **About Us** and **Blog**. Tap
-    **Pricing**: the URL ends in `/pricing` and its headline shows. Check sideways scrolling again.
+    Tap **Open menu**: the navigation opens with **Assets**, **Blog** and **About Us**. Tap
+    **Assets**: the URL ends in `/assets` and its headline shows. Check sideways scrolling again.
   - >-
     Back on `<base>/`, open one FAQ question (e.g. "Where does our data live?"): its answer shows
     under it.
@@ -38,15 +38,15 @@ screenshots:
   files:
     - "`01-home.png`: the top of the home page"
     - "`02-menu.png`: the menu, open"
-    - "`03-pricing.png`: the pricing page"
+    - "`03-assets.png`: the assets page"
     - "`04-faq.png`: the FAQ with one answer open"
 checks:
   - screenshot: 01-home.png
     question: Is the whole headline and the Book a demo link visible, with no text cut off or overlapping?
   - screenshot: 02-menu.png
-    question: Is the menu open, showing Pricing, About Us and Blog, each large enough to tap?
-  - screenshot: 03-pricing.png
-    question: Is every price readable, with nothing cut off, overlapping or wider than the screen?
+    question: Is the menu open, showing Assets, Blog and About Us, each large enough to tap?
+  - screenshot: 03-assets.png
+    question: Is every asset card readable, with nothing cut off, overlapping or wider than the screen?
   - screenshot: 04-faq.png
     question: Is the opened answer readable right below its question, not covered by anything?
 report:
@@ -57,7 +57,7 @@ report:
 fail_if:
   - the site is unreachable, or a page shows an error, 404 or 5xx
   - a page scrolls sideways
-  - the menu does not open, or its Pricing link does not lead to `/pricing`
+  - the menu does not open, or its Assets link does not lead to `/assets`
   - an FAQ answer does not open
 not_a_failure:
   - "a cookie banner: close it and go on"

@@ -1,21 +1,21 @@
 # An agent step written in the test (docs/guide.md → Agent steps): the exact steps reach the
-# pricing page, then Hermes looks at it as a tester would, in this test's own browser. Only
+# assets page, then Hermes looks at it as a tester would, in this test's own browser. Only
 # `fail_if` fails the test; anything else it finds is a warning. Tier ai: it spends AI credits.
-suite: Pricing looked at by an agent on a phone
+suite: Assets looked at by an agent on a phone
 tier: ai
 tags: [demo, mobile, agent]
 tests:
-  - name: the pricing page has nothing broken
+  - name: the assets page has nothing broken
     steps:
-      - goto: /pricing
+      - goto: /assets
       - expect_visible: { css: h1 }
       - agent:
           do:
-            - Scroll through the whole pricing page once, looking at what a phone user would see
-            - Take the screenshot the check asks about where the prices show
+            - Scroll through the whole assets page once, looking at what a phone user would see
+            - Take the screenshot the check asks about where the asset cards show
           fail_if:
             - the page shows an error, 404 or 5xx
             - the page scrolls sideways
-            - a price is cut off, overlapping or unreadable
+            - a card's title is cut off, overlapping or unreadable
           checks:
-            - Is every price readable, with nothing cut off, overlapping or wider than the screen?
+            - Is every card readable, with nothing cut off, overlapping or wider than the screen?

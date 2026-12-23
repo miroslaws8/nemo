@@ -100,7 +100,7 @@ npx nemo test
 This runs the demo tests: the public landing page of edplay.ai, opened as a phone (Pixel 7). It
 needs no account and no `.env`.
 
-**You should see:** a list of tests with `✓` and at the end `10 passed`.
+**You should see:** a list of tests with `✓` and at the end `8 passed`.
 
 Now open the report:
 

@@ -14,17 +14,17 @@ tests:
       - ai_check: Does the first screen show the whole headline and the Book a demo button, with nothing cut off or overlapping?
 
   # On a phone the navigation hides behind a menu button: the click is what this checks.
-  - name: the menu opens and leads to the pricing
+  - name: the menu opens and leads to the assets
     steps:
       - goto: /
       # The site asks for consent to cookies in a dialog that makes the page inert: decline it.
       - click: { button: Reject }
-      - open_menu_link: { link: Pricing } # templates/menu-link.template.yaml
-      - expect_url: { matches: "/pricing/?([?#]|$)" }
+      - open_menu_link: { link: Assets } # templates/menu-link.template.yaml
+      - expect_url: { matches: "/assets/?([?#]|$)" }
       - expect_visible: { css: h1 }
       - expect_fits_width: true
       # The AI judge (docs/guide.md → AI): without a model key it is marked for review and passes.
-      - ai_check: Is the pricing page laid out for a phone, with no text cut off or overlapping and every price readable?
+      - ai_check: Is the assets page laid out for a phone, with no text cut off or overlapping and every card readable?
 
   - name: a question of the FAQ opens its answer
     steps:

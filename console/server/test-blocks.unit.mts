@@ -398,10 +398,10 @@ tests:
       .tests.flatMap((test) => test.steps)
       .find((step) => step.keyword === "open_menu_link");
     assert.ok(menu);
-    assert.deepEqual(menu.args, { link: "Pricing" });
+    assert.deepEqual(menu.args, { link: "Assets" });
     assert.equal(
       menu.text,
-      "open_menu_link: { link: Pricing } # templates/menu-link.template.yaml"
+      "open_menu_link: { link: Assets } # templates/menu-link.template.yaml"
     );
 
     const text = `suite: Modifiers
