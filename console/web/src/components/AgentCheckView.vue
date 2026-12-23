@@ -25,8 +25,10 @@ import {
   TONE_CLASSES,
 } from "@/lib/status";
 import { consoleConfig } from "@/state/config";
+import AgentReport from "./AgentReport.vue";
 import CopyButton from "./CopyButton.vue";
 import IssueButton from "./IssueButton.vue";
+import ScreenshotPreview from "./ScreenshotPreview.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StatusIcon from "./StatusIcon.vue";
 import StepAiCheck from "./StepAiCheck.vue";
@@ -104,6 +106,13 @@ function shotUrl(shot: { path: string; seq: number }): string {
 function stepTitle(stepId: string | null): string {
   return steps.value.find((step) => step.stepId === stepId)?.title ?? "";
 }
+
+const previews = computed(() =>
+  shots.value.map((shot) => ({
+    url: shotUrl(shot),
+    title: stepTitle(shot.stepId),
+  }))
+);
 
 // Steps that saved a screenshot point at it.
 const shotOfStep = computed(
@@ -296,10 +305,9 @@ const files = computed(() =>
       >
         <h2 class="text-sm font-medium text-muted-foreground">Screenshots</h2>
         <figure v-if="shown !== undefined" class="space-y-1.5">
-          <a
-            :href="shotUrl(shown)"
-            target="_blank"
-            rel="noopener"
+          <ScreenshotPreview
+            :shots="previews"
+            :start="shots.indexOf(shown)"
             class="block overflow-hidden rounded-md border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <!-- The whole page as saved: a tall one is scaled down, never cut. -->
@@ -310,7 +318,7 @@ const files = computed(() =>
               @error="hideBroken"
               @load="showLoaded"
             />
-          </a>
+          </ScreenshotPreview>
           <figcaption class="text-xs text-muted-foreground">
             {{ stepTitle(shown.stepId) }}
           </figcaption>
@@ -365,11 +373,10 @@ const files = computed(() =>
         </h2>
         <CopyButton :text="report ?? ''" label="Copy the report" />
       </div>
-      <p
-        class="max-w-3xl rounded-lg border bg-card px-5 py-4 text-sm leading-relaxed break-words whitespace-pre-line"
-      >
-        {{ body }}
-      </p>
+      <AgentReport
+        class="max-w-3xl rounded-lg border bg-card px-5 py-4 text-sm"
+        :text="body"
+      />
     </section>
   </div>
 </template>

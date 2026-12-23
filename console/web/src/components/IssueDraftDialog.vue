@@ -15,6 +15,7 @@ import { isServedRunFile, runFileUrl } from "@/lib/paths";
 import { mayReadFilesOf } from "@/state/access";
 import { issueFiled, refreshIssues } from "@/state/issues";
 import NoteBanner from "./NoteBanner.vue";
+import ScreenshotPreview from "./ScreenshotPreview.vue";
 import TrackerField from "./TrackerField.vue";
 import { Button } from "./ui/button";
 import {
@@ -370,11 +371,9 @@ const ATTACHMENT_FAILED: Record<IFileIssueAnswer["issue"]["action"], string> = {
                   </p>
                 </div>
               </div>
-              <a
+              <ScreenshotPreview
                 v-if="screenshotUrl !== null"
-                :href="screenshotUrl"
-                target="_blank"
-                rel="noopener"
+                :shots="[{ url: screenshotUrl, title: proposal.title }]"
                 class="block w-fit rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 :class="attachScreenshot ? '' : 'opacity-40'"
               >
@@ -384,7 +383,7 @@ const ATTACHMENT_FAILED: Record<IFileIssueAnswer["issue"]["action"], string> = {
                   class="max-h-72 max-w-full rounded-md border border-border"
                   @error="hideBroken"
                 />
-              </a>
+              </ScreenshotPreview>
             </div>
             <p v-else class="text-xs text-muted-foreground">
               This failure has no screenshot to attach.

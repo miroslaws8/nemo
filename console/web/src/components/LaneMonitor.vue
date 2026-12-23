@@ -5,6 +5,7 @@ import { computed } from "vue";
 import { elapsed, formatDuration } from "@/lib/format";
 import { hideBroken, showLoaded } from "@/lib/images";
 import { runFileUrl } from "@/lib/paths";
+import ScreenshotPreview from "./ScreenshotPreview.vue";
 
 // One Playwright worker as it goes: what its browser showed at the last step, the test and
 // the YAML step it is on now.
@@ -47,11 +48,9 @@ const stepTime = computed(() =>
   <article
     class="flex min-w-0 flex-col overflow-hidden rounded-md border bg-background"
   >
-    <a
+    <ScreenshotPreview
       v-if="shotUrl !== null"
-      :href="shotUrl"
-      target="_blank"
-      rel="noopener"
+      :shots="[{ url: shotUrl, title: test.title }]"
       class="relative block aspect-[16/10] overflow-hidden border-b bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
       <img
@@ -61,7 +60,7 @@ const stepTime = computed(() =>
         @error="hideBroken"
         @load="showLoaded"
       />
-    </a>
+    </ScreenshotPreview>
     <div
       v-else
       class="grid aspect-[16/10] place-items-center border-b bg-muted text-sm text-muted-foreground"

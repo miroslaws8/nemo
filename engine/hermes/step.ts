@@ -22,7 +22,8 @@ import {
 } from "./home.mts";
 import type { IHermesModel } from "./home.mts";
 import { SCREENSHOTS_FOLDER, screenshotsIn } from "./screenshots.mts";
-import { billed, tokensOfSession, usageOf } from "./spend.mts";
+import { billed, spendOfSession, UNKNOWN_SESSION, usageOf } from "./spend.mts";
+import type { ISessionSpend } from "./spend.mts";
 import {
   chatArguments,
   HermesStreamReader,
@@ -261,15 +262,15 @@ function sessionFile(plan: IAgentStepPlan): string {
   return path.join(plan.dir, "session.jsonl");
 }
 
-// The session's tokens as Hermes keeps them (they count a stopped chat too); null when unknown.
-function sessionTokens(
+// The session's tokens and model calls as Hermes keeps them (they count a stopped chat too).
+function sessionSpend(
   plan: IAgentStepPlan,
   chat: IChatResult,
   env: NodeJS.ProcessEnv,
   home: string
-): ITokens | null {
+): ISessionSpend {
   if (chat.sessionId === null) {
-    return null;
+    return UNKNOWN_SESSION;
   }
   const file = sessionFile(plan);
   const exported = runHermesCommand(
@@ -289,15 +290,13 @@ function sessionTokens(
   );
   try {
     if (exported.status !== 0 || !fs.existsSync(file)) {
-      return null;
+      return UNKNOWN_SESSION;
     }
-    return tokensOfSession(
-      JSON.parse(firstLine(fs.readFileSync(file, "utf8")))
-    );
+    return spendOfSession(JSON.parse(firstLine(fs.readFileSync(file, "utf8"))));
   } catch {
-    return null;
+    return UNKNOWN_SESSION;
   } finally {
-    // It holds the whole transcript: read for its tokens, never kept (nor attached, nor uploaded).
+    // It holds the whole transcript: read for its counts, never kept (nor attached, nor uploaded).
     fs.rmSync(file, { force: true });
   }
 }
@@ -525,14 +524,16 @@ export async function runHermesInStep(
   } else {
     errors.unshift(STOPPED_ERRORS[stopReason](plan, spentUsd()));
   }
+  const session = sessionSpend(plan, answer, env, home);
   // Stopped at the budget: Hermes was asked to stop, it did not fail on its own (the reason
   // above fails it).
   const ending = endingOf(
     answer,
     stopReason === "budget" ? null : stopReason,
-    errors
+    errors,
+    { used: session.modelCalls, max: plan.maxTurns }
   );
-  const exported = sessionTokens(plan, answer, env, home) ?? answer.tokens;
+  const exported = session.tokens ?? answer.tokens;
   // The most of what was counted: the session's export or the stream's, or what the home held.
   const priced = (counted: ITokens | null): number =>
     counted === null

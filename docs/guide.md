@@ -638,7 +638,7 @@ Agent: the image has it; on a Mac, `hermes` on the PATH or `QA_CONSOLE_HERMES`. 
 models whose provider's key the console has and greys the others with why; with no key, or no
 Hermes, it says why.
 
-What checks may spend: each one stops after 60 model turns or 15 minutes, and all of them
+What checks may spend: each one stops after 100 model turns (it then fails with "Out of turns", whatever its report says) or 15 minutes, and all of them
 together may spend `QA_CONSOLE_AI_DAILY_USD` a day (UTC; default $20, at list prices — the console's one AI limit, shared with its runs' model calls, below). Once
 that is spent, New run and **Run again** refuse checks until the next day; New run shows the
 day's spend. The console keeps it in `<data dir>/state/agent-spend.ndjson`: a line per finished

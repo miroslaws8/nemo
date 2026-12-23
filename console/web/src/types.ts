@@ -110,6 +110,12 @@ export interface INoticeBanner {
   details: (notice: INoticeSummary, going: boolean) => string[];
 }
 
+// A screenshot the console can show large (ScreenshotPreview).
+export interface IScreenshot {
+  url: string;
+  title: string;
+}
+
 /** A link to one file a test attached (trace, screenshot, error context…). */
 export interface IAttachmentLink {
   label: string;

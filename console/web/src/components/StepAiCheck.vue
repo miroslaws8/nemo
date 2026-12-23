@@ -6,6 +6,7 @@ import { hideBroken } from "@/lib/images";
 import { isServedRunFile, runFileUrl } from "@/lib/paths";
 import { AI_CHECK_LOOKS } from "@/lib/status";
 import HelpLink from "./HelpLink.vue";
+import ScreenshotPreview from "./ScreenshotPreview.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 
 // What an ai_check decided, under its step's row: the verdict, how sure, and why. It opens on each
@@ -123,11 +124,9 @@ function firstLine(text: string): string {
           }}</span>
         </li>
       </ol>
-      <a
+      <ScreenshotPreview
         v-if="shotUrl !== null"
-        :href="shotUrl"
-        target="_blank"
-        rel="noopener"
+        :shots="[{ url: shotUrl, title: check.note.question }]"
         class="block w-fit rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <img
@@ -136,7 +135,7 @@ function firstLine(text: string): string {
           class="max-h-80 max-w-full rounded-md border border-border"
           @error="hideBroken"
         />
-      </a>
+      </ScreenshotPreview>
     </div>
   </div>
 </template>

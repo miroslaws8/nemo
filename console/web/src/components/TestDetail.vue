@@ -18,7 +18,8 @@ import { computed } from "vue";
 import { Button } from "@/components/ui/button";
 import { hideBroken, showLoaded } from "@/lib/images";
 import { isServedRunFile, reportUrl, runFileUrl, traceUrl } from "@/lib/paths";
-import type { IAttachmentLink } from "@/types";
+import type { IAttachmentLink, IScreenshot } from "@/types";
+import ScreenshotPreview from "./ScreenshotPreview.vue";
 import StepList from "./StepList.vue";
 import YamlSnippet from "./YamlSnippet.vue";
 
@@ -91,6 +92,21 @@ const shotUrl = computed(() =>
 
 const aiChecks = computed(() => aiChecksByStep(props.test));
 const agents = computed(() => agentStepsByStep(props.test));
+
+// The images of the aside, to go through once one is open: the last screenshot, then the attached.
+const IMAGE_FILE = /\.(png|jpe?g|webp)$/i;
+const previews = computed((): IScreenshot[] => [
+  ...(shotUrl.value === null
+    ? []
+    : [{ url: shotUrl.value, title: `Last screenshot: ${props.test.title}` }]),
+  ...links.value.flatMap((link) =>
+    IMAGE_FILE.test(link.href) ? [{ url: link.href, title: link.label }] : []
+  ),
+]);
+
+function previewIndex(link: IAttachmentLink): number {
+  return previews.value.findIndex((preview) => preview.url === link.href);
+}
 
 // What the engine noted on the test (cleanup, kept data, rate-limit waits); "file" is its YAML
 // file, "ai_check" an AI's decision and "agent" what an agent step did, which the console shows
@@ -190,11 +206,9 @@ const hasAside = computed(
         </p>
       </section>
       <aside v-if="hasAside" class="space-y-3">
-        <a
+        <ScreenshotPreview
           v-if="shotUrl !== null"
-          :href="shotUrl"
-          target="_blank"
-          rel="noopener"
+          :shots="previews"
           class="block overflow-hidden rounded-md border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <img
@@ -205,10 +219,20 @@ const hasAside = computed(
             @error="hideBroken"
             @load="showLoaded"
           />
-        </a>
+        </ScreenshotPreview>
         <ul v-if="links.length > 0" class="space-y-1 text-sm">
           <li v-for="link in links" :key="link.href">
+            <ScreenshotPreview
+              v-if="previewIndex(link) !== -1"
+              :shots="previews"
+              :start="previewIndex(link)"
+              class="inline-flex items-center gap-1.5 rounded-sm text-run underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <component :is="link.icon" class="size-3.5" aria-hidden="true" />
+              {{ link.label }}
+            </ScreenshotPreview>
             <a
+              v-else
               :href="link.href"
               target="_blank"
               rel="noopener"

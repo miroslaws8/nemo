@@ -441,6 +441,32 @@ describe("agent-run", () => {
     }
   });
 
+  it("a chat cut off at its last turn fails as out of turns, though its summary says PASS", () => {
+    const run = runCheck({
+      lines: chatLines("RESULT: PASS\nMostly good.").map((line) =>
+        typeof line === "object" &&
+        line !== null &&
+        "type" in line &&
+        line.type === "result"
+          ? { ...line, exit_code: 1 }
+          : line
+      ),
+      exitCode: 1,
+      session: { api_call_count: 31 },
+    });
+    try {
+      assert.equal(run.status, 1, run.output);
+      const end = testEnd(run);
+      assert.equal(end.status, "failed");
+      assert.match(
+        JSON.stringify(end.errors),
+        /Out of turns: the agent used all 30 /
+      );
+    } finally {
+      fs.rmSync(run.dir, { recursive: true, force: true });
+    }
+  });
+
   it("RESULT: FAIL fails the check with that line", () => {
     const run = runCheck({
       lines: chatLines("RESULT: FAIL the menu is cut off\nMore."),

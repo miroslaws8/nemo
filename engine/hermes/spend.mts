@@ -47,6 +47,27 @@ export function tokensOfSession(value: unknown): ITokens | null {
   };
 }
 
+/** What a session's export says of its chat: its tokens and the model calls it made. */
+export interface ISessionSpend {
+  tokens: ITokens | null;
+  modelCalls: number | null;
+}
+
+export const UNKNOWN_SESSION: ISessionSpend = {
+  tokens: null,
+  modelCalls: null,
+};
+
+export function spendOfSession(value: unknown): ISessionSpend {
+  return {
+    tokens: tokensOfSession(value),
+    modelCalls:
+      isRecord(value) && typeof value.api_call_count === "number"
+        ? value.api_call_count
+        : null,
+  };
+}
+
 /** The tokens as the provider bills them: one with no cache writes bills them as new input. */
 export function billed(tokens: ITokens, cacheWrites: boolean): ITokens {
   return cacheWrites

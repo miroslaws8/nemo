@@ -20,9 +20,11 @@ import {
 } from "../../../engine/hermes/screenshots.mts";
 import {
   billed,
-  tokensOfSession,
+  spendOfSession,
+  UNKNOWN_SESSION,
   usageOf,
 } from "../../../engine/hermes/spend.mts";
+import type { ISessionSpend } from "../../../engine/hermes/spend.mts";
 import {
   chatArguments,
   checkStepTitle,
@@ -36,7 +38,6 @@ import type {
   IHermesChat,
   IStepAi,
   IStepContext,
-  ITokens,
 } from "../../../engine/hermes/stream.mts";
 import {
   ERROR_LENGTH,
@@ -307,10 +308,14 @@ class AgentCheck {
     this.stopGateway();
     fs.rmSync(this.keyFile, { force: true });
 
-    const ending = endingOf(chat, this.stopReason, errors);
+    const session = this.sessionSpend(chat);
+    const ending = endingOf(chat, this.stopReason, errors, {
+      used: session.modelCalls,
+      max: config.maxTurns,
+    });
     const attachments = this.keepFiles();
     this.exportTranscript(chat, errors);
-    const tokens = this.sessionTokens(chat) ?? chat.tokens;
+    const tokens = session.tokens ?? chat.tokens;
     const usage =
       tokens === null
         ? null
@@ -676,9 +681,9 @@ class AgentCheck {
   }
 
   // What the session spent, as Hermes keeps it (<run dir>/agent-session.jsonl).
-  private sessionTokens(chat: IChatResult): ITokens | null {
+  private sessionSpend(chat: IChatResult): ISessionSpend {
     if (chat.sessionId === null) {
-      return null;
+      return UNKNOWN_SESSION;
     }
     const file = path.join(this.config.runDir, "agent-session.jsonl");
     const exported = this.hermes(
@@ -694,14 +699,14 @@ class AgentCheck {
       null
     );
     if (exported.status !== 0 || !fs.existsSync(file)) {
-      return null;
+      return UNKNOWN_SESSION;
     }
     try {
-      return tokensOfSession(
+      return spendOfSession(
         JSON.parse(firstLine(fs.readFileSync(file, "utf8")))
       );
     } catch {
-      return null;
+      return UNKNOWN_SESSION;
     }
   }
 

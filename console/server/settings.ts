@@ -112,7 +112,7 @@ export const AGENT_TOOLSETS = [
   "vision",
   "todo",
 ] as const;
-export const AGENT_MAX_TURNS = 60;
+export const AGENT_MAX_TURNS = 100;
 export const AGENT_RUN_BUDGET_SECONDS = 900;
 export const AGENT_WINDOW_SIZE = "1440,900";
 export const AGENT_SKILLS_DIR = "hermes/skills";

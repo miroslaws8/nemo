@@ -15,8 +15,10 @@ import { editTestPath, isServedRunFile, runFileUrl } from "@/lib/paths";
 import { mayEditTests, refusalOf } from "@/state/access";
 import { testStart } from "@/state/dialogs";
 import { AGENT_STEP_LOOKS, TONE_CLASSES } from "@/lib/status";
+import AgentReport from "./AgentReport.vue";
 import CopyButton from "./CopyButton.vue";
 import DisabledReason from "./DisabledReason.vue";
+import ScreenshotPreview from "./ScreenshotPreview.vue";
 import StatusGlyph from "./StatusGlyph.vue";
 import StepAiCheck from "./StepAiCheck.vue";
 
@@ -82,6 +84,12 @@ const shots = computed(() =>
         : null,
   }))
 );
+// Those that may be opened, to go through once one is open.
+const previews = computed(() =>
+  shots.value.flatMap(({ name, url }) =>
+    url === null ? [] : [{ url, title: name }]
+  )
+);
 </script>
 
 <template>
@@ -120,11 +128,10 @@ const shots = computed(() =>
       aria-label="The agent's screenshots"
     >
       <li v-for="shot in shots" :key="shot.name">
-        <a
+        <ScreenshotPreview
           v-if="shot.url !== null"
-          :href="shot.url"
-          target="_blank"
-          rel="noopener"
+          :shots="previews"
+          :start="previews.findIndex((preview) => preview.url === shot.url)"
           :title="shot.name"
           class="block overflow-hidden rounded-sm border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
@@ -135,7 +142,7 @@ const shots = computed(() =>
             loading="lazy"
             @error="hideBroken"
           />
-        </a>
+        </ScreenshotPreview>
         <span
           v-else
           :title="`${shot.name}: this environment's files take a higher role`"
@@ -193,12 +200,11 @@ const shots = computed(() =>
         </button>
         <CopyButton :text="report" label="Copy the report" />
       </div>
-      <p
+      <AgentReport
         v-if="reportOpen"
-        class="mt-1 mb-2 max-w-3xl rounded-md border bg-card px-3 py-2 leading-relaxed break-words whitespace-pre-line"
-      >
-        {{ body }}
-      </p>
+        class="mt-1 mb-2 max-w-3xl rounded-md border bg-card px-3 py-2"
+        :text="body"
+      />
     </div>
   </div>
 </template>

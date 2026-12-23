@@ -337,6 +337,8 @@ describe("HermesStreamReader", () => {
 });
 
 describe("endingOf", () => {
+  const turns = { used: 10, max: 60 };
+
   function chat(text: string, exitCode: number | null): IChatResult {
     return { sessionId: "s", exitCode, text, tokens: null };
   }
@@ -347,22 +349,59 @@ describe("endingOf", () => {
       endingOf(
         chat("Saw it.\nRESULT: FAIL the menu is cut off\n", 0),
         null,
-        failed
+        failed,
+        turns
       ),
       "failed"
     );
     assert.deepEqual(failed, ["RESULT: FAIL the menu is cut off"]);
 
     const silent: string[] = [];
-    assert.equal(endingOf(chat("Done.", 0), null, silent), "failed");
+    assert.equal(endingOf(chat("Done.", 0), null, silent, turns), "failed");
     assert.match(silent[0] ?? "", /without a RESULT/);
 
     const crashed: string[] = [];
-    assert.equal(endingOf(chat("RESULT: PASS", 2), null, crashed), "failed");
+    assert.equal(
+      endingOf(chat("RESULT: PASS", 2), null, crashed, turns),
+      "failed"
+    );
     assert.match(crashed[0] ?? "", /exit code 2/);
 
-    assert.equal(endingOf(chat("RESULT: PASS fine", 0), null, []), "passed");
-    assert.equal(endingOf(chat("RESULT: PASS", 0), "timedout", []), "timedout");
+    assert.equal(
+      endingOf(chat("RESULT: PASS fine", 0), null, [], turns),
+      "passed"
+    );
+    assert.equal(
+      endingOf(chat("RESULT: PASS", 0), "timedout", [], turns),
+      "timedout"
+    );
+  });
+});
+
+describe("endingOf at the turn limit", () => {
+  const cut: IChatResult = {
+    sessionId: "s",
+    exitCode: 1,
+    text: "RESULT: PASS mostly",
+    tokens: null,
+  };
+
+  it("exit 1 with every turn used fails as out of turns, whatever the report says", () => {
+    const errors: string[] = [];
+    assert.equal(endingOf(cut, null, errors, { used: 61, max: 60 }), "failed");
+    assert.match(errors[0] ?? "", /^Out of turns: the agent used all 60 /);
+  });
+
+  it("exit 1 with turns left, or not counted, keeps the exit code; the last turn may finish", () => {
+    for (const used of [59, null]) {
+      const errors: string[] = [];
+      assert.equal(endingOf(cut, null, errors, { used, max: 60 }), "failed");
+      assert.match(errors[0] ?? "", /exit code 1/);
+    }
+    assert.equal(
+      endingOf({ ...cut, exitCode: 0 }, null, [], { used: 60, max: 60 }),
+      "passed"
+    );
   });
 });
 
