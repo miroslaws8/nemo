@@ -655,7 +655,8 @@ export class CiSource {
           step.uuid
         )}/log`,
         "poll",
-        { headers: { Range: `bytes=${buffer.length}-` } }
+        // A log is plain text: asked for as JSON (the API's default Accept), Bitbucket answers 406.
+        { headers: { Accept: "*/*", Range: `bytes=${buffer.length}-` } }
       )
     );
     let next = buffer;
