@@ -293,6 +293,8 @@ call per `ai_check` ([Crystallized tests](docs/guide.md#crystallized-tests-the-a
 
 ### Use it from your coding agent
 
+[Nemo on Glama](https://glama.ai/mcp/servers/miroslaws8/nemo)
+
 `nemo mcp` is an MCP server: Claude Code, Cursor, VS Code or Windsurf can then run nemo itself.
 Say "check I didn't break anything on localhost:3000" and the coding agent runs `nemo_check` (or
 `nemo_agent`, or your project's tests with `nemo_test`), reads what is broken, with screenshots,
